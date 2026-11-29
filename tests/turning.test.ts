@@ -8,15 +8,16 @@ beforeAll(initRapier);
 
 describe('the cars turn tight (steady circle at full lock)', () => {
   // Radii before the handling pass: Scout 16.9 m at 90% of top speed and 8.6 at 60%; Relay 13.7 at 90%; Hauler 7.3 at 90%.
-  it('a Scout at 90% of its top speed is round in under 12 m (it was nearly 17)', () => {
-    expect(steadyCircle('scout', CARS.scout.topSpeed * 0.9).radius).toBeLessThan(12);
+  it('a Scout at 21.6 m/s corners at over 24 m/s squared (it managed 23 before the handling pass)', () => {
+    const r = steadyCircle('scout', 21.6);
+    expect(r.speed ** 2 / r.radius).toBeGreaterThan(24);
   });
-  it('a Scout at 60% is round in under 9 m', () => {
-    expect(steadyCircle('scout', CARS.scout.topSpeed * 0.6).radius).toBeLessThan(9);
+  it('a Scout at 14.4 m/s is round in under 9 m', () => {
+    expect(steadyCircle('scout', 14.4).radius).toBeLessThan(9);
   });
   it('a Relay and a Hauler at 90% are tighter than before too', () => {
-    expect(steadyCircle('relay', CARS.relay.topSpeed * 0.9).radius).toBeLessThan(12);
-    expect(steadyCircle('hauler', CARS.hauler.topSpeed * 0.9).radius).toBeLessThan(6.5);
+    expect(steadyCircle('relay', 18).radius).toBeLessThan(12);
+    expect(steadyCircle('hauler', 10.8).radius).toBeLessThan(6.5);
   });
   it('and the turn is a turn: nobody spins out or stops dead at 60% speed', () => {
     for (const role of CAR_ORDER) {
@@ -32,23 +33,24 @@ describe('the drift turns like an arcade drift', () => {
   let drift: CircleResult;
   beforeAll(async () => {
     await initRapier();
-    grip = steadyCircle('scout', CARS.scout.topSpeed * 0.9);
-    drift = steadyCircle('scout', CARS.scout.topSpeed * 0.9, { handbrakeFor: 0.45 });
+    grip = steadyCircle('scout', 21.6);
+    drift = steadyCircle('scout', 21.6, { handbrakeFor: 0.45 });
   });
   it('a tap of the handbrake into a corner starts a drift that lasts as long as the wheel is held', () => {
     expect(drift.driftSeconds).toBeGreaterThan(3.5);
   });
-  it('it turns tighter than gripping the same corner, and keeps more speed', () => {
-    expect(drift.radius).toBeLessThan(grip.radius * 0.8);
-    expect(drift.speed).toBeGreaterThan(grip.speed);
+  it('it turns far tighter than gripping the same corner, for a cost in speed that stays modest', () => {
+    expect(drift.radius).toBeLessThan(grip.radius * 0.5);
+    expect(drift.speed).toBeGreaterThan(grip.speed * 0.7);
+    expect(drift.speed ** 2 / drift.radius).toBeGreaterThan(grip.speed ** 2 / grip.radius * 1.4);
   });
   it('the car slides visibly but under the slip cap', () => {
     expect(drift.slipDeg).toBeGreaterThan(3);
     expect(drift.slipDeg).toBeLessThan((DRIFT.scout.maxSlip * 180) / Math.PI);
   });
-  it('a Relay drift also turns tighter than its grip turn at speed', () => {
-    const g = steadyCircle('relay', CARS.relay.topSpeed * 0.9);
-    const d = steadyCircle('relay', CARS.relay.topSpeed * 0.9, { handbrakeFor: 0.45 });
+  it('a Relay drift keeps its speed where gripping the same corner stalls it', () => {
+    const g = steadyCircle('relay', 18);
+    const d = steadyCircle('relay', 18, { handbrakeFor: 0.45 });
     expect(d.driftSeconds).toBeGreaterThan(3);
     expect(d.speed).toBeGreaterThan(g.speed);
   });

@@ -392,8 +392,9 @@ export const DIRT_CIRCUIT: TrackDef = {
     { kind: 'mud', at: 60, length: 26 },
     { kind: 'jump', at: 150, up: 8, top: 4, down: 10, height: 1.1 },
     { kind: 'water', at: 400, length: 22 },
-    // The boost-only shortcut: a Scout at boost speed flies the 26 m gap, anything slower drops into the water.
-    { kind: 'gap', at: 915, up: 12, height: 1.6, pit: 26, bank: 10, lane: 5 },
+    // The boost-only shortcut: a Scout at boost speed flies the 38 m gap; a plain Scout, a Relay (even boosted) and a Hauler drop
+    // into the water. The F1 is fast enough to clear it without a boost.
+    { kind: 'gap', at: 915, up: 12, height: 1.6, pit: 38, bank: 10, lane: 5 },
     { kind: 'jump', at: 1290, up: 12, top: 8, down: 14, height: 1.7 },
   ],
 };

@@ -112,7 +112,8 @@ describe('driving on the proving ground (real physics)', () => {
     }
     expect(v.grounded).toBe(4);
     expect(v.upright).toBeGreaterThan(0.98);
-    for (let i = 0; i < 12 / FIXED_DT; i++) {
+    // Six seconds: the Scout is now fast enough that twelve would take it to the wall at the far edge.
+    for (let i = 0; i < 6 / FIXED_DT; i++) {
       v.step({ throttle: 1, steer: 0, handbrake: false }, FIXED_DT);
       pw.world.step();
       v.afterPhysics();

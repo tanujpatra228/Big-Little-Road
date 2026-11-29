@@ -120,7 +120,7 @@ describe('the Dirt Circuit ground', () => {
 });
 
 /** Drives a car at a speed over a stretch and returns how it landed. */
-function trial(role: 'scout' | 'relay' | 'hauler', f: TrackFeature, frac: number, boost = false) {
+function trial(role: 'scout' | 'relay' | 'hauler' | 'f1', f: TrackFeature, frac: number, boost = false) {
   const tr = dirtTrack(role);
   const end = f.at + featureLength(f) + 40;
   if (boost) tr.boostZones = [[f.at - 95, f.at + 5]];
@@ -159,6 +159,10 @@ describe('the gap jump is a boost-only shortcut', () => {
   }, 120000);
   it('a Hauler cannot clear it even with a boost', () => {
     expect(trial('hauler', gap, 0.9, true).minY).toBeLessThan(-0.9);
+  }, 120000);
+  it('a boosted Relay cannot clear it, and an F1 clears it even without a boost', () => {
+    expect(trial('relay', gap, 0.9, true).minY).toBeLessThan(-0.9);
+    expect(trial('f1', gap, 0.9, false).minY).toBeGreaterThan(-0.6);
   }, 120000);
   it('a car that falls in is not stuck: it drives out the far side', () => {
     const t = trial('hauler', gap, 0.9, false);

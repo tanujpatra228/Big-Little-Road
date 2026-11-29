@@ -20,7 +20,7 @@ Road width 12 m, no corner tighter than R30, 31 gates about 50 m apart. The grou
 
 ## The boost-only gap jump
 
-A ramp 5 m wide in the middle of a ford, then a 26 m pit, then a bank back up to the road. A Scout at boost speed (about 26 m/s at the lip) clears it. A Scout without a boost, a Relay and a Hauler drop into the water: it is not a trap, they drive out up the bank and carry on (a test checks the Hauler gets out), and the rest of the road is the ford, the slow way round. Tested at G = 22, 30, 38 and 46 m before 26 m was chosen: at 26 only the boosted Scout clears it.
+A ramp 5 m wide in the middle of a ford, then a 38 m pit, then a bank back up to the road. A Scout at boost speed (about 32 m/s at the lip) clears it. A Scout without a boost, a Relay (even boosted) and a Hauler drop into the water; the F1 is fast enough (38 m/s at the lip) to clear it without a boost: it is not a trap, they drive out up the bank and carry on (a test checks the Hauler gets out), and the rest of the road is the ford, the slow way round. Tested at 22, 30, 38 and 46 m before the speed increase and at 26, 34, 42 and 50 m after it: the gap was widened from 26 m to 38 m so that, again, only a boosted Scout clears it (plus the F1).
 
 ## Two physics fixes this needed
 

@@ -46,3 +46,21 @@ The lap simulator's scripted driver still finds drifting worth about nothing on 
 - Not play-tested by a person. The numbers come from the simulator; the feel (how much slide angle, how tight) is for you to judge and the constants are one place each (`DRIFT` in `drift.ts`, the car specs in `cars.ts`).
 - No drift score or exit boost (NFS has both).
 - The Hauler barely slides (its cap is tight by design).
+
+## Faster cars (owner request: +25%, the Scout +20%)
+
+| Top speed (m/s) | Before | Now |
+|---|---|---|
+| Scout | 24 | **28.8** (+20%) |
+| Relay | 20 | **25** (+25%) |
+| Hauler | 12 | **15** (+25%) |
+| F1 | 38 | **47.5** (+25%) |
+
+Engine power went up by the same factor, so the cars reach their new top speed in about the time they used to reach the old one. Consequences that were fixed:
+
+- **Low range** crawls at the same absolute speed it did (top factor 0.42 to 0.35), and its steering is wider.
+- **The Hauler's boost force** (power times nitro force) stays where it was (nitro force 1.9 to 1.5): more tipped its nose up and it lost the drive.
+- **The Dirt Circuit's gap jump** went from 26 m to 38 m: the faster Scout cleared the old gap without a boost. Now only a boosted Scout clears it (plus the F1, which clears it plain).
+- **Par laps** were re-measured on all four courses (Proving Loop Scout 53.1 s, Speedway 57.9 s, Dirt Circuit 71.2 s, Rally Cross 68.4 s).
+- The tests that measured circles at "90% of top speed" now use fixed speeds; at the new speeds a Scout grips a corner at 25 m/s squared and a drift takes it far tighter (6.1 m against 17.1 m) for a speed cost of about a fifth.
+- The F1's plain-driver par is conservative (the scripted driver runs wide at 47 m/s: its plain lap is 49.5 s on the Speedway while a drifting lap is 40.8 s), so its class factor in a mixed race is smaller than its true speed would give.
