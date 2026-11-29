@@ -1,5 +1,5 @@
 import { SURFACE_NAMES } from '../../shared/surfaces';
-import { CARS, CAR_ORDER, type CarRole } from '../../shared/cars';
+import { CARS, CAR_KEY_LABEL, CAR_ORDER, type CarRole } from '../../shared/cars';
 import type { Vehicle } from '../physics/vehicle';
 
 export class Hud {
@@ -101,11 +101,11 @@ export class Hud {
     this.signalBox.append(bars, this.signalText);
     const help = document.createElement('div');
     help.className = 'help';
-    help.innerHTML = 'W/S throttle &middot; A/D steer &middot; Space jump &middot; Shift nitro &middot; C handbrake<br>Q ping wheel &middot; V orbit camera &middot; 1 2 3 switch car &middot; H horn &middot; F hook plank &middot; G low range (Hauler, Relay) &middot; 4-9 toolbox slot, E drop, X pick up &middot; B Relay charges the battery &middot; Z Hauler winch &middot; T return plank &middot; M mute &middot; R reset (when flipped 10 s)';
-    CAR_ORDER.forEach((role, i) => {
+    help.innerHTML = 'W/S throttle &middot; A/D steer &middot; Space jump &middot; Shift nitro &middot; C handbrake<br>Q ping wheel &middot; V orbit camera &middot; 1 2 3 0 switch car (0 is the F1) &middot; H horn &middot; F hook plank &middot; G low range (Hauler, Relay) &middot; 4-9 toolbox slot, E drop, X pick up &middot; B Relay charges the battery &middot; Z Hauler winch &middot; T return plank &middot; M mute &middot; R reset (when flipped 10 s)';
+    CAR_ORDER.forEach((role) => {
       const b = document.createElement('button');
       b.dataset.role = role;
-      b.textContent = `${i + 1}  ${CARS[role].label}`;
+      b.textContent = `${CAR_KEY_LABEL[role]}  ${CARS[role].label}`;
       b.onclick = () => onPick(role);
       this.cars.appendChild(b);
     });

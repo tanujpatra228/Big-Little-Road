@@ -33,6 +33,8 @@ export const ENGINE_PROFILES: Record<CarRole, EngineProfile> = {
   hauler: { minHz: 38, maxHz: 150, gain: 0.3, drive: 3.4, cutLow: 420, cutHigh: 1700, upper: 0.18, sub: 0.7, wobble: 0.022, horn: [196, 247] },
   // Trophy truck: mid V8 growl.
   relay: { minHz: 52, maxHz: 250, gain: 0.25, drive: 3.0, cutLow: 800, cutHigh: 3300, upper: 0.3, sub: 0.5, wobble: 0.012, horn: [392, 494] },
+  // Open-wheel racer: a high, clean scream that climbs a long way.
+  f1: { minHz: 120, maxHz: 560, gain: 0.18, drive: 1.5, cutLow: 2400, cutHigh: 8000, upper: 0.55, sub: 0.08, wobble: 0.003, horn: [880, 1109] },
 };
 
 export const IDLE_RPM = 0.16;

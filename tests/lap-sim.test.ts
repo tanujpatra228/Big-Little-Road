@@ -99,9 +99,9 @@ describe('what boost buys on a straight', () => {
 
 describe('the par times of the Proving Loop', () => {
   // The aLat each class's best plain lap was found at (LAPSIM=1 npx vitest run tests/lap-report.test.ts).
-  const ALAT = { scout: 32.0, relay: 26.0, hauler: 18.0 } as const;
+  const ALAT = { scout: 32.0, relay: 26.0, hauler: 18.0, f1: 25.5 } as const;
   const def = raceById('proving-loop')!;
-  for (const role of ['scout', 'relay', 'hauler'] as const) {
+  for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
     it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
       const r = runLap(provingLoop(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 300 });
       expect(r.time).not.toBeNull();
@@ -113,9 +113,9 @@ describe('the par times of the Proving Loop', () => {
 });
 
 describe('the par times of the Speedway', () => {
-  const ALAT = { scout: 26.0, relay: 18.0, hauler: 18.0 } as const;
+  const ALAT = { scout: 26.0, relay: 18.0, hauler: 18.0, f1: 15.8 } as const;
   const def = raceById('speedway')!;
-  for (const role of ['scout', 'relay', 'hauler'] as const) {
+  for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
     it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
       const r = runLap(speedwayTrack(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 300 });
       expect(r.time).not.toBeNull();
@@ -135,9 +135,9 @@ describe('the par times of the Speedway', () => {
 });
 
 describe('the par times of the Dirt Circuit', () => {
-  const ALAT = { scout: 18.0, relay: 18.0, hauler: 18.0 } as const;
+  const ALAT = { scout: 18.0, relay: 18.0, hauler: 18.0, f1: 14.0 } as const;
   const def = raceById('dirt')!;
-  for (const role of ['scout', 'relay', 'hauler'] as const) {
+  for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
     it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
       const r = runLap(dirtTrack(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 400 });
       expect(r.time).not.toBeNull();

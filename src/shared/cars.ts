@@ -1,6 +1,6 @@
 import { Surface, type SurfaceAffinity, type SurfaceSpeed } from './surfaces';
 
-export type CarRole = 'scout' | 'hauler' | 'relay';
+export type CarRole = 'scout' | 'hauler' | 'relay' | 'f1';
 
 export interface CarSpec {
   role: CarRole;
@@ -186,6 +186,59 @@ export const CARS: Record<CarRole, CarSpec> = {
     nitroForce: 1.65,
     nitroTop: 1.25,
   },
+  f1: {
+    role: 'f1',
+    label: 'F1 (open-wheel racer)',
+    color: 0xd7262e,
+    half: { x: 0.34, y: 0.16, z: 1.0 },
+    mass: 5,
+    comDrop: 0.3,
+    wheelRadius: 0.31,
+    wheelBaseHalf: 0.74,
+    trackHalf: 0.64,
+    suspensionRest: 0.24,
+    suspensionTravel: 0.2,
+    suspensionStiffness: 34,
+    suspensionCompression: 4.4,
+    suspensionRelaxation: 5.2,
+    maxSuspensionForce: 1100,
+    frictionSlip: 4.4,
+    sideFriction: 1.6,
+    enginePower: 100,
+    topSpeed: 38,
+    reverseTopSpeed: 6,
+    brakeForce: 2.8,
+    maxSteer: 0.46,
+    steerFalloffSpeed: 28,
+    angularDamping: 1.5,
+    // Slicks and a flat floor: the best car on tarmac there is, still fast on grass and dirt, and clumsy in anything soft.
+    surfaces: {
+      [Surface.Tarmac]: { grip: 1.15 },
+      [Surface.Patio]: { grip: 1.05 },
+      [Surface.Dirt]: { grip: 0.8, drag: 0.5 },
+      [Surface.Grass]: { grip: 0.8, drag: 0.5 },
+      [Surface.Rock]: { drag: 0.5 },
+      [Surface.Sand]: { grip: 0.6, drag: 1.1 },
+      [Surface.Mud]: { grip: 0.55, drag: 1.5 },
+      [Surface.Water]: { grip: 0.8, drag: 1.2 },
+      [Surface.Gravel]: { grip: 0.65, drag: 0.8 },
+    },
+    surfaceSpeed: {
+      [Surface.Grass]: 1,
+      [Surface.Patio]: 1,
+      [Surface.Tarmac]: 1,
+      [Surface.Dirt]: 0.9,
+      [Surface.Sand]: 0.45,
+      [Surface.Mud]: 0.35,
+      [Surface.Rock]: 1,
+      [Surface.Gravel]: 0.6,
+      [Surface.Water]: 0.5,
+    },
+    jumpApex: 0.2,
+    jumpCooldown: 1.2,
+    nitroForce: 1.3,
+    nitroTop: 1.25,
+  },
 };
 
 /** Fraction of rest length the suspension is compressed to under the car's own weight, for visuals. */
@@ -204,7 +257,12 @@ export function maxWheelRise(spec: CarSpec): number {
   return spec.suspensionTravel - (1 - REST_SAG) * spec.suspensionRest;
 }
 
-export const CAR_ORDER: CarRole[] = ['scout', 'hauler', 'relay'];
+export const CAR_ORDER: CarRole[] = ['scout', 'hauler', 'relay', 'f1'];
+
+/** The key that switches to each car. The F1 is on 0 because 4 to 9 are the toolbox slots. */
+export const CAR_KEYS: Record<CarRole, string> = { scout: 'Digit1', hauler: 'Digit2', relay: 'Digit3', f1: 'Digit0' };
+/** What the key is called on screen. */
+export const CAR_KEY_LABEL: Record<CarRole, string> = { scout: '1', hauler: '2', relay: '3', f1: '0' };
 
 export function cloneSpec(spec: CarSpec): CarSpec {
   return JSON.parse(JSON.stringify(spec)) as CarSpec;

@@ -17,6 +17,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Dead Signal, beacons and the Relay's charge](dead-signal.md): a lost car out past the radio; beacons carry the signal, the Relay tops up the team battery and wakes the car.
 - [The winch, the mud trap and Mud Bog Rescue](winch-and-mud.md): the middle of the bog sinks cars, the Hauler's winch pulls them out and spends the team battery.
 - [Effects](effects.md): dust, sand, mud, splash and gravel per surface, tyre smoke, tyre marks, hop dust and the nitro trail; scaled by the quality ladder.
+- [The F1 car](f1.md): a fourth car with the highest top speed and acceleration, on key 0; best on tarmac, the first car where drifting is faster than gripping.
 - [Tighter turns and the NFS-style drift](handling.md): steering that does not fade as much with speed, grippier tyres, and a drift you hold with the wheel that turns on a tight arc.
 - [The handbrake drift](drift.md): a held slide with counter-steer assist, a slip cap, per-car tuning and a nitro charge; the squeal follows slides too.
 - [Baked terrain colour](terrain-bake.md): the ground's colour is drawn once into a texture instead of per pixel per frame; switchable in F3 to compare.

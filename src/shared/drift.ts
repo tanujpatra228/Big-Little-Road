@@ -39,6 +39,7 @@ export interface DriftTuning {
 export const DRIFT: Readonly<Record<CarRole, DriftTuning>> = {
   scout: { enterSlip: 0.17, exitSlip: 0.1, maxSlip: 0.7, rearGripMin: 0.45, handbrakeGrip: 0.3, assistGain: 0.9, dragRelief: 0.5, charge: 0.1, turnRate: 2.2, minRadius: 10, slideHold: 18 },
   relay: { enterSlip: 0.2, exitSlip: 0.12, maxSlip: 0.6, rearGripMin: 0.5, handbrakeGrip: 0.28, assistGain: 1.0, dragRelief: 0.65, charge: 0.08, turnRate: 1.9, minRadius: 11, slideHold: 16 },
+  f1: { enterSlip: 0.14, exitSlip: 0.09, maxSlip: 0.45, rearGripMin: 0.55, handbrakeGrip: 0.3, assistGain: 1.0, dragRelief: 0.3, charge: 0.08, turnRate: 1.7, minRadius: 16, slideHold: 14 },
   hauler: { enterSlip: 0.24, exitSlip: 0.14, maxSlip: 0.45, rearGripMin: 0.55, handbrakeGrip: 0.2, assistGain: 1.1, dragRelief: 0.3, charge: 0.06, turnRate: 1.5, minRadius: 12, slideHold: 10 },
 };
 

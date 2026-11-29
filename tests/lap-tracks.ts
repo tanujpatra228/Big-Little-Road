@@ -8,7 +8,7 @@ import { closedPath, straightZones, type Path, type SimTrack } from './lap-sim';
 import type { CarRole } from '../src/shared/cars';
 
 /** The boost straights a car needs (design rule 1 of the plan): long enough that a full boost pays. */
-export const BOOST_MIN_STRAIGHT: Record<CarRole, number> = { scout: 150, relay: 120, hauler: 70 };
+export const BOOST_MIN_STRAIGHT: Record<CarRole, number> = { scout: 150, relay: 120, hauler: 70, f1: 220 };
 
 /** Path distances of the stretches whose curvature is over `k`: the corners. */
 export function cornerZones(path: Path, minK = 0.012): Array<[number, number]> {

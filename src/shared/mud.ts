@@ -12,9 +12,9 @@ import type { CarRole } from './cars';
 export const DEEP_MUD = { x: ZONES.mud.x, z: ZONES.mud.z, r: 8 } as const;
 
 /** Seconds in deep mud before a car is stuck. The Hauler's wide tyres hold on twice as long. */
-export const SINK_SECONDS: Readonly<Record<CarRole, number>> = { scout: 2.2, hauler: 4.4, relay: 3 };
+export const SINK_SECONDS: Readonly<Record<CarRole, number>> = { scout: 2.2, hauler: 4.4, relay: 3, f1: 1.2 };
 /** Seconds of holding the throttle to dig out alone, so a stuck car is never stuck for good. */
-export const DIG_SECONDS: Readonly<Record<CarRole, number>> = { scout: 14, hauler: 8, relay: 12 };
+export const DIG_SECONDS: Readonly<Record<CarRole, number>> = { scout: 14, hauler: 8, relay: 12, f1: 22 };
 /** A winch's pull digs this many times faster than the throttle. */
 export const WINCH_DIG_RATE = 5;
 /** How strong the drive is while stuck (a fraction of normal). */

@@ -23,6 +23,8 @@ export interface Terrain {
   platforms?: ReadonlyArray<{ x: number; z: number; r: number; height: number }>;
   /** Where grass grows, when it is not the whole map: a circle. Big maps keep grass to where it is looked at. */
   grassRegion?: { x: number; z: number; r: number };
+  /** The edge rises into a fence the physics also holds with an invisible wall, so even a very fast car cannot launch over it. */
+  fenced?: boolean;
 }
 
 const smooth = (edge0: number, edge1: number, x: number): number => {
@@ -113,7 +115,7 @@ function generateField(seed: number, map: MapDef): Terrain {
     }
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
-  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 70 } };
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 70 }, fenced: true };
 }
 
 /**
@@ -170,7 +172,7 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
     }
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
-  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 60 } };
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 60 }, fenced: true };
 }
 
 /** Bilinear height and nearest surface over a regular grid. Shared by every map's terrain. */
@@ -276,5 +278,5 @@ function generateBackyard(seed: number): Terrain {
 
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
 
-  return { seed, size: TERRAIN_SIZE, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [PLATFORM] };
+  return { seed, size: TERRAIN_SIZE, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [PLATFORM], fenced: true };
 }

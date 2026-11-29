@@ -42,6 +42,20 @@ export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[
     { x: terrain.size, y: 1, z: terrain.size },
   ).setFriction(1);
   world.createCollider(desc);
+  // An invisible wall just inside the fence, where its slope starts to rise. The slope alone is a ramp: a very fast car
+  // (the F1) would launch up it and over. The wall stops it at the foot instead.
+  if (terrain.fenced) {
+    const half = terrain.size / 2;
+    const face = half - 5.5; // the inner face, where the fence begins to rise
+    const t = 3;
+    const wall = (cx: number, cz: number, hx: number, hz: number): void => {
+      world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 40, hz).setTranslation(cx, 20, cz).setFriction(0.3));
+    };
+    wall(face + t, 0, t, half + 10);
+    wall(-face - t, 0, t, half + 10);
+    wall(0, face + t, half + 10, t);
+    wall(0, -face - t, half + 10, t);
+  }
   // A vertical wall ring round each platform. The heightfield edge is a bevel, which would launch a
   // fast car up and over like a ramp; this makes it a wall.
   for (const pf of terrain.platforms ?? []) {

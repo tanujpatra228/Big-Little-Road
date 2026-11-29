@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
+import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
 import { generateBoulders } from '../shared/boulders';
@@ -108,6 +108,7 @@ async function boot(): Promise<void> {
     scout: cloneSpec(CARS.scout),
     hauler: cloneSpec(CARS.hauler),
     relay: cloneSpec(CARS.relay),
+    f1: cloneSpec(CARS.f1),
   };
   let role: CarRole = 'scout';
   let vehicle: Vehicle;
@@ -613,9 +614,7 @@ async function boot(): Promise<void> {
     acc += frame;
     const cpuStart = performance.now();
 
-    CAR_ORDER.forEach((r, i) => {
-      if (input.wasPressed(`Digit${i + 1}`)) switchCar(r);
-    });
+    for (const r of CAR_ORDER) if (input.wasPressed(CAR_KEYS[r])) switchCar(r);
     if (params.has('debug') && input.wasPressed('KeyK')) vehicle.debugFlip();
     if (input.wasPressed('KeyR') && raceCtl.active && raceCtl.isRacer) {
       raceCtl.resetToGate(performance.now()); // in a race a reset is back to the last gate, with a time penalty

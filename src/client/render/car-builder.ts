@@ -132,7 +132,7 @@ export interface CarMaterials {
   beacon: THREE.MeshStandardMaterial;
 }
 
-const ACCENTS: Record<string, number> = { scout: 0xfff4e0, hauler: 0xf5c542, relay: 0xffffff };
+const ACCENTS: Record<string, number> = { scout: 0xfff4e0, hauler: 0xf5c542, relay: 0xffffff, f1: 0xf4f4f0 };
 
 function makeMaterials(spec: CarSpec, color: number): CarMaterials {
   const plastic = (c: number): THREE.MeshPhysicalMaterial =>
@@ -153,15 +153,15 @@ function makeMaterials(spec: CarSpec, color: number): CarMaterials {
   };
 }
 
-type TyreKind = 'paddle' | 'chunky' | 'trophy';
-const TYRES: Record<string, TyreKind> = { scout: 'paddle', hauler: 'chunky', relay: 'trophy' };
+type TyreKind = 'paddle' | 'chunky' | 'trophy' | 'slick';
+const TYRES: Record<string, TyreKind> = { scout: 'paddle', hauler: 'chunky', relay: 'trophy', f1: 'slick' };
 
 /** One wheel, axis along X, outer face toward +X. Rubber and rim are merged into two meshes. */
 function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): THREE.Group {
   const kind = TYRES[spec.role] ?? 'trophy';
   const R = spec.wheelRadius;
-  const w = R * (kind === 'chunky' ? 0.82 : 0.78);
-  const lugH = R * (kind === 'chunky' ? 0.16 : kind === 'paddle' ? 0.12 : 0.1);
+  const w = R * (kind === 'chunky' ? 0.82 : kind === 'slick' ? 1.05 : 0.78);
+  const lugH = R * (kind === 'chunky' ? 0.16 : kind === 'paddle' ? 0.12 : kind === 'slick' ? 0.02 : 0.1);
   const Rt = R - lugH * 0.8;
   const ri = Rt * 0.6;
   const p = new Parts();
@@ -179,7 +179,7 @@ function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): 
   const lathe = new THREE.LatheGeometry(profile, 22);
   p.add(lathe, mats.rubber, 0, 0, 0, 0, 0, Math.PI / 2);
 
-  const lugs = kind === 'chunky' ? 12 : kind === 'paddle' ? 16 : 14;
+  const lugs = kind === 'slick' ? 0 : kind === 'chunky' ? 12 : kind === 'paddle' ? 16 : 14;
   const lugT = ((2 * Math.PI * Rt) / lugs) * (kind === 'chunky' ? 0.58 : 0.46);
   for (let i = 0; i < lugs; i++) {
     const a = (i / lugs) * Math.PI * 2;
@@ -284,6 +284,8 @@ export function buildBody(spec: CarSpec, mats: CarMaterials, variant: CarVariant
     body.box(hx * 0.5, 0.06, 0.04, 0.02, mats.headlight, -hx * 0.5, hy * 0.2, hz * 1.08);
     body.box(hx * 0.4, 0.05, 0.04, 0.02, mats.taillight, hx * 0.55, hy * 0.2, -hz * 0.93);
     body.box(hx * 0.4, 0.05, 0.04, 0.02, mats.taillight, -hx * 0.55, hy * 0.2, -hz * 0.93);
+  } else if (spec.role === 'f1') {
+    f1Body(body, spec, mats);
   } else if (spec.role === 'hauler') {
     // Rock crawler: tall boxy cab, winch bumper, roof rack, snorkel.
     body.frame('lower', hx * 1.96, hy * 1.5, hz * 1.9, 0.08, mats.paint, 0, -hy * 0.05, 0);
@@ -345,6 +347,43 @@ export function buildBody(spec: CarSpec, mats: CarMaterials, variant: CarVariant
   return body;
 }
 
+/**
+ * The open-wheel racer: a long thin monocoque, a low nose cone, sidepods, an airbox over an empty cockpit with a halo,
+ * a front wing wider than the nose and a tall rear wing on two struts. Built from the same five big boxes as every car
+ * so it transforms like the others.
+ */
+function f1Body(body: Parts, spec: CarSpec, mats: CarMaterials): void {
+  const { x: hx, y: hy, z: hz } = spec.half;
+  body.frame('lower', hx * 1.7, hy * 1.5, hz * 1.35, 0.05, mats.paint, 0, -hy * 0.05, -hz * 0.1);
+  body.frame('hood', hx * 0.95, hy * 0.85, hz * 0.7, 0.07, mats.paint, 0, -hy * 0.2, hz * 0.8, 0.08);
+  body.frame('under', hx * 1.9, hy * 0.35, hz * 1.9, 0.03, mats.dark, 0, -hy * 0.95, 0);
+  body.frame('tail', hx * 1.1, hy * 1.2, hz * 0.55, 0.06, mats.paint, 0, hy * 0.25, -hz * 0.78);
+  body.frame('cab', hx * 0.55, hy * 0.9, hz * 0.34, 0.06, mats.dark, 0, hy * 0.95, -hz * 0.28);
+  // Sidepods and the white stripe down the middle.
+  for (const s of [1, -1]) {
+    body.box(hx * 0.55, hy * 1.0, hz * 0.7, 0.05, mats.paint, s * hx * 1.08, -hy * 0.1, -hz * 0.15);
+    body.box(0.012, 0.05, hz * 0.55, 0.005, mats.accent, s * (hx * 1.36 + 0.002), -hy * 0.1, -hz * 0.15);
+  }
+  body.box(hx * 0.22, 0.012, hz * 1.9, 0.005, mats.accent, 0, hy * 0.78 + 0.004, 0);
+  // Halo over the empty cockpit.
+  body.tube([-hx * 0.42, hy * 0.7, -hz * 0.05], [-hx * 0.2, hy * 1.7, -hz * 0.28], 0.016, mats.metal);
+  body.tube([hx * 0.42, hy * 0.7, -hz * 0.05], [hx * 0.2, hy * 1.7, -hz * 0.28], 0.016, mats.metal);
+  body.tube([-hx * 0.2, hy * 1.7, -hz * 0.28], [hx * 0.2, hy * 1.7, -hz * 0.28], 0.016, mats.metal);
+  body.tube([0, hy * 1.2, hz * 0.18], [0, hy * 1.7, -hz * 0.28], 0.016, mats.metal);
+  // Front wing: a wide thin plane and end plates.
+  body.box(hx * 3.6, 0.03, hz * 0.2, 0.01, mats.accent, 0, -hy * 0.55, hz * 1.02);
+  for (const s of [1, -1]) body.box(0.02, hy * 0.9, hz * 0.22, 0.008, mats.paint, s * hx * 1.8, -hy * 0.35, hz * 1.02);
+  // Rear wing: two struts, the main plane, a flap and end plates.
+  for (const s of [1, -1]) body.tube([s * hx * 0.28, hy * 0.5, -hz * 0.95], [s * hx * 0.28, hy * 2.0, -hz * 1.02], 0.014, mats.dark);
+  body.box(hx * 2.6, 0.035, hz * 0.2, 0.01, mats.accent, 0, hy * 2.0, -hz * 1.02);
+  body.box(hx * 2.6, 0.03, hz * 0.14, 0.01, mats.paint, 0, hy * 2.35, -hz * 1.04);
+  for (const s of [1, -1]) body.box(0.02, hy * 1.6, hz * 0.3, 0.008, mats.paint, s * hx * 1.3, hy * 2.0, -hz * 1.03);
+  // Lights.
+  body.box(0.14, 0.05, 0.03, 0.015, mats.headlight, hx * 0.22, -hy * 0.2, hz * 1.12);
+  body.box(0.14, 0.05, 0.03, 0.015, mats.headlight, -hx * 0.22, -hy * 0.2, hz * 1.12);
+  body.box(0.1, 0.12, 0.03, 0.01, mats.taillight, 0, hy * 0.85, -hz * 1.08);
+}
+
 export function buildCar(spec: CarSpec, variant: CarVariant = 'standard', colorOverride?: number): CarModel {
   const color = colorOverride ?? spec.color;
   const mats = makeMaterials(spec, color);
@@ -358,7 +397,7 @@ export function buildCar(spec: CarSpec, variant: CarVariant = 'standard', colorO
   group.add(bodyGroup);
 
   // Number badges on both doors.
-  const tag = rescue ? '?' : ({ scout: '1', hauler: '2', relay: '3' } as Record<string, string>)[spec.role] ?? '';
+  const tag = rescue ? '?' : ({ scout: '1', hauler: '2', relay: '3', f1: '0' } as Record<string, string>)[spec.role] ?? '';
   const badgeBg = rescue ? '#ffffff' : spec.role === 'hauler' ? '#f5c542' : '#ffffff';
   const badges: THREE.Mesh[] = [];
   for (const s of [1, -1]) {
@@ -382,7 +421,7 @@ export function buildCar(spec: CarSpec, variant: CarVariant = 'standard', colorO
     group.add(battery);
   }
 
-  const rimMat = spec.role === 'hauler' ? mats.dark : spec.role === 'relay' ? mats.metal : mats.accent;
+  const rimMat = spec.role === 'hauler' ? mats.dark : spec.role === 'relay' || spec.role === 'f1' ? mats.metal : mats.accent;
   const proto = buildWheel(spec, mats, rimMat);
   const wheels: CarModel['wheels'] = [];
   const corners: Array<[number, number]> = [
