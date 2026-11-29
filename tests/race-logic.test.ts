@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTDOWN_MS, RESET_PENALTY_MS, bestLap, carReset, gatePassed, lastGate, phaseOf, racerLeft, scoreMs, standings, startRace, toInfo, totalMs, type RaceState } from '../src/shared/race-logic';
-import { RACES, checkpointPose, gridSlot, lapLength, raceById, racesOn } from '../src/shared/races';
+import { RACES, checkpointPose, classFactor, gridSlot, lapLength, raceById, racesOn } from '../src/shared/races';
 import { generateTerrain } from '../src/shared/terrain';
 import { mapById } from '../src/shared/maps';
 
@@ -236,14 +236,24 @@ describe('mixed races are scored against each class', () => {
     s = drive(s, 'p2', 3, 5500); // the Hauler is slower, but not by as much as its class is slower
     const [scout, hauler] = s.racers as [typeof s.racers[0], typeof s.racers[0]];
     expect(scout!.finishedMs!).toBeLessThan(hauler!.finishedMs!);
-    expect(scoreMs('mixed', hauler!)!).toBeLessThan(scoreMs('mixed', scout!)!);
+    expect(scoreMs(def, 'mixed', hauler!)!).toBeLessThan(scoreMs(def, 'mixed', scout!)!);
     expect(standings(def, s)[0]!.id).toBe('p2');
   });
   it('a class race is scored on the clock', () => {
     let s = startRace(def, 'class', [{ id: 'p1', role: 'hauler' }, { id: 'p2', role: 'hauler' }], 0, 'p1');
     s = drive(s, 'p1', 3, 6000);
-    expect(scoreMs('class', s.racers[0]!)).toBe(totalMs(s.racers[0]!));
-    expect(scoreMs('class', s.racers[1]!)).toBeNull();
+    expect(scoreMs(def, 'class', s.racers[0]!)).toBe(totalMs(s.racers[0]!));
+    expect(scoreMs(def, 'class', s.racers[1]!)).toBeNull();
+  });
+});
+
+describe('class factors come from the course', () => {
+  it('the Scout is 1 and slower classes are scaled down by how much slower their lap is', () => {
+    expect(classFactor(def, 'scout')).toBe(1);
+    expect(classFactor(def, 'relay')).toBeCloseTo(def.lapPar.scout / def.lapPar.relay, 6);
+    expect(classFactor(def, 'hauler')).toBeLessThan(classFactor(def, 'relay'));
+    expect(classFactor(def, 'relay')).toBeLessThan(1);
+    expect(classFactor(def, 'hauler')).toBeGreaterThan(0.3);
   });
 });
 

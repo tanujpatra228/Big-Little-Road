@@ -8,7 +8,7 @@
  * (it is negative during the countdown).
  */
 import type { CarRole } from './cars';
-import { lapLength, type RaceDef } from './races';
+import { classFactor, lapLength, type RaceDef } from './races';
 
 /** `class`: everyone drives the same car. `mixed`: any cars, scored against each class's own pace. */
 export type RaceMode = 'class' | 'mixed';
@@ -20,13 +20,6 @@ export const COUNTDOWN_MS = 4000;
 export const RESET_PENALTY_MS = 5000;
 /** The fastest a report may imply (m/s). Nitro on the best car on a good surface is well under this. */
 export const MAX_REPORT_SPEED = 70;
-
-/**
- * A mixed race is scored as time times this, so a Hauler's lap is measured against Hauler laps. These are
- * placeholders from the cars' top speeds, to be replaced by lap times measured on the real physics
- * (the lap simulator, step 9c-0).
- */
-export const CLASS_FACTOR: Record<CarRole, number> = { scout: 1, relay: 0.85, hauler: 0.6 };
 
 export interface Racer {
   id: string;
@@ -109,10 +102,10 @@ export function totalMs(r: Racer): number | null {
 }
 
 /** The time a result is ranked on: the total, scaled to the class in a mixed race. */
-export function scoreMs(mode: RaceMode, r: Racer): number | null {
+export function scoreMs(def: RaceDef, mode: RaceMode, r: Racer): number | null {
   const t = totalMs(r);
   if (t === null) return null;
-  return mode === 'mixed' ? Math.round(t * CLASS_FACTOR[r.role]) : t;
+  return mode === 'mixed' ? Math.round(t * classFactor(def, r.role)) : t;
 }
 
 function replace(state: RaceState, id: string, next: Racer): RaceState {
@@ -214,8 +207,8 @@ export function standings(def: RaceDef, state: RaceState, at: Readonly<Record<st
     return passed + Math.min(0.99, Math.max(0, frac));
   };
   const order = [...state.racers].sort((a, b) => {
-    const sa = scoreMs(state.mode, a);
-    const sb = scoreMs(state.mode, b);
+    const sa = scoreMs(def, state.mode, a);
+    const sb = scoreMs(def, state.mode, b);
     if (sa !== null && sb !== null) return sa - sb;
     if (sa !== null) return -1;
     if (sb !== null) return 1;

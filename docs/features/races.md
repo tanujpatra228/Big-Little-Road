@@ -16,7 +16,7 @@ Roadmap Step 9b. The race runtime: a countdown, gates, laps, positions and resul
 
 - **Personal nitro.** In a room nitro normally spends the shared team battery. In a race everyone has their own tank, kept on their own browser (the room does not touch the battery). A reset keeps the tank where it was. Drifting charges it, as always.
 - **No car changes** for the racers while the race is on (the cars are the class). Keys 1 to 3 and the panel buttons tell you so.
-- **Class races** need one kind of car. **Mixed races** are scored as time times a class factor (Scout 1.0, Relay 0.85, Hauler 0.6), so each class is measured against its own pace. Those factors are **placeholders from top speeds**. The lap simulator (step 9c-0) will replace them with times measured on the real physics. The live order on the board is by distance round the course; the final order is by score.
+- **Class races** need one kind of car. **Mixed races** are scored as time times a class factor (see below), so each class is measured against its own pace. Those factors come from **measured lap times**: `RaceDef.lapPar` holds each class's plain standing lap on the course from the lap simulator (`lap-simulator.md`), and the factor is Scout par over the class's par (on the Proving Loop Scout 1.00, Relay 0.90, Hauler 0.61). The live order on the board is by distance round the course; the final order is by score.
 - The map cannot be changed and a mission cannot be started during a race.
 
 ## How it is built
@@ -41,7 +41,7 @@ Gate reports are one small message each: a 3 lap race is 16 gates x 3 laps = 48 
 ## Not done
 
 - No road, kerbs or barriers: the Proving Loop is gates on open ground. Tracks are 9c to 9e.
-- Class factors are placeholders until the lap simulator (9c-0).
+- Par times are for a competent scripted driver, not a human, and for one course so far.
 - No pit stop, ghost, leaderboards or time trial yet (9c, 9f, and the leaderboard step).
 - No AI cars.
 - A racer's own browser decides where its car is, so a determined cheater can teleport. The speed check stops the casual version.

@@ -1,3 +1,4 @@
+import type { CarRole } from './cars';
 import type { MapId } from './maps';
 
 /**
@@ -27,6 +28,18 @@ export interface RaceDef {
   gates: readonly Gate[];
   /** Direction the cars face on the grid, in radians (0 faces +z). */
   startYaw: number;
+  /**
+   * Seconds for one lap by a car of each class, driven by the lap simulator's plain driver (no boost, no
+   * drift) from a standing start on the real physics. A mixed race is scored against these, so each class
+   * races its own pace. Measured by `LAPSIM=1 npx vitest run tests/lap-report.test.ts`, and checked by
+   * tests/lap-sim.test.ts.
+   */
+  lapPar: Record<CarRole, number>;
+}
+
+/** What a class's time is multiplied by in a mixed race on this course: the Scout is 1, slower classes less. */
+export function classFactor(def: RaceDef, role: CarRole): number {
+  return def.lapPar.scout / def.lapPar[role];
 }
 
 const R = 14;
@@ -39,6 +52,7 @@ const PROVING_LOOP: RaceDef = {
   map: 'field',
   laps: 3,
   startYaw: Math.atan2(50, -20),
+  lapPar: { scout: 63.2, relay: 70.5, hauler: 104.3 },
   gates: [
     { x: 0, z: 0, r: R },
     { x: 50, z: -20, r: R },

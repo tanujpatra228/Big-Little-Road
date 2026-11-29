@@ -235,7 +235,7 @@ export class RaceController {
         lap: Math.min(info.laps, r.lap + (r.finishedMs === null ? 1 : 0)),
         finished: r.finishedMs !== null,
         totalMs: totalMs(r),
-        scoreMs: scoreMs(info.mode, r),
+        scoreMs: scoreMs(def, info.mode, r),
         bestMs: bestLap(r),
         penaltyMs: r.penaltyMs,
         you: r.id === selfId,
