@@ -4,7 +4,7 @@ import {
   FX, MARK_SLIP, ParticlePool, SkidMarks, SkidTrail, burstFx, fxCapacity, wheelFx,
 } from '../../shared/particles';
 import type { Surface } from '../../shared/surfaces';
-import type { Terrain } from '../../shared/terrain';
+import { WATER_LEVEL, type Terrain } from '../../shared/terrain';
 import type { RemoteCar } from '../net/remote-car';
 import type { Vehicle } from '../physics/vehicle';
 import { ParticleLayer, SkidMarkMesh } from '../render/particles';
@@ -82,9 +82,14 @@ export class EffectsController {
     this.emit(b.kind, x, z, vx, vz, b.count, b.scale);
   }
 
+  /** The height of whatever is on top at (x, z): the ground, or the water's surface over the pond floor. */
+  private topAt(x: number, z: number): number {
+    return Math.max(this.d.terrain.heightAt(x, z), WATER_LEVEL);
+  }
+
   private emit(kind: keyof typeof FX, x: number, z: number, vx: number, vz: number, count: number, scale: number): void {
     const pool = FX[kind].additive ? this.glow : this.soft;
-    pool.emit(kind, x, this.d.terrain.heightAt(x, z) + 0.12, z, vx, vz, count, scale);
+    pool.emit(kind, x, this.topAt(x, z) + 0.12, z, vx, vz, count, scale);
   }
 
   private due(key: string, perSecond: number, dt: number): number {
@@ -137,7 +142,7 @@ export class EffectsController {
       this.car(id, rc.role, rc.position.x, rc.position.z, rc.yaw, rc.velocity.x, rc.velocity.z, rc.position.y, true, false, 1, rc.nitroActive, dt);
     }
     this.marks.update(dt);
-    const ground = (x: number, z: number): number => this.d.terrain.heightAt(x, z) + 0.05;
+    const ground = (x: number, z: number): number => this.topAt(x, z) + 0.05;
     this.soft.update(dt, ground);
     this.glow.update(dt);
     const fov = (this.d.camera.fov * Math.PI) / 180;

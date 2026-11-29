@@ -123,7 +123,7 @@ export class DriftState {
         this.active = true;
         this.since = 0;
       } else {
-        return i.handbrake ? { ...NO_DRIFT, rearGrip: t.handbrakeGrip } : NO_DRIFT;
+        return i.handbrake && slidable ? { ...NO_DRIFT, rearGrip: t.handbrakeGrip } : NO_DRIFT;
       }
     }
     this.since += dt;
@@ -131,7 +131,8 @@ export class DriftState {
     const settled = this.since > MIN_DRIFT_TIME && aSlip < t.exitSlip && !i.handbrake;
     if (lost || settled) {
       this.active = false;
-      return i.handbrake ? { ...NO_DRIFT, rearGrip: t.handbrakeGrip } : NO_DRIFT;
+      // On mud and water the handbrake only brakes: it does not loosen the tail either.
+      return i.handbrake && slidable ? { ...NO_DRIFT, rearGrip: t.handbrakeGrip } : NO_DRIFT;
     }
 
     // Rear grip falls smoothly as the slide deepens, then comes back near the cap so it never spins.

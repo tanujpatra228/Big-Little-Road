@@ -28,6 +28,10 @@ None: all local physics, no messages.
 - `tests/audio-model.test.ts`: a slide squeals, more the deeper it is, not on soft ground or when slow.
 - Browser (solo, real worker): for the Scout, Relay and Hauler, holding the handbrake and steering at speed started the drift state, the personal nitro tank rose (the Scout from 0.20 to 0.25 in under a second of game time), tyre marks were laid (2, 20 and 30), the cars stayed upright and straightened out after letting go, with no errors. **The headless browsers run at a few frames a second, so game time barely advances and the slides stayed shallow (slip near 0): how wide a slide looks and feels is covered by the real-physics tests above, not by this run.**
 
+## Fixed after the first playtest
+
+- **The car could keep sliding in water.** "Mud and water never drift" only stopped the drift state; holding the handbrake still loosened the rear tyres on any surface (the old behaviour), so the car slid. On mud and water the handbrake now only brakes: no loosened tyres, no assist. Tests: the pure rule on both surfaces for every car, a drift that rolls into water ends at once, and in real physics the slip on mud and water stays under 0.3 (the mud test fails without the fix).
+
 ## Tuning knobs (`shared/drift.ts`)
 
 `DRIFT` per car (enter and exit slip, slip cap, rear grip floor, handbrake grip, assist gain, drag relief, charge), `MIN_DRIFT_SPEED` 5, `EXIT_SPEED` 3, `DRIFT_BRAKE` 0.35, `YAW_DAMP`, `YAW_PULL`. These are first guesses for you to tune by feel. The ones to try first: the Scout's `maxSlip` (0.7 rad) if its slide feels too wild or too tame, and `assistGain` if the car fights you.

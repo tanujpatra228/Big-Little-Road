@@ -40,6 +40,10 @@ Roadmap Step 6, first half (art milestone G4). What a wheel throws up depends on
 - `tests/particles.test.ts` (21): each surface throws its own kind; nothing when slow, parked or airborne; rate grows with speed and never passes the cap; paving throws less than grass and sand more; smoke on a slide or hard braking on hard ground only; bursts grow with how hard; the pool births, ages, compacts, drops past its limit and counts the drops, is deterministic, settles matter on the ground and lets smoke rise, inherits a little of the car's speed, updates fast; marks: which surfaces, a segment every 0.4 m along the path, stops and restarts cleanly, the ring overwrites the oldest and everything fades; the ladder's effect scale only goes down.
 - Browser (solo, real worker): at speed each surface raised particles (patio 10, grass 30, mud 30, water 41 at the peak); a sideways slide on the patio raised 64 particles and left 14 tyre marks, and the screenshot shows the smoke and the dark marks on the paving; the switch empties everything.
 
+## Fixed after the first playtest
+
+- **Pond spray was invisible.** The pond's water is a plane at height -1.2 and the pond floor is below it, so spray spawned at floor level was underwater. Effects now spawn and land on the higher of the ground and the water surface. A browser picture from inside the pond now shows white spray behind the car.
+
 ## Not done
 
 - The nitro trail is sparks, not a ribbon, and the existing flame meshes are unchanged.

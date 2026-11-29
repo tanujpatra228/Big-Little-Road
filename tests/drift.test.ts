@@ -27,6 +27,29 @@ describe('slip angle', () => {
   });
 });
 
+describe('mud and water', () => {
+  it('the handbrake only brakes there: it does not loosen the rear tyres or start a drift', () => {
+    for (const surface of [Surface.Mud, Surface.Water]) {
+      for (const role of CAR_ORDER) {
+        const d = new DriftState();
+        const o = d.update(0.016, input({ role, handbrake: true, steer: 1, slip: 0.6, surfaceGrip: SURFACE_PROPS[surface].grip }));
+        expect(d.active).toBe(false);
+        expect(o.rearGrip).toBe(1);
+        expect(o.assist).toBe(0);
+      }
+    }
+  });
+
+  it('a drift that rolls into water ends at once, and the handbrake does not keep the slide going', () => {
+    const d = new DriftState();
+    d.update(0.016, input({ steer: 1, slip: 0.5 }));
+    expect(d.active).toBe(true);
+    const o = d.update(0.016, input({ slip: 0.5, handbrake: true, surfaceGrip: SURFACE_PROPS[Surface.Water].grip }));
+    expect(d.active).toBe(false);
+    expect(o.rearGrip).toBe(1);
+  });
+});
+
 describe('the drift states', () => {
   it('does not start slowly, in the air, on mud or water, or in reverse', () => {
     for (const o of [{ speed: MIN_DRIFT_SPEED - 0.5 }, { grounded: false }, { surfaceGrip: SURFACE_PROPS[Surface.Mud].grip }, { surfaceGrip: SURFACE_PROPS[Surface.Water].grip }, { forward: false }]) {
@@ -185,10 +208,11 @@ describe.each(CAR_ORDER)('%s drifting, in real physics', (role) => {
   }
 
   for (const surface of [Surface.Mud, Surface.Water]) {
-    it(`on ${Surface[surface]}: never becomes a drift`, () => {
+    it(`on ${Surface[surface]}: never becomes a drift, and the handbrake does not make the car slide either`, () => {
       const r = slide(role, surface);
       expect(r.wasActive).toBe(false);
       expect(r.flipped).toBe(false);
+      expect(r.maxSlip).toBeLessThan(0.3);
     });
   }
 
