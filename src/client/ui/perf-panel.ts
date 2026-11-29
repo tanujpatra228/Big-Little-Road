@@ -228,15 +228,16 @@ export class PerfPanel {
 
   /** The settings the benchmark goes through. Each one is complete, so nothing carries over from the one before. */
   private benchConfigs(): BenchConfig[] {
-    const b: Omit<BenchConfig, 'name'> = { tier: 'high', pixels: null, post: true, postOpts: { samples: 4, bloom: true, compact: false }, shadows: true, bake: true, grass: 0, fx: true };
+    const shipped = { ...DEFAULT_POST, compact: DEFAULT_POST.compact && this.stage.compactSupported() };
+    const b: Omit<BenchConfig, 'name'> = { tier: 'high', pixels: null, post: true, postOpts: shipped, shadows: true, bake: true, grass: 0, fx: true };
     return [
       { ...b, name: 'as it ships (high, grass 0)' },
       { ...b, name: 'shadows off', shadows: false },
       { ...b, name: 'bloom off', postOpts: { ...b.postOpts, bloom: false } },
       { ...b, name: 'MSAA 2', postOpts: { ...b.postOpts, samples: 2 } },
       { ...b, name: 'MSAA off', postOpts: { ...b.postOpts, samples: 0 } },
-      { ...b, name: 'compact buffer', postOpts: { ...b.postOpts, compact: true } },
-      { ...b, name: 'bloom off + MSAA 2', postOpts: { samples: 2, bloom: false, compact: false } },
+      { ...b, name: 'old 16 bit buffer', postOpts: { ...b.postOpts, compact: false } },
+      { ...b, name: 'MSAA 2 + 16 bit buffer', postOpts: { samples: 2, bloom: true, compact: false } },
       { ...b, name: 'all post effects off', post: false },
       { ...b, name: 'live terrain (no bake)', bake: false },
       { ...b, name: 'grass 45%', grass: 0.45 },

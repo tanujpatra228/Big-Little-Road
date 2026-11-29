@@ -96,6 +96,7 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 | 9e | **Rally Cross**: the mixed track built from 9c and 9d parts, surface transitions | S | 9c, 9d |
 | 9f | **Time Trial and ghost**: record the best lap, replay it as a ghost car, a local best-times list | S | 9b |
 | 9g | **Polish**: a minimap, start lights and race sounds, late joiners and spectating, a rematch button | S to M | all |
+| 9h | **Track editor** (later): draw a track on a top-down view, test-drive it, share it by code, validation; the file format is the track data from 9c | M to L | 9c to 9g |
 
 **Where it goes in the roadmap.** Race was the last item and the first cut. Since you asked for it, it moves ahead of step 8: step 7 (performance, waiting on your numbers), then 9a to 9g, then step 8 (big content), then step 10. The cut order in section 6 keeps race first, but only after you decide.
 
@@ -111,10 +112,10 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 - **Lap length per class** means three laps is 3 to 6 minutes of racing depending on the car. A class race is the shorter experience for the Scout.
 - **2 players.** Time Trial with a ghost is the solo and the two-player warm-up; the real race is you against one other player, or against your own ghost. The ghost makes an empty grid worth racing.
 
-**Open questions that remain** (none block 9a)
-1. Should a mixed race show one leaderboard (by percent of par), or two (raw time and percent of par)?
-2. Should the pit stop be free (just stopping costs time) or limited (a tank that runs low enough to make you pit)? The default is free.
-3. Do you want a track editor eventually (draw a track, share the code)? The data format is built so it could be added; it is not in this plan.
+**Answered after that** (29 Nov)
+1. **Leaderboards: more than one.** A mixed race shows two: raw finishing time and percent of par. A class race ranks by time. Best laps are kept per track and per class.
+2. **Pit stop: free.** Stopping in the pit box for about 2 s refills the nitro tank, and the cost is the lost time. No limited tank.
+3. **Track editor: yes, eventually.** Not in 9a to 9g. The track data format (control points, widths, surfaces, features) is the editor's file format from the start, so an editor later only needs a drawing screen and a share code. Planned as **9h** (after 9g): a simple editor, test-drive it in place, share by code, validate it (the track must close, be wide enough for the widest car, have gates in order, and pass the same jump-landing check).
 
 ## 1. Stack and repo layout
 
@@ -259,6 +260,6 @@ Follow section 0b. Right now:
 5. **Step 4:** built and verified in two browsers (`docs/features/dead-signal.md`): Dead Signal, beacons as radio sources, the Relay's charge.
 6. **Step 5:** built and verified in two browsers (`docs/features/winch-and-mud.md`): the winch, the mud trap, Mud Bog Rescue.
 7. **Step 6a:** built and verified in a browser (`docs/features/effects.md`): particles (G4). **Step 6b:** the handbrake drift, built and verified (`docs/features/drift.md`): physics tests for every car and surface, wiring checked in a browser; the feel is yours to judge.
-8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. The bake gave 27 to 33 fps on the owner's laptop. Next: the F3 "Run benchmark" table from that laptop decides which post-processing change to make.
+8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. The bake gave 27 to 33 fps on the owner's laptop. The benchmark table showed the 4x multisampled 16 bit scene buffer is nearly the whole post cost (MSAA off: 31 to 60 fps). The compact scene buffer is now the default (see performance.md; its real speed on that laptop still has to be measured with the benchmark).
 9. **Step 9 (race and tracks):** planned in section 0c. Starts with 9a (the maps system) when you say go.
 3. Check the Big Little Road domain and trademark conflicts before any public asset ships (human, step 10 at the latest).

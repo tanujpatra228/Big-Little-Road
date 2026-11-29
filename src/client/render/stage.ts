@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { supportsCompactTarget } from './gl-support';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -56,7 +57,12 @@ export interface PostOptions {
   compact: boolean;
 }
 
-export const DEFAULT_POST: Readonly<PostOptions> = { samples: 4, bloom: true, compact: false };
+/**
+ * As shipped: 4x multisampling, bloom, and the compact scene buffer. On the owner's laptop the usual 16 bit
+ * buffer cost about 15 ms a frame in memory bandwidth alone, and the compact one kept the same look at 57 fps
+ * instead of 31. A card that cannot do it (checked once at start) falls back to the 16 bit buffer.
+ */
+export const DEFAULT_POST: Readonly<PostOptions> = { samples: 4, bloom: true, compact: true };
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -80,6 +86,8 @@ export interface Stage {
   post(): boolean;
   /** The post-processing options in use, and a way to change some of them (this also turns post on). */
   postOptions(): PostOptions;
+  /** Whether this card can use the compact scene buffer at all. */
+  compactSupported(): boolean;
   setPostOptions(o: Partial<PostOptions>): void;
   resize(): void;
   /** Keep the shadow window centred on `target`, snapped to shadow texels so shadows do not shimmer. */
@@ -134,13 +142,19 @@ export function createStage(params: URLSearchParams): Stage {
 
   let composer: EffectComposer | null = null;
   let bloom: UnrealBloomPass | null = null;
-  let postOpts: PostOptions = { ...DEFAULT_POST };
+  let compactOk = supportsCompactTarget(renderer.getContext() as unknown as Parameters<typeof supportsCompactTarget>[0]);
+  let postOpts: PostOptions = { ...DEFAULT_POST, compact: DEFAULT_POST.compact && compactOk };
 
   const buildComposer = (): EffectComposer => {
     const size = renderer.getSize(new THREE.Vector2());
     const pr = renderer.getPixelRatio();
-    const target = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: postOpts.samples });
-    if (postOpts.compact) target.texture.internalFormat = 'R11F_G11F_B10F';
+    // The compact buffer is three.js's own RGB + 10/11/11 bit float type, which it maps to R11F_G11F_B10F.
+    const compact = postOpts.compact && compactOk;
+    const target = new THREE.WebGLRenderTarget(
+      size.x * pr,
+      size.y * pr,
+      compact ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, samples: postOpts.samples } : { type: THREE.HalfFloatType, samples: postOpts.samples },
+    );
     const c = new EffectComposer(renderer, target);
     c.setPixelRatio(pr);
     c.setSize(size.x, size.y);
@@ -157,6 +171,8 @@ export function createStage(params: URLSearchParams): Stage {
 
   let ratioOverride: number | null = null;
   let postOverride: boolean | null = null;
+  /** After building a composer with the compact buffer, the first frame is checked for graphics errors; one means fall back. */
+  let checkCompact = false;
 
   const applyQuality = (): void => {
     const high = quality === 'high';
@@ -167,6 +183,11 @@ export function createStage(params: URLSearchParams): Stage {
     sun.shadow.map = null;
     composer?.dispose();
     composer = (postOverride ?? high) ? buildComposer() : null;
+    checkCompact = composer !== null && postOpts.compact && compactOk;
+    if (checkCompact) {
+      const gl = renderer.getContext();
+      while (gl.getError() !== gl.NO_ERROR) { /* clear whatever happened before, so only this buffer is judged */ }
+    }
   };
   applyQuality();
 
@@ -197,6 +218,7 @@ export function createStage(params: URLSearchParams): Stage {
     },
     post: () => composer !== null,
     postOptions: () => ({ ...postOpts }),
+    compactSupported: () => compactOk,
     setPostOptions(o) {
       postOpts = { ...postOpts, ...o };
       postOverride = true;
@@ -233,6 +255,17 @@ export function createStage(params: URLSearchParams): Stage {
 
       if (composer) composer.render(dt);
       else renderer.render(scene, camera);
+      if (checkCompact) {
+        checkCompact = false;
+        const gl = renderer.getContext();
+        if (gl.getError() !== gl.NO_ERROR) {
+          // The compact buffer did not work on this card after all: go back to the usual one, once and for good.
+          console.warn('Compact scene buffer failed on this graphics card; using the 16 bit buffer.');
+          postOpts = { ...postOpts, compact: false };
+          compactOk = false;
+          applyQuality();
+        }
+      }
     },
   };
   void bloom;

@@ -79,3 +79,26 @@ New high-tier options in the stage (`PostOptions`): multisampling 0, 2 or 4 (the
 What the first two owner screenshots showed (1366x607, grass 0, shadows off): the **baked terrain colour gave 33 fps against 27 for the live shader** (30.4 against 36.7 ms), JS about 2 ms either way, so the graphics card is the limit. Shadows off made no visible difference.
 
 Pure part: `shared/benchmark.ts` (`BenchRun` and `benchTable`, tested for order, per-setting averages, ignoring the settling time, capping one stall, and the table).
+
+### The first benchmark table from the owner's laptop (29 Nov, 1366x607, read from a photo, so approximate)
+
+| Setting | fps | ms | vs shipped |
+|---|---|---|---|
+| as it shipped (high, grass 0) | 31 | 32.3 | |
+| shadows off | 33 | 30.3 | -6% |
+| bloom off | 40 | 25.1 | -22% |
+| MSAA 2 | 36 | 27.4 | -15% |
+| **MSAA off** | **60** | **16.8** | **-48%** |
+| compact buffer (see the warning below) | 57 | 17.5 | -46% |
+| all post effects off | 60 | 16.7 | -48% |
+| live terrain (no bake) | 29 | 34.5 | +7% |
+| grass 45% | 29 | 34.3 | +6% |
+| grass 100% | 28 | 35.5 | +10% |
+| high at 0.75x pixels | 47 | 21.4 | -34% |
+| low tier | 53 | 18.7 | -42% |
+
+What it says: **almost the whole cost of the post effects is the 4x multisampled 16 bit scene buffer** (MSAA off gives the same 60 fps as turning every effect off), not the bloom or the grade passes. The terrain bake is worth about 7%, shadows about 6%, and grass adds only 6 to 10% on top.
+
+**A bug the table hid.** The "compact buffer" row (57 fps) was not real: the first version forced a texture format that is not a legal combination (`Invalid combination of format, type and internalFormat` in the browser log), so the scene buffer was never allocated and the frame drew almost nothing, which is fast. A browser check found it (the picture was black: average brightness 7 against 115). It now uses three.js's own RGB 10/11/11 bit float type, which renders correctly: the same picture to within 2.5 of 255 on average, and a sky gradient with 54 distinct brightness levels against 59 for the 16 bit buffer, so no visible banding. **Its real speed on the owner's laptop is not measured yet.** The default is the compact buffer; the benchmark has an "old 16 bit buffer" row to compare, and the next table decides whether it stays.
+
+Safety: the card is asked once at start whether it can multisample into the compact format (`render/gl-support.ts`, tested with a stand-in graphics context); the first compact frame is checked for any graphics error and, if there is one, the game goes back to the 16 bit buffer by itself.
