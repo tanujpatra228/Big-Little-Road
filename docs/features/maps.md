@@ -42,6 +42,10 @@ The Proving Ground is a bigger world: 263,000 terrain points (a coarser LOD is w
 - Pose wire format (1): a pose 150 to 250 m out survives quantize and dequantize. A bug here clamped every remote car to 100 m on the field; the browser run below caught it.
 - Browsers (two separate ones): a map change keeps the room code and moves both players, the panel hides missions and the radio tick on the field, and a car driven 150 m out is drawn in the right place on the other screen.
 
+## Finding a teammate
+
+On a 450 m field a friend a few hundred metres away is a few pixels. `ui/team-markers.ts` puts a pill with the name and distance over a car more than 30 m away, and at the screen edge, with an arrow, when it is off to the side, behind you or out of view. Close cars get no marker (their own name tag does it).
+
 ## Not done
 
 - Only two maps. The race tracks (Speedway, Dirt Circuit, Rally Cross) are 9c to 9e.
