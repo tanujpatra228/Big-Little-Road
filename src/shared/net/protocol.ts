@@ -80,6 +80,8 @@ export type ClientMsg =
   | { type: 'race'; op: 'abort' }
   | { type: 'race'; op: 'gate'; i: number }
   | { type: 'race'; op: 'reset' }
+  /** Change car in a mixed race (the room checks the cooldown). */
+  | { type: 'race'; op: 'car'; role: CarRole }
   /** The crew toolbox: drop what is in a slot at x, z (cm) facing yaw (mrad), or pick up a placed item. */
   | { type: 'tool'; op: 'drop'; slot: number; x: number; z: number; yaw: number }
   | { type: 'tool'; op: 'pickup'; id: string }
@@ -199,6 +201,7 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
     }
     case 'race': {
       if (m.op === 'abort' || m.op === 'reset') return { type: 'race', op: m.op };
+      if (m.op === 'car') return isRole(m.role) ? { type: 'race', op: 'car', role: m.role } : null;
       if (m.op === 'gate') return isInt(m.i, 0, 63) ? { type: 'race', op: 'gate', i: m.i } : null;
       if (m.op === 'start') return typeof m.id === 'string' && MISSION_ID.test(m.id) && (m.mode === 'class' || m.mode === 'mixed') ? { type: 'race', op: 'start', id: m.id, mode: m.mode } : null;
       return null;

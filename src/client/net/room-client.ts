@@ -270,7 +270,7 @@ export class RoomClient {
     else this.send(encode({ type: 'mission', op }));
   }
 
-  sendRace(m: { op: 'start'; id: string; mode: RaceMode } | { op: 'abort' } | { op: 'reset' } | { op: 'gate'; i: number }): void {
+  sendRace(m: { op: 'start'; id: string; mode: RaceMode } | { op: 'abort' } | { op: 'reset' } | { op: 'gate'; i: number } | { op: 'car'; role: CarRole }): void {
     this.send(encode({ type: 'race', ...m }));
   }
 

@@ -977,6 +977,52 @@ describe('races in the room', () => {
     room.close('c1', 9500);
     expect(room.race).toBeNull();
   });
+  it('a mixed race lets a racer change car, with a cooldown the room keeps, and tells everyone', () => {
+    const room = onField(2, ['scout', 'hauler']);
+    start(room, 'mixed');
+    const go = 1000 + 4000;
+    const r1 = room.message('c1', { type: 'race', op: 'car', role: 'relay' }, go + 10000);
+    expect(r1.out.map((o) => o.msg.type)).toEqual(['car', 'race']);
+    expect(room.race!.racers[0]!.role).toBe('relay');
+    expect(room.players.get('p1')!.role).toBe('relay');
+    const m = lastRace(r1)!;
+    expect(m.race!.racers[0]!.switchIn).toBe(20000);
+    // too soon
+    const r2 = room.message('c1', { type: 'race', op: 'car', role: 'scout' }, go + 15000);
+    expect(r2.out).toHaveLength(1);
+    expect(lastRace(r2)).toMatchObject({ event: 'refused', reason: expect.stringMatching(/ready in 15 s/) });
+    expect(room.race!.racers[0]!.role).toBe('relay');
+    // after the cooldown
+    expect(lastRace(room.message('c1', { type: 'race', op: 'car', role: 'scout' }, go + 30001))!.event).toBeUndefined();
+    expect(room.race!.racers[0]!.role).toBe('scout');
+  });
+  it('a class race refuses it', () => {
+    const room = onField();
+    start(room, 'class');
+    const r = room.message('c1', { type: 'race', op: 'car', role: 'hauler' }, 1000 + 4000 + 5000);
+    expect(lastRace(r)).toMatchObject({ event: 'refused', reason: expect.stringMatching(/class race/) });
+    expect(room.race!.racers[0]!.role).toBe('scout');
+  });
+  it('on the grid a change is free, and costs no cooldown', () => {
+    const room = onField(2, ['scout', 'hauler']);
+    start(room, 'mixed');
+    expect(lastRace(room.message('c1', { type: 'race', op: 'car', role: 'relay' }, 2000))!.event).toBeUndefined();
+    expect(lastRace(room.message('c1', { type: 'race', op: 'car', role: 'hauler' }, 2500))!.event).toBeUndefined();
+    expect(room.race!.racers[0]!.switchAt).toBeNull();
+  });
+  it('the saved race keeps the adjusted time and the cooldown', () => {
+    const room = onField(2, ['scout', 'hauler']);
+    start(room, 'mixed');
+    room.message('c1', { type: 'race', op: 'car', role: 'relay' }, 15000);
+    const saved = room.saveRace();
+    const woke = RoomLogic.restore('RACE', room.save(), ['c1', 'c2'], 16000, [], { signal: false }, null, null, 'field', saved);
+    expect(woke.race!.racers[0]).toMatchObject({ role: 'relay', switchAt: 15000 });
+    // an older save with no such fields gets sane defaults
+    const old = JSON.parse(JSON.stringify(saved));
+    for (const r of old.racers) { delete r.adjMs; delete r.adjAt; delete r.switchAt; }
+    const woke2 = RoomLogic.restore('RACE', room.save(), ['c1', 'c2'], 16000, [], { signal: false }, null, null, 'field', old);
+    expect(woke2.race!.racers[0]).toMatchObject({ adjMs: 0, adjAt: 0, switchAt: null });
+  });
   it('survives a hibernation, and is dropped when nobody is left', () => {
     const room = onField();
     start(room);

@@ -87,7 +87,7 @@ export class RacePanel {
     const me = view.me;
     this.lap.textContent = me ? `Lap ${me.finished ? view.def.laps : me.lap} / ${view.def.laps}${me.finished ? ' (done)' : ''}` : `${view.def.name}`;
     this.clock.textContent = `${fmtTime(view.clockMs)}${me && me.penaltyMs ? `  +${(me.penaltyMs / 1000).toFixed(0)} s` : ''}`;
-    const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.lap}:${r.finished ? 1 : 0}`).join('|') + (me ? `:${me.lapMs ?? ''}:${me.bestMs ?? ''}` : '');
+    const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.lap}:${r.finished ? 1 : 0}:${r.role}`).join('|') + (me ? `:${me.lapMs ?? ''}:${me.bestMs ?? ''}:${me.carChange ?? 'x'}` : '');
     if (sig !== this.boardSig) {
       this.boardSig = sig;
       this.board.replaceChildren();
@@ -109,7 +109,7 @@ export class RacePanel {
       if (me) {
         const note = document.createElement('div');
         note.className = 'sub';
-        note.textContent = `${me.lapMs !== null ? `Last ${fmtTime(me.lapMs)}` : 'No lap yet'}${me.bestMs !== null ? `   Best ${fmtTime(me.bestMs)}` : ''}   R: back to the last gate (+5 s)`;
+        note.textContent = `${me.lapMs !== null ? `Last ${fmtTime(me.lapMs)}` : 'No lap yet'}${me.bestMs !== null ? `   Best ${fmtTime(me.bestMs)}` : ''}   R: back to the last gate (+5 s)${me.carChange === null ? '' : me.carChange === 0 ? '   1 2 3: change car (ready)' : `   car change in ${me.carChange} s`}`;
         this.board.append(note);
       }
     }

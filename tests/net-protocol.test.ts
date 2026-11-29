@@ -179,6 +179,7 @@ describe('race frames', () => {
     expect(parse({ type: 'race', op: 'reset' })).toEqual({ type: 'race', op: 'reset' });
     expect(parse({ type: 'race', op: 'gate', i: 0 })).toEqual({ type: 'race', op: 'gate', i: 0 });
     expect(parse({ type: 'race', op: 'gate', i: 63 })).toEqual({ type: 'race', op: 'gate', i: 63 });
+    expect(parse({ type: 'race', op: 'car', role: 'hauler' })).toEqual({ type: 'race', op: 'car', role: 'hauler' });
   });
   it('rejects odd ones', () => {
     for (const bad of [
@@ -189,6 +190,8 @@ describe('race frames', () => {
       { type: 'race', op: 'start', id: 'x', mode: 'free' },
       { type: 'race', op: 'start', id: '../x', mode: 'class' },
       { type: 'race', op: 'start', mode: 'class' },
+      { type: 'race', op: 'car', role: 'tank' },
+      { type: 'race', op: 'car' },
       { type: 'race', op: 'win' },
       { type: 'race' },
     ])

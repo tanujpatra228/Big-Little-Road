@@ -354,6 +354,26 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   for (const x of [p, q, late]) try { x.close(); } catch {}
 }
 
+// ---- changing car in a mixed race, in a room of its own
+{
+  const cc = (await fetch(`${base}/api/rooms`, { method: 'POST' }).then((r) => r.json())).code;
+  const p = new Client(cc, 'Cal'); await p.hello(); await sleep(250);
+  const q = new Client(cc, 'Cy', 'hauler'); await q.hello(); await sleep(250);
+  p.send({ type: 'map', id: 'field' }); await sleep(300);
+  p.send({ type: 'race', op: 'start', id: 'proving-loop', mode: 'class' }); await sleep(300);
+  check('a class race with different cars is refused', p.of('race').some((m) => m.event === 'refused'));
+  p.send({ type: 'race', op: 'start', id: 'proving-loop', mode: 'mixed' }); await sleep(300);
+  check('a mixed race starts with different cars', p.of('race').some((m) => m.event === 'start' && m.race.mode === 'mixed'));
+  p.send({ type: 'race', op: 'car', role: 'relay' }); await sleep(250);
+  check('on the grid a car change is allowed and everyone is told', q.of('car').some((m) => m.id === 'p1' && m.role === 'relay') && q.of('race').at(-1).race.racers[0].role === 'relay');
+  await sleep(4200);
+  p.send({ type: 'race', op: 'car', role: 'scout' }); await sleep(250);
+  check('after the lights a change is allowed once', q.of('race').at(-1).race.racers[0].role === 'scout' && q.of('race').at(-1).race.racers[0].switchIn > 15000);
+  p.send({ type: 'race', op: 'car', role: 'relay' }); await sleep(250);
+  check('and the next one is refused for the cooldown, to the sender only', p.of('race').at(-1).event === 'refused' && /ready in/.test(p.of('race').at(-1).reason ?? '') && q.of('race').at(-1).event !== 'refused');
+  for (const x of [p, q]) try { x.close(); } catch {}
+}
+
 for (const x of [reload, c, d, other, b]) try { x.close(); } catch {}
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

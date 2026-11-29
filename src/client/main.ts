@@ -145,9 +145,17 @@ async function boot(): Promise<void> {
   const switchCar = (r: CarRole): void => {
     if (r === role) return;
     if (raceCtl.active && raceCtl.isRacer) {
-      hud.toast('No car changes in a race', 'You race the car you started with.', 2200);
-      return;
+      // A class race is one kind of car; a mixed race allows a change, with a cooldown the room also checks.
+      const c = raceCtl.checkSwitch(r, performance.now());
+      if (!c.ok) {
+        hud.toast('No car change', c.reason, 2400);
+        return;
+      }
+      raceCtl.requestCar(r);
     }
+    doSwitchCar(r);
+  };
+  const doSwitchCar = (r: CarRole): void => {
     const v = vehicle.body.linvel();
     vehicle = Vehicle.transformFrom(pw, vehicle, specs[r]);
     role = r;
@@ -484,6 +492,8 @@ async function boot(): Promise<void> {
     selfId: () => (net.status === 'on' ? net.selfId : 'me'),
     vehicle: () => vehicle,
     positions: racePositions,
+    role: () => role,
+    forceCar: (r) => doSwitchCar(r),
     placeCar: (r, pose, keepTank) => {
       const level = vehicle.nitro.level;
       spawn(r, pose.x, pose.z, pose.yaw);

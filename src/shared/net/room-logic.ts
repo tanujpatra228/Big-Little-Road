@@ -5,7 +5,7 @@ import { GOAL_COOLDOWN_MS, goalById } from '../goals';
 import { CHARGE_AMOUNT, CHARGE_COOLDOWN, SharedBattery, toBatteryInfo } from '../battery';
 import { addReset, playerLeft, report, startMission, toInfo as missionToInfo, type MissionDef, type MissionEvent, type MissionInfo, type MissionState } from '../mission-logic';
 import { missionById } from '../missions';
-import { carReset, gatePassed, phaseOf, racerLeft, startRace, toInfo as raceToInfo, type RaceInfo, type RaceState } from '../race-logic';
+import { canSwitch, carReset, gatePassed, phaseOf, racerLeft, startRace, switchCar as raceSwitchCar, toInfo as raceToInfo, type RaceInfo, type RaceState } from '../race-logic';
 import { raceById } from '../races';
 import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
 import { DROP_REACH, PICKUP_RANGE, REFUSALS, dropItem, newTools, pickUp, toWire, type Tools } from '../toolbox';
@@ -81,7 +81,7 @@ export class RoomLogic {
     const room = new RoomLogic(code);
     room.map = parseMapId(map);
     room.mission = mission && missionById(mission.id) ? mission : null;
-    room.race = race && raceById(race.id) && Array.isArray(race.racers) ? race : null;
+    room.race = race && raceById(race.id) && Array.isArray(race.racers) ? { ...race, racers: race.racers.map((r) => ({ ...r, adjMs: r.adjMs ?? 0, adjAt: r.adjAt ?? 0, switchAt: r.switchAt ?? null })) } : null;
     room.props = PropsLogic.restore(props);
     room.rules = { signal: !!rules.signal };
     room.tools = tools && Array.isArray(tools.slots) && Array.isArray(tools.placed) ? { slots: [...tools.slots], placed: tools.placed.map((p) => ({ ...p })), next: tools.next } : newTools();
@@ -481,11 +481,20 @@ export class RoomLogic {
         this.race = null;
         return { out: [{ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } }], close: [] };
       }
+      case 'car': {
+        const def = this.race ? raceById(this.race.id) : undefined;
+        if (!this.race || !def) return none();
+        const check = canSwitch(this.race, p.id, msg.role, now);
+        if (!check.ok) return refuse(check.reason);
+        this.race = raceSwitchCar(def, this.race, p.id, msg.role, now).state;
+        p.role = msg.role;
+        return { out: [{ to: 'all', msg: { type: 'car', id: p.id, role: msg.role } }, this.raceOut(now, undefined, p.id)], close: [] };
+      }
       case 'gate':
       case 'reset': {
         const def = this.race ? raceById(this.race.id) : undefined;
         if (!this.race || !def) return none();
-        const r = msg.op === 'gate' ? gatePassed(def, this.race, p.id, msg.i, now) : carReset(this.race, p.id, now);
+        const r = msg.op === 'gate' ? gatePassed(def, this.race, p.id, msg.i, now) : carReset(def, this.race, p.id, now);
         if (!r.changed) return none();
         this.race = r.state;
         const event: RaceNotice | undefined = r.events.includes('complete') ? 'complete' : r.events.includes('finish') ? 'finish' : r.events.includes('lap') ? 'lap' : undefined;

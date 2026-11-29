@@ -16,6 +16,8 @@ export type RacePhase = 'countdown' | 'racing' | 'finished';
 
 /** Time from pressing Start to the lights going green. */
 export const COUNTDOWN_MS = 4000;
+/** After changing car in a mixed race, the next change is this long away (room clock). Free on the grid. */
+export const CAR_SWITCH_COOLDOWN_MS = 20000;
 /** What putting the car back on the last gate costs. */
 export const RESET_PENALTY_MS = 5000;
 /** The fastest a report may imply (m/s). Nitro on the best car on a good surface is well under this. */
@@ -23,8 +25,17 @@ export const MAX_REPORT_SPEED = 70;
 
 export interface Racer {
   id: string;
-  /** The car they started with, fixed for the race. */
+  /** The car they are driving now. Fixed for the race in a class race; in a mixed race it can be changed (see `canSwitch`). */
   role: CarRole;
+  /**
+   * Class-adjusted time so far (ms): each stretch of the race counted at the pace factor of the car that drove
+   * it, resets included. A mixed race is scored on this, so changing car mid-race is fair.
+   */
+  adjMs: number;
+  /** Race time (ms) up to which `adjMs` has been counted. */
+  adjAt: number;
+  /** Room clock (ms) of the last car change in a race, or null if there has been none. */
+  switchAt: number | null;
   /** The gate to pass next. Starts at 1; gate 0 comes last in each lap. */
   gate: number;
   /** Laps completed. */
@@ -59,7 +70,8 @@ export interface RaceInfo {
   /** Milliseconds since the lights went green; negative during the countdown. */
   elapsedMs: number;
   laps: number;
-  racers: Racer[];
+  /** Racers, each with the time (ms) until they may change car again, as of this message (0 when they may). */
+  racers: Array<Racer & { switchIn: number }>;
 }
 
 export type RaceEvent = 'gate' | 'lap' | 'finish' | 'complete';
@@ -71,7 +83,7 @@ export function startRace(def: RaceDef, mode: RaceMode, players: ReadonlyArray<{
     goAt: now + COUNTDOWN_MS,
     startedBy: by,
     finishedAt: null,
-    racers: players.map((p) => ({ id: p.id, role: p.role, gate: 1, lap: 0, gateAt: 0, lapStart: 0, lapMs: [], penaltyMs: 0, resets: 0, finishedMs: null })),
+    racers: players.map((p) => ({ id: p.id, role: p.role, gate: 1, lap: 0, gateAt: 0, lapStart: 0, lapMs: [], penaltyMs: 0, resets: 0, finishedMs: null, adjMs: 0, adjAt: 0, switchAt: null })),
   };
 }
 
@@ -85,7 +97,7 @@ export function raceElapsed(state: RaceState, now: number): number {
 }
 
 export function toInfo(def: RaceDef, state: RaceState, now: number): RaceInfo {
-  return { id: state.id, mode: state.mode, phase: phaseOf(state, now), elapsedMs: raceElapsed(state, now), laps: def.laps, racers: state.racers.map((r) => ({ ...r, lapMs: [...r.lapMs] })) };
+  return { id: state.id, mode: state.mode, phase: phaseOf(state, now), elapsedMs: raceElapsed(state, now), laps: def.laps, racers: state.racers.map((r) => ({ ...r, lapMs: [...r.lapMs], switchIn: r.switchAt !== null && now >= state.goAt ? Math.max(0, CAR_SWITCH_COOLDOWN_MS - (now - r.switchAt)) : 0 })) };
 }
 
 interface Outcome {
@@ -101,11 +113,19 @@ export function totalMs(r: Racer): number | null {
   return r.finishedMs === null ? null : r.finishedMs + r.penaltyMs;
 }
 
-/** The time a result is ranked on: the total, scaled to the class in a mixed race. */
-export function scoreMs(def: RaceDef, mode: RaceMode, r: Racer): number | null {
+/**
+ * The time a result is ranked on: the clock time in a class race, and in a mixed race the class-adjusted time,
+ * counted stretch by stretch at the factor of the car that drove it.
+ */
+export function scoreMs(_def: RaceDef, mode: RaceMode, r: Racer): number | null {
   const t = totalMs(r);
   if (t === null) return null;
-  return mode === 'mixed' ? Math.round(t * classFactor(def, r.role)) : t;
+  return mode === 'mixed' ? Math.round(r.adjMs) : t;
+}
+
+/** Counts the time since `adjAt` into `adjMs` at the factor of the car now, up to race time `t`. */
+function counted(def: RaceDef, r: Racer, t: number): Racer {
+  return { ...r, adjMs: r.adjMs + Math.max(0, t - r.adjAt) * classFactor(def, r.role), adjAt: Math.max(r.adjAt, t) };
 }
 
 function replace(state: RaceState, id: string, next: Racer): RaceState {
@@ -134,17 +154,18 @@ export function gatePassed(def: RaceDef, state: RaceState, id: string, index: nu
   const from = index === 0 ? def.gates.length - 1 : index - 1;
   if (t - racer.gateAt < minGapMs(def, from, index)) return unchanged(state);
   const events: RaceEvent[] = ['gate'];
+  const base = counted(def, racer, t);
   let next: Racer;
   if (index !== 0) {
-    next = { ...racer, gate: (index + 1) % def.gates.length, gateAt: t };
+    next = { ...base, gate: (index + 1) % def.gates.length, gateAt: t };
   } else {
     const lapMs = [...racer.lapMs, t - racer.lapStart];
     const lap = racer.lap + 1;
     if (lap >= def.laps) {
-      next = { ...racer, lap, lapMs, gate: 1, gateAt: t, lapStart: t, finishedMs: t };
+      next = { ...base, lap, lapMs, gate: 1, gateAt: t, lapStart: t, finishedMs: t };
       events.push('lap', 'finish');
     } else {
-      next = { ...racer, lap, lapMs, gate: 1, gateAt: t, lapStart: t };
+      next = { ...base, lap, lapMs, gate: 1, gateAt: t, lapStart: t };
       events.push('lap');
     }
   }
@@ -163,11 +184,44 @@ export function lastGate(def: RaceDef, r: Racer): number {
 }
 
 /** Putting a car back on the last gate costs time. Only while racing, and not once finished. */
-export function carReset(state: RaceState, id: string, now: number): Outcome {
+export function carReset(def: RaceDef, state: RaceState, id: string, now: number): Outcome {
   if (phaseOf(state, now) !== 'racing') return unchanged(state);
   const racer = state.racers.find((r) => r.id === id);
   if (!racer || racer.finishedMs !== null) return unchanged(state);
-  return { state: replace(state, id, { ...racer, penaltyMs: racer.penaltyMs + RESET_PENALTY_MS, resets: racer.resets + 1 }), changed: true, events: [] };
+  const t = now - state.goAt;
+  const base = counted(def, racer, t);
+  // The 5 s counts at the pace of the car being driven, like any other time.
+  return { state: replace(state, id, { ...base, adjMs: base.adjMs + RESET_PENALTY_MS * classFactor(def, racer.role), penaltyMs: racer.penaltyMs + RESET_PENALTY_MS, resets: racer.resets + 1 }), changed: true, events: [] };
+}
+
+export type SwitchCheck = { ok: true } | { ok: false; reason: string; waitMs?: number };
+
+/**
+ * Can this racer change to `role` now? Only in a mixed race, only before they finish, and on the grid freely;
+ * once the lights are green there is a cooldown after each change.
+ */
+export function canSwitch(state: RaceState, id: string, role: CarRole, now: number): SwitchCheck {
+  if (state.mode !== 'mixed') return { ok: false, reason: 'A class race is one kind of car. Mixed races allow car changes.' };
+  const r = state.racers.find((x) => x.id === id);
+  if (!r) return { ok: false, reason: 'You are not in this race.' };
+  if (r.finishedMs !== null) return { ok: false, reason: 'You have finished.' };
+  if (r.role === role) return { ok: false, reason: 'You are already in that car.' };
+  if (state.finishedAt !== null) return { ok: false, reason: 'The race is over.' };
+  if (now < state.goAt) return { ok: true }; // on the grid
+  if (r.switchAt !== null && now - r.switchAt < CAR_SWITCH_COOLDOWN_MS) {
+    const waitMs = CAR_SWITCH_COOLDOWN_MS - (now - r.switchAt);
+    return { ok: false, reason: `Car change ready in ${Math.ceil(waitMs / 1000)} s.`, waitMs };
+  }
+  return { ok: true };
+}
+
+/** Changes a racer's car (after `canSwitch` said yes). The time so far is counted at the old car's pace first. */
+export function switchCar(def: RaceDef, state: RaceState, id: string, role: CarRole, now: number): Outcome {
+  if (!canSwitch(state, id, role, now).ok) return unchanged(state);
+  const racer = state.racers.find((x) => x.id === id)!;
+  if (now < state.goAt) return { state: replace(state, id, { ...racer, role }), changed: true, events: [] };
+  const base = counted(def, racer, now - state.goAt);
+  return { state: replace(state, id, { ...base, role, switchAt: now }), changed: true, events: [] };
 }
 
 /** A player left. The race goes on without them; if they were the last one still racing it is over. */

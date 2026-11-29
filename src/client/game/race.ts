@@ -15,6 +15,9 @@ export interface RaceDeps {
   positions: () => Record<string, { x: number; z: number }>;
   /** Put our car at a place, upright and still. */
   placeCar: (role: CarRole, pose: GridSlot, keepTank?: boolean) => void;
+  /** The car we are driving now, and a way to change to another without asking (used when the room says no). */
+  role: () => CarRole;
+  forceCar: (role: CarRole) => void;
   toast: (title: string, sub?: string, ms?: number) => void;
   nameOf: (id: string) => string;
   audio: GameAudio;
@@ -44,7 +47,7 @@ export interface RaceView {
   /** Race clock in ms, 0 before the start. */
   clockMs: number;
   rows: RaceRow[];
-  me: { place: number; of: number; lap: number; lapMs: number | null; bestMs: number | null; penaltyMs: number; finished: boolean } | null;
+  me: { place: number; of: number; lap: number; lapMs: number | null; bestMs: number | null; penaltyMs: number; finished: boolean; /** Mixed race: 0 when a car change is ready, else the seconds until it is. Null in a class race. */ carChange: number | null } | null;
 }
 
 /** How often a gate report is sent again if the room has not moved us on, in ms. */
@@ -125,7 +128,10 @@ export class RaceController {
   onMessage(info: RaceInfo | null, event: RaceNotice | undefined, by: string | undefined, reason: string | undefined, now: number): void {
     const who = by ? (by === this.d.selfId() ? 'You' : this.d.nameOf(by)) : 'Someone';
     if (event === 'refused') {
-      this.d.toast('Cannot start that', reason ?? '', 4500);
+      this.d.toast('Not allowed', reason ?? '', 4500);
+      // We changed car on our own side and the room said no: go back to the car it has us in.
+      const mine = info?.racers.find((r) => r.id === this.d.selfId());
+      if (mine && mine.role !== this.d.role()) this.d.forceCar(mine.role);
       return;
     }
     const before = this.info;
@@ -153,6 +159,32 @@ export class RaceController {
       if (by && event === 'finish' && before) this.d.toast(`${who2} finished`, '', 2400);
       if (by === this.d.selfId()) this.d.audio.ping('battery', 0.9, 0);
     }
+  }
+
+  /** Seconds until a car change is allowed (0 when it is), or null when this is not a mixed race we are in. */
+  carChangeIn(now: number): number | null {
+    const me = this.me;
+    if (!this.info || this.info.mode !== 'mixed' || !me || me.finishedMs !== null) return null;
+    if (this.phaseAt(now) !== 'racing') return 0;
+    const left = (this.info.racers.find((r) => r.id === me.id)?.switchIn ?? 0) - Math.max(0, now - this.rxAt);
+    return Math.max(0, Math.ceil(left / 1000));
+  }
+
+  /** May we change to this car now? A racer in a class race may not; in a mixed race there is a cooldown. */
+  checkSwitch(role: CarRole, now: number): { ok: true } | { ok: false; reason: string } {
+    const me = this.me;
+    if (!this.info || !me) return { ok: true };
+    if (this.info.mode !== 'mixed') return { ok: false, reason: 'A class race is one kind of car. A mixed race allows car changes.' };
+    if (me.finishedMs !== null) return { ok: false, reason: 'You have finished.' };
+    if (me.role === role) return { ok: true };
+    const wait = this.carChangeIn(now);
+    if (wait) return { ok: false, reason: `Car change ready in ${wait} s.` };
+    return { ok: true };
+  }
+
+  /** We changed car: tell the room (it checks the cooldown too). */
+  requestCar(role: CarRole): void {
+    this.d.net().sendRace({ op: 'car', role });
   }
 
   start(id: string, mode: RaceMode): void {
@@ -275,7 +307,7 @@ export class RaceController {
       count: this.count(now),
       clockMs: Math.max(0, this.elapsedMs(now)),
       rows,
-      me: mine && me ? { place: mine.place, of: rows.length, lap: mine.lap, lapMs: me.lapMs[me.lapMs.length - 1] ?? null, bestMs: mine.bestMs, penaltyMs: me.penaltyMs, finished: mine.finished } : null,
+      me: mine && me ? { place: mine.place, of: rows.length, lap: mine.lap, lapMs: me.lapMs[me.lapMs.length - 1] ?? null, bestMs: mine.bestMs, penaltyMs: me.penaltyMs, finished: mine.finished, carChange: this.carChangeIn(now) } : null,
     };
   }
 }

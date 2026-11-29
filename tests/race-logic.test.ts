@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COUNTDOWN_MS, RESET_PENALTY_MS, bestLap, carReset, gatePassed, lastGate, phaseOf, racerLeft, scoreMs, standings, startRace, toInfo, totalMs, type RaceState } from '../src/shared/race-logic';
+import { CAR_SWITCH_COOLDOWN_MS, COUNTDOWN_MS, RESET_PENALTY_MS, canSwitch, switchCar, bestLap, carReset, gatePassed, lastGate, phaseOf, racerLeft, scoreMs, standings, startRace, toInfo, totalMs, type RaceState } from '../src/shared/race-logic';
 import { RACES, checkpointPose, classFactor, gridSlot, lapLength, raceById, racesOn } from '../src/shared/races';
 import { generateTerrain } from '../src/shared/terrain';
 import { mapById } from '../src/shared/maps';
@@ -88,7 +88,7 @@ describe('the countdown', () => {
   it('takes no gates before the lights go green', () => {
     const s = two();
     expect(gatePassed(def, s, 'p1', 1, 100).changed).toBe(false);
-    expect(carReset(s, 'p1', 100).changed).toBe(false);
+    expect(carReset(def, s, 'p1', 100).changed).toBe(false);
   });
   it('everyone starts at the first gate, no laps, no penalties', () => {
     const s = two();
@@ -169,10 +169,10 @@ describe('putting a car back', () => {
   it('costs 5 seconds each time, only while racing, and counts the resets', () => {
     const s = two();
     const t = s.goAt + 10000;
-    const a = carReset(s, 'p1', t);
+    const a = carReset(def, s, 'p1', t);
     expect(a.changed).toBe(true);
     expect(a.state.racers[0]!.penaltyMs).toBe(RESET_PENALTY_MS);
-    const b = carReset(a.state, 'p1', t + 1000);
+    const b = carReset(def, a.state, 'p1', t + 1000);
     expect(b.state.racers[0]!.penaltyMs).toBe(2 * RESET_PENALTY_MS);
     expect(b.state.racers[0]!.resets).toBe(2);
     expect(b.state.racers[1]!.penaltyMs).toBe(0);
@@ -188,7 +188,7 @@ describe('putting a car back', () => {
   });
   it('is added to the final time', () => {
     let s = startRace(def, 'class', [{ id: 'p1', role: 'scout' }], 0, 'p1');
-    s = carReset(s, 'p1', s.goAt + 100).state;
+    s = carReset(def, s, 'p1', s.goAt + 100).state;
     s = drive(s, 'p1', 3, 5000);
     const r = s.racers[0]!;
     expect(totalMs(r)).toBe(r.finishedMs! + RESET_PENALTY_MS);
@@ -244,6 +244,87 @@ describe('mixed races are scored against each class', () => {
     s = drive(s, 'p1', 3, 6000);
     expect(scoreMs(def, 'class', s.racers[0]!)).toBe(totalMs(s.racers[0]!));
     expect(scoreMs(def, 'class', s.racers[1]!)).toBeNull();
+  });
+});
+
+describe('changing car in a mixed race', () => {
+  const mixed = () => startRace(def, 'mixed', [{ id: 'p1', role: 'scout' }, { id: 'p2', role: 'hauler' }], 0, 'p1');
+  const go = (s: RaceState) => s.goAt;
+
+  it('is free on the grid, and does not start the cooldown', () => {
+    const s = mixed();
+    expect(canSwitch(s, 'p1', 'hauler', 100).ok).toBe(true);
+    const r = switchCar(def, s, 'p1', 'hauler', 100);
+    expect(r.changed).toBe(true);
+    expect(r.state.racers[0]!.role).toBe('hauler');
+    expect(r.state.racers[0]!.switchAt).toBeNull();
+    // and again straight away, still on the grid
+    expect(canSwitch(r.state, 'p1', 'relay', 200).ok).toBe(true);
+  });
+  it('is refused in a class race, whatever the clock says', () => {
+    const s = two();
+    const c = canSwitch(s, 'p1', 'hauler', go(s) + 5000);
+    expect(c.ok).toBe(false);
+    expect(switchCar(def, s, 'p1', 'hauler', go(s) + 5000).changed).toBe(false);
+  });
+  it('after the lights, a change starts a cooldown: the next is refused until it has run out', () => {
+    let s = mixed();
+    const t = go(s) + 30000;
+    s = switchCar(def, s, 'p1', 'relay', t).state;
+    expect(s.racers[0]!.role).toBe('relay');
+    const early = canSwitch(s, 'p1', 'hauler', t + 5000);
+    expect(early.ok).toBe(false);
+    expect(early.ok === false && early.waitMs).toBe(CAR_SWITCH_COOLDOWN_MS - 5000);
+    expect(switchCar(def, s, 'p1', 'hauler', t + 5000).changed).toBe(false);
+    expect(canSwitch(s, 'p1', 'hauler', t + CAR_SWITCH_COOLDOWN_MS).ok).toBe(true);
+  });
+  it('the other racer is not held by someone else\'s cooldown', () => {
+    let s = mixed();
+    const t = go(s) + 30000;
+    s = switchCar(def, s, 'p1', 'relay', t).state;
+    expect(canSwitch(s, 'p2', 'scout', t + 1000).ok).toBe(true);
+  });
+  it('is refused to the same car, to a finished racer, and when the race is over', () => {
+    const s = mixed();
+    expect(canSwitch(s, 'p1', 'scout', go(s) + 1000).ok).toBe(false);
+    const done = drive(s, 'p1', 3, 5000);
+    expect(canSwitch(done, 'p1', 'hauler', go(s) + 999999).ok).toBe(false);
+    expect(canSwitch(s, 'p3', 'hauler', go(s) + 1000).ok).toBe(false);
+  });
+  it('the score counts each stretch at the pace of the car that drove it', () => {
+    // A Scout (factor 1) for the first lap and a Hauler (factor ~0.53) for the rest, against a Scout the whole way.
+    const racers = [{ id: 'p1', role: 'scout' as const }, { id: 'p2', role: 'scout' as const }];
+    let a = startRace(def, 'mixed', racers, 0, 'p1');
+    let t = a.goAt;
+    const pass = (s: RaceState, id: string, i: number, at: number) => gatePassed(def, s, id, i, at).state;
+    // lap 1 for p1 in a Scout at 5 s a gate
+    for (let i = 1; i <= N; i++) a = pass(a, 'p1', i % N, (t += 5000));
+    const lap1 = t - a.goAt;
+    a = switchCar(def, a, 'p1', 'hauler', t + 1).state;
+    for (let lap = 0; lap < 2; lap++) for (let i = 1; i <= N; i++) a = pass(a, 'p1', i % N, (t += 5000));
+    const p1 = a.racers[0]!;
+    const total = t - a.goAt;
+    const hauler = classFactor(def, 'hauler');
+    expect(p1.finishedMs).toBe(total);
+    // lap 1 at factor 1, the remaining time at the Hauler's factor (the 1 ms before the change at 1)
+    expect(p1.adjMs).toBeCloseTo(lap1 + (total - lap1) * hauler, -1);
+    // far lower than the same clock time in a Scout
+    expect(p1.adjMs).toBeLessThan(total * 0.85);
+  });
+  it('a reset counts at the pace of the car being driven', () => {
+    const s = mixed();
+    const r = carReset(def, s, 'p2', go(s) + 10000).state.racers[1]!;
+    expect(r.adjMs).toBeCloseTo(10000 * classFactor(def, 'hauler') + RESET_PENALTY_MS * classFactor(def, 'hauler'), 3);
+    expect(r.penaltyMs).toBe(RESET_PENALTY_MS);
+  });
+  it('the wire info says how long until the next change', () => {
+    let s = mixed();
+    const t = go(s) + 30000;
+    s = switchCar(def, s, 'p1', 'relay', t).state;
+    const info = toInfo(def, s, t + 8000);
+    expect(info.racers[0]!.switchIn).toBe(CAR_SWITCH_COOLDOWN_MS - 8000);
+    expect(info.racers[1]!.switchIn).toBe(0);
+    expect(toInfo(def, s, t + CAR_SWITCH_COOLDOWN_MS + 1).racers[0]!.switchIn).toBe(0);
   });
 });
 
