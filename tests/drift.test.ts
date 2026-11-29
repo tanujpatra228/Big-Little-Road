@@ -201,7 +201,7 @@ describe.each(CAR_ORDER)('%s drifting, in real physics', (role) => {
       expect(r.minUpright).toBeGreaterThan(0.9);
       expect(r.maxSlip).toBeLessThan(DRIFT[role].maxSlip * 1.15);
       // Speed is kept: a Scout in a deep slide gives up the most, the Relay a quarter (its slide is now a tight arc), the Hauler almost nothing.
-      expect(r.speedInSlide).toBeGreaterThan(r.entry * (role === 'scout' ? 0.35 : role === 'f1' ? 0.6 : role === 'relay' ? 0.7 : 0.8));
+      expect(r.speedInSlide).toBeGreaterThan(r.entry * (role === 'scout' ? 0.35 : role === 'f1' ? 0.6 : role === 'relay' ? 0.6 : 0.8));
       expect(r.activeAtEnd).toBe(false);
       expect(r.slipAtEnd).toBeLessThan(0.15);
     });

@@ -114,7 +114,7 @@ async function boot(): Promise<void> {
   let role: CarRole = 'scout';
   let vehicle: Vehicle;
   let xform: CarTransformer;
-  let gravity = 9.81;
+  let gravity = terrain.gravity ?? 9.81;
   /** The team battery as this player sees it. Only used in a room; alone, nitro uses a personal tank. */
   const battery = new BatteryView();
   const nitroSource = (): { level: number; locked: boolean } | null => {

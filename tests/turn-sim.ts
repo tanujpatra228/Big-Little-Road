@@ -17,15 +17,20 @@ export interface CircleResult {
   slipDeg: number;
   /** Seconds of the measured part spent drifting. */
   driftSeconds: number;
+  /** The lowest uprightness (1 level, 0 on its side, negative upside down) at any time in the whole run. */
+  minUpright: number;
 }
 
-export function steadyCircle(role: CarRole, speed: number, opts: { surface?: Surface; handbrakeFor?: number; spec?: CarSpec; steer?: number } = {}): CircleResult {
+export function steadyCircle(role: CarRole, speed: number, opts: { surface?: Surface; handbrakeFor?: number; spec?: CarSpec; steer?: number; gravity?: number } = {}): CircleResult {
   const spec = opts.spec ?? CARS[role];
-  const pw = createPhysicsWorld(flatTerrain(opts.surface ?? Surface.Tarmac, 800));
+  const terrain = flatTerrain(opts.surface ?? Surface.Tarmac, 800);
+  if (opts.gravity) terrain.gravity = opts.gravity;
+  const pw = createPhysicsWorld(terrain);
   const car = new Vehicle(pw, spec, 0, 0, 0);
   car.body.setLinvel({ x: 0, y: 0, z: speed }, true);
   const seconds = 9;
   const steps = Math.round(seconds / FIXED_DT);
+  let minUpright = 1;
   const samples: Array<{ x: number; z: number; yaw: number; v: number; slip: number; drifting: boolean }> = [];
   for (let i = 0; i < steps; i++) {
     const v = car.forwardSpeed();
@@ -34,6 +39,7 @@ export function steadyCircle(role: CarRole, speed: number, opts: { surface?: Sur
     car.step({ throttle, steer: opts.steer ?? -1, handbrake: opts.handbrakeFor !== undefined && t < opts.handbrakeFor }, FIXED_DT);
     pw.world.step();
     car.afterPhysics();
+    minUpright = Math.min(minUpright, car.upright);
     if (t > 5) {
       const p = car.body.translation();
       const q = car.body.rotation();
@@ -60,5 +66,6 @@ export function steadyCircle(role: CarRole, speed: number, opts: { surface?: Sur
     speed: samples.reduce((s, x) => s + x.v, 0) / n,
     slipDeg: (samples.reduce((s, x) => s + Math.abs(x.slip), 0) / n) * (180 / Math.PI),
     driftSeconds: samples.filter((x) => x.drifting).length * FIXED_DT,
+    minUpright,
   };
 }

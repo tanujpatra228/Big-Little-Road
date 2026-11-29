@@ -251,6 +251,7 @@ export class Vehicle {
       this.body.setAngvel({ x: w.x, y: w.y * Math.exp(-dr.yawDamp * dt) + dr.yawAccel * dt, z: w.z }, true);
     }
     if (dr.turn !== 0) this.swing(dr.turn * dt);
+    if (spec.lunar && this.grounded >= 3 && !this.drift.active) this.lunarAssist(dt, fwdSpeed);
     drag *= dr.dragScale;
     // Alone, a good drift charges the personal nitro tank (in a room the team battery is the room's).
     if (this.drift.active && !this.nitroSource?.()) this.nitro.charge(dt * DRIFT[spec.role].charge * dr.intensity);
@@ -279,6 +280,29 @@ export class Vehicle {
     else if (this.grounded === 0) this.levelInAir(dt);
 
     this.updateGrounded(dt);
+  }
+
+  /**
+   * The Moon's handling assist (see CarSpec.lunar): turn the car from its front wheels directly, and damp the sideways
+   * speed. At a sixth of the weight the tyres cannot turn a car at game speeds, and forcing the nose round alone makes
+   * them fight the sideways slide that follows, which rolls the car over. So the nose and the direction of travel are
+   * swung together (no slide is created, so no tyre force surges), and what little slide remains fades at `grip` a second.
+   */
+  private lunarAssist(dt: number, fwdSpeed: number): void {
+    const a = this.spec.lunar!;
+    const wheelbase = 2 * this.spec.wheelBaseHalf;
+    // Right is clockwise from above, which is a negative yaw rate.
+    const rate = clamp(-Math.tan(this.steerCmd) * fwdSpeed / wheelbase, -a.yawMax, a.yawMax);
+    if (Math.abs(rate) > 1e-4) this.swing(rate * dt);
+    const q = this.body.rotation();
+    const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
+    // Sideways speed (toward the driver's right is (-cos yaw, sin yaw)) fades.
+    const v = this.body.linvel();
+    const rx = -Math.cos(yaw);
+    const rz = Math.sin(yaw);
+    const side = v.x * rx + v.z * rz;
+    const k = 1 - Math.exp(-a.grip * dt);
+    this.body.setLinvel({ x: v.x - rx * side * k, y: v.y, z: v.z - rz * side * k }, true);
   }
 
   /**

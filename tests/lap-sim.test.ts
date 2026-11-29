@@ -99,7 +99,7 @@ describe('what boost buys on a straight', () => {
 
 describe('the par times of the Proving Loop', () => {
   // The aLat each class's best plain lap was found at (LAPSIM=1 npx vitest run tests/lap-report.test.ts).
-  const ALAT = { scout: 33.8, relay: 32.0, hauler: 18.0, f1: 10.3 } as const;
+  const ALAT = { scout: 33.8, relay: 30.0, hauler: 18.0, f1: 10.3 } as const;
   const def = raceById('proving-loop')!;
   for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
     it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
@@ -135,7 +135,7 @@ describe('the par times of the Speedway', () => {
 });
 
 describe('the par times of the Dirt Circuit', () => {
-  const ALAT = { scout: 26.0, relay: 18.0, hauler: 18.0, f1: 10.3 } as const;
+  const ALAT = { scout: 26.0, relay: 26.0, hauler: 18.0, f1: 10.3 } as const;
   const def = raceById('dirt')!;
   for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
     it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
@@ -148,7 +148,7 @@ describe('the par times of the Dirt Circuit', () => {
 });
 
 describe('the par times of Rally Cross', () => {
-  const ALAT = { scout: 26.0, relay: 10.0, hauler: 18.0, f1: 12.0 } as const;
+  const ALAT = { scout: 26.0, relay: 26.0, hauler: 18.0, f1: 12.0 } as const;
   const def = raceById('rally')!;
   for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
     it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {

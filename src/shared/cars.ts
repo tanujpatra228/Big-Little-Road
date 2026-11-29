@@ -5,6 +5,14 @@ export type CarRole = 'scout' | 'hauler' | 'relay' | 'f1';
 export interface CarSpec {
   role: CarRole;
   label: string;
+  /** How the car is drawn: the ordinary cars, or the lunar rovers of the Moon. */
+  skin?: 'lunar';
+  /**
+   * Lunar handling assist. At a sixth of Earth's weight tyres cannot turn a car at game speeds, so a rover is also turned
+   * by its steering directly: the yaw rate follows the front wheels up to `yawMax` (rad/s), and sideways speed is
+   * damped at `grip` per second, whatever the tyres can hold. Neither pushes through the tyres, so neither rolls the car.
+   */
+  lunar?: { yawMax: number; grip: number };
   color: number;
   /** Chassis half extents, world units. */
   half: { x: number; y: number; z: number };
@@ -157,14 +165,14 @@ export const CARS: Record<CarRole, CarSpec> = {
     suspensionCompression: 2.4,
     suspensionRelaxation: 3.2,
     maxSuspensionForce: 1600,
-    frictionSlip: 3.4,
-    sideFriction: 1.15,
-    enginePower: 150,
+    frictionSlip: 3.2,
+    sideFriction: 1.1,
+    enginePower: 120,
     topSpeed: 25,
     reverseTopSpeed: 7,
     brakeForce: 2.4,
-    maxSteer: 0.54,
-    steerFalloffSpeed: 17,
+    maxSteer: 0.5,
+    steerFalloffSpeed: 14, // the Relay's tall cab rolled over at full lock above 13 m/s with more: grip and steering were trimmed
     angularDamping: 1.6,
     surfaces: {
       [Surface.Rock]: { grip: 0.8 },
@@ -181,7 +189,7 @@ export const CARS: Record<CarRole, CarSpec> = {
       [Surface.Gravel]: 0.65,
       [Surface.Water]: 1,
     },
-    jumpApex: 0.5,
+    jumpApex: 0.45,
     jumpCooldown: 1.2,
     nitroForce: 1.65,
     nitroTop: 1.25,

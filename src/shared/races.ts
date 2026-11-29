@@ -55,7 +55,7 @@ const PROVING_LOOP: RaceDef = {
   map: 'field',
   laps: 3,
   startYaw: Math.atan2(50, -20),
-  lapPar: { scout: 53.1, relay: 59.1, hauler: 83.9, f1: 49.5 },
+  lapPar: { scout: 53.1, relay: 60.3, hauler: 83.9, f1: 49.5 },
   gates: [
     { x: 0, z: 0, r: R },
     { x: 50, z: -20, r: R },
@@ -97,7 +97,7 @@ const SPEEDWAY_RACE: RaceDef = {
   map: 'speedway',
   laps: 3,
   startYaw: Math.atan2(SPEEDWAY_START.hx, SPEEDWAY_START.hz),
-  lapPar: { scout: 57.9, relay: 65.4, hauler: 106.0, f1: 49.5 },
+  lapPar: { scout: 57.9, relay: 65.9, hauler: 106.0, f1: 49.5 },
   gates: gatesAlong(SPEEDWAY_PATH, 50, 13),
   pit: pitBox(SPEEDWAY) ?? undefined,
 };
@@ -112,7 +112,7 @@ const DIRT_RACE: RaceDef = {
   map: 'dirt',
   laps: 3,
   startYaw: Math.atan2(DIRT_START.hx, DIRT_START.hz),
-  lapPar: { scout: 71.2, relay: 77.2, hauler: 113.5, f1: 62.2 },
+  lapPar: { scout: 71.2, relay: 78.2, hauler: 113.5, f1: 62.2 },
   gates: gatesAlong(DIRT_PATH, 50, 12),
 };
 
@@ -126,7 +126,7 @@ const RALLY_RACE: RaceDef = {
   map: 'rally',
   laps: 3,
   startYaw: Math.atan2(RALLY_START.hx, RALLY_START.hz),
-  lapPar: { scout: 68.4, relay: 77.5, hauler: 116.9, f1: 60.4 },
+  lapPar: { scout: 68.4, relay: 76.3, hauler: 116.9, f1: 60.4 },
   gates: gatesAlong(RALLY_PATH, 50, 12),
   pit: pitBox(RALLY_CROSS) ?? undefined,
 };

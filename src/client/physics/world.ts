@@ -32,7 +32,7 @@ export function heightfieldMatrix(terrain: Terrain): Float32Array {
 }
 
 export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[] = []): PhysicsWorld {
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  const world = new RAPIER.World({ x: 0, y: -(terrain.gravity ?? 9.81), z: 0 });
   world.timestep = FIXED_DT;
   const n = terrain.points;
   const desc = RAPIER.ColliderDesc.heightfield(

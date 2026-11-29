@@ -23,6 +23,8 @@ export interface Terrain {
   platforms?: ReadonlyArray<{ x: number; z: number; r: number; height: number }>;
   /** Where grass grows, when it is not the whole map: a circle. Big maps keep grass to where it is looked at. */
   grassRegion?: { x: number; z: number; r: number };
+  /** Gravity on this map, m/s squared. Earth's 9.81 if left out; the Moon is 1.62. */
+  gravity?: number;
   /** The edge rises into a fence the physics also holds with an invisible wall, so even a very fast car cannot launch over it. */
   fenced?: boolean;
 }

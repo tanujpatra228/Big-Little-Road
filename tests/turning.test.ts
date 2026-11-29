@@ -16,7 +16,8 @@ describe('the cars turn tight (steady circle at full lock)', () => {
     expect(steadyCircle('scout', 14.4).radius).toBeLessThan(9);
   });
   it('a Relay and a Hauler at 90% are tighter than before too', () => {
-    expect(steadyCircle('relay', 18).radius).toBeLessThan(12);
+    const relay = steadyCircle('relay', 18);
+    expect(relay.speed ** 2 / relay.radius).toBeGreaterThan(22); // it managed 21.5 before the handling pass; trimmed back a little to stay on its wheels
     expect(steadyCircle('hauler', 10.8).radius).toBeLessThan(6.5);
   });
   it('and the turn is a turn: nobody spins out or stops dead at 60% speed', () => {
@@ -26,6 +27,17 @@ describe('the cars turn tight (steady circle at full lock)', () => {
       expect(r.speed, role).toBeGreaterThan(CARS[role].topSpeed * 0.3);
     }
   });
+});
+
+describe('no car rolls over at full lock, at any speed it can reach', () => {
+  for (const role of CAR_ORDER) {
+    it(`${role} stays on its wheels`, () => {
+      for (const frac of [0.3, 0.5, 0.7, 0.9]) {
+        const c = steadyCircle(role, CARS[role].topSpeed * frac);
+        expect(c.minUpright, `${role} at ${(frac * 100).toFixed(0)}% of top speed`).toBeGreaterThan(0.85);
+      }
+    }, 60000);
+  }
 });
 
 describe('the drift turns like an arcade drift', () => {
