@@ -1,7 +1,7 @@
 import { createNoise } from './noise';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
-import { FEATURE_REACH, TrackField, featureHeight, featureLength, startPath, trackById } from './tracks';
+import { FEATURE_REACH, TrackField, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -165,7 +165,8 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
       const edge = Math.max(Math.abs(x), Math.abs(z));
       h += smooth(half - 5.5, half - 2.5, edge) * 12;
       heights[row * n + col] = h;
-      let surf: Surface = d <= road ? roadSurface : Surface.Grass;
+      const roadHere = near && def.surfaces ? (roadSurfaceAt(def, near.s) === 'dirt' ? Surface.Dirt : Surface.Tarmac) : roadSurface;
+      let surf: Surface = d <= road ? roadHere : Surface.Grass;
       if (hazard === 'mud') surf = Surface.Mud;
       if (features.length && h < WATER_LEVEL + 0.15 && d < road + 30) surf = Surface.Water;
       surfaces[row * n + col] = surf;

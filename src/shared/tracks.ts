@@ -42,6 +42,8 @@ export interface TrackDef {
   pit?: { ahead: number };
   /** What the road is made of. Tarmac if left out. */
   surface?: 'tarmac' | 'dirt';
+  /** Stretches (metres from the start line) made of something else, for a track that is part paved and part dirt. */
+  surfaces?: ReadonlyArray<{ from: number; to: number; surface: 'tarmac' | 'dirt' }>;
   /** Jumps, mud pits and fords. */
   features?: readonly TrackFeature[];
 }
@@ -56,6 +58,12 @@ export const FEATURE_REACH = { jump: 5, mud: 13, water: 13, gap: 13 } as const;
 /** The lowest the floor of a ford goes, as a drop from the road: 0.4 m under the waterline (the road is at 0.2, the water at -1.2). */
 export const FORD_DROP = 1.8;
 export const MUD_DROP = 0.65;
+
+/** What the road is made of `s` metres after the start line. */
+export function roadSurfaceAt(def: TrackDef, s: number): 'tarmac' | 'dirt' {
+  for (const z of def.surfaces ?? []) if (s >= z.from && s < z.to) return z.surface;
+  return def.surface ?? 'tarmac';
+}
 
 export function featureLength(f: TrackFeature): number {
   if (f.kind === 'jump') return f.up + f.top + f.down;
@@ -390,7 +398,36 @@ export const DIRT_CIRCUIT: TrackDef = {
   ],
 };
 
-export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT];
+/**
+ * Rally Cross: a 1.67 km loop that starts and finishes on tarmac and goes off-road in the middle: tarmac for the
+ * start straight and the first corner, then dirt with a mud pit, a jump, a ford and a kicker, then tarmac again for
+ * the run home. The grip changes at the two seams, so each car is best in a different place.
+ */
+export const RALLY_CROSS: TrackDef = {
+  id: 'rally',
+  name: 'Rally Cross',
+  width: 13,
+  start: { x: -110, z: -205 },
+  pit: { ahead: 70 },
+  surface: 'tarmac',
+  surfaces: [{ from: 380, to: 1130, surface: 'dirt' }],
+  vertices: [
+    { x: -230, z: -205, r: 55 },
+    { x: 230, z: -205, r: 60 },
+    { x: 230, z: 215, r: 40 },
+    { x: 20, z: 215, r: 30 },
+    { x: 40, z: 40, r: 35 },
+    { x: -230, z: 60, r: 50 },
+  ],
+  features: [
+    { kind: 'mud', at: 420, length: 26 },
+    { kind: 'jump', at: 520, up: 10, top: 6, down: 12, height: 1.4 },
+    { kind: 'water', at: 620, length: 22 },
+    { kind: 'jump', at: 790, up: 8, top: 4, down: 10, height: 1.1 },
+  ],
+};
+
+export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT, RALLY_CROSS];
 
 export function trackById(id: string): TrackDef | undefined {
   return TRACKS.find((t) => t.id === id);

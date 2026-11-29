@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../shared/terrain';
-import { pitBox, startPath, type TrackDef, type TrackPath } from '../../shared/tracks';
+import { pitBox, roadSurfaceAt, startPath, type TrackDef, type TrackPath } from '../../shared/tracks';
 
 /**
  * The paint on a track, built from its data: white edge lines, red and white kerbs on the corners, a
@@ -47,12 +47,13 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
   const b: Builder = { pos: [], col: [], idx: [] };
 
   // A dirt road has no painted lines or kerbs: only a race track's tarmac does.
-  const paved = def.surface !== 'dirt';
+  const pavedAt = (i: number): boolean => roadSurfaceAt(def, path.pts[((i % n) + n) % n]!.s) === 'tarmac';
 
-  // Edge lines, a little inside the road edge on both sides.
-  if (paved) {
-    band(b, terrain, path, 0, n, half - 0.6, half - 0.25, () => WHITE);
-    band(b, terrain, path, 0, n, -(half - 0.25), -(half - 0.6), () => WHITE);
+  // Edge lines, a little inside the road edge on both sides, where the road is tarmac.
+  for (let i = 0; i < n; i++) {
+    if (!pavedAt(i)) continue;
+    band(b, terrain, path, i, i + 1, half - 0.6, half - 0.25, () => WHITE);
+    band(b, terrain, path, i, i + 1, -(half - 0.25), -(half - 0.6), () => WHITE);
   }
 
   // Kerbs on the corners: red and white blocks, a little beyond the edge so they are seen and felt.
@@ -63,7 +64,7 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
   };
   const kerbColor = (i: number): THREE.Color => (Math.floor(path.pts[i % n]!.s / 1.6) % 2 === 0 ? RED : WHITE);
   for (let i = 0; i < n; i++) {
-    if (!paved || !near(i)) continue;
+    if (!pavedAt(i) || !near(i)) continue;
     band(b, terrain, path, i, i + 1, half, half + 1.2, kerbColor);
     band(b, terrain, path, i, i + 1, -(half + 1.2), -half, kerbColor);
   }

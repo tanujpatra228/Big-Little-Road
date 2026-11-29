@@ -1,6 +1,6 @@
 import type { CarRole } from './cars';
 import type { MapId } from './maps';
-import { DIRT_CIRCUIT, SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
+import { DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
 
 /**
  * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
@@ -116,7 +116,22 @@ const DIRT_RACE: RaceDef = {
   gates: gatesAlong(DIRT_PATH, 50, 12),
 };
 
-export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE];
+/** Rally Cross: tarmac, then dirt with mud, jumps and a ford, then tarmac. */
+const RALLY_PATH = startPath(RALLY_CROSS, 2);
+const RALLY_START = RALLY_PATH.pts[0]!;
+const RALLY_RACE: RaceDef = {
+  id: 'rally',
+  name: 'Rally Cross',
+  blurb: 'Three laps of tarmac and dirt, with a mud pit, a ford and jumps in the middle. The grip changes at the seams.',
+  map: 'rally',
+  laps: 3,
+  startYaw: Math.atan2(RALLY_START.hx, RALLY_START.hz),
+  lapPar: { scout: 80.8, relay: 92.1, hauler: 145.6, f1: 65.0 },
+  gates: gatesAlong(RALLY_PATH, 50, 12),
+  pit: pitBox(RALLY_CROSS) ?? undefined,
+};
+
+export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE, RALLY_RACE];
 
 export function raceById(id: string): RaceDef | undefined {
   return RACES.find((r) => r.id === id);

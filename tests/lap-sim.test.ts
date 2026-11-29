@@ -3,7 +3,7 @@ import { initRapier } from '../src/client/physics/world';
 import { Surface } from '../src/shared/surfaces';
 import { flatTerrain } from './flat-world';
 import { closedPath, lineArcLine, runLap, speedProfile, straightZones, type SimTrack } from './lap-sim';
-import { BOOST_MIN_STRAIGHT, cornerZones, dirtTrack, provingLoop, referenceCircuit, speedwayTrack } from './lap-tracks';
+import { BOOST_MIN_STRAIGHT, cornerZones, dirtTrack, provingLoop, rallyTrack, referenceCircuit, speedwayTrack } from './lap-tracks';
 import { raceById } from '../src/shared/races';
 
 beforeAll(initRapier);
@@ -145,4 +145,22 @@ describe('the par times of the Dirt Circuit', () => {
       expect(Math.abs(r.time! - def.lapPar[role]) / def.lapPar[role]).toBeLessThan(0.02);
     }, 180000);
   }
+});
+
+describe('the par times of Rally Cross', () => {
+  const ALAT = { scout: 18.0, relay: 18.0, hauler: 18.0, f1: 15.3 } as const;
+  const def = raceById('rally')!;
+  for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
+    it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
+      const r = runLap(rallyTrack(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 400 });
+      expect(r.time).not.toBeNull();
+      expect(r.flipped).toBe(false);
+      expect(Math.abs(r.time! - def.lapPar[role]) / def.lapPar[role]).toBeLessThan(0.02);
+    }, 180000);
+  }
+  it('the F1 is quickest and the order is Scout, Relay, Hauler behind it, as on the other tracks', () => {
+    expect(def.lapPar.f1).toBeLessThan(def.lapPar.scout);
+    expect(def.lapPar.scout).toBeLessThan(def.lapPar.relay);
+    expect(def.lapPar.relay).toBeLessThan(def.lapPar.hauler);
+  });
 });

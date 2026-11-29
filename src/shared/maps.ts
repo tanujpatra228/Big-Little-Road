@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt';
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -86,7 +86,19 @@ export const DIRT_MAP: MapDef = {
   track: 'dirt',
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP];
+export const RALLY_MAP: MapDef = {
+  id: 'rally',
+  name: 'Rally Cross',
+  blurb: 'Tarmac, then dirt with a mud pit, a ford and jumps, then tarmac again. Every car is best in a different place.',
+  size: 560,
+  points: 513,
+  seed: 14142,
+  spawn: { x: -120, z: -205, yaw: Math.PI / 2 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  track: 'rally',
+};
+
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;
