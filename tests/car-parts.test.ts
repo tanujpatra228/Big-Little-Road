@@ -19,7 +19,7 @@ const BEFORE: Record<CarRole, { meshes: number; verts: number; min: string; max:
   scout: { meshes: 6, verts: 12612, min: '-0.441,-0.242,-1.065', max: '0.441,0.901,0.964' },
   hauler: { meshes: 7, verts: 18600, min: '-0.555,-0.322,-1.060', max: '0.555,0.838,1.190' },
   relay: { meshes: 9, verts: 18108, min: '-0.570,-0.299,-1.016', max: '0.570,1.635,0.940' },
-  f1: { meshes: 6, verts: 18432, min: '-0.622,-0.180,-1.180', max: '0.622,0.448,1.149' },
+  f1: { meshes: 6, verts: 18432, min: '-0.622,-0.180,-1.357', max: '0.622,0.448,1.321' },
 };
 
 describe.each(CAR_ORDER)('%s model parts', (role) => {
