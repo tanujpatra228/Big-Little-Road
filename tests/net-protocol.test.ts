@@ -169,3 +169,29 @@ describe('map frames', () => {
     }
   });
 });
+
+describe('race frames', () => {
+  const parse = (o: unknown) => parseClientMessage(JSON.stringify(o));
+  it('accepts start, abort, gate and reset', () => {
+    expect(parse({ type: 'race', op: 'start', id: 'proving-loop', mode: 'class' })).toEqual({ type: 'race', op: 'start', id: 'proving-loop', mode: 'class' });
+    expect(parse({ type: 'race', op: 'start', id: 'x', mode: 'mixed' })).toMatchObject({ mode: 'mixed' });
+    expect(parse({ type: 'race', op: 'abort' })).toEqual({ type: 'race', op: 'abort' });
+    expect(parse({ type: 'race', op: 'reset' })).toEqual({ type: 'race', op: 'reset' });
+    expect(parse({ type: 'race', op: 'gate', i: 0 })).toEqual({ type: 'race', op: 'gate', i: 0 });
+    expect(parse({ type: 'race', op: 'gate', i: 63 })).toEqual({ type: 'race', op: 'gate', i: 63 });
+  });
+  it('rejects odd ones', () => {
+    for (const bad of [
+      { type: 'race', op: 'gate', i: -1 },
+      { type: 'race', op: 'gate', i: 64 },
+      { type: 'race', op: 'gate', i: 1.5 },
+      { type: 'race', op: 'gate' },
+      { type: 'race', op: 'start', id: 'x', mode: 'free' },
+      { type: 'race', op: 'start', id: '../x', mode: 'class' },
+      { type: 'race', op: 'start', mode: 'class' },
+      { type: 'race', op: 'win' },
+      { type: 'race' },
+    ])
+      expect(parse(bad)).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import { CAR_ORDER, type CarRole } from '../cars';
 import { MAX_FRAME_BYTES } from '../constants';
 import type { BatteryInfo } from '../battery';
 import type { MissionInfo } from '../mission-logic';
+import type { RaceInfo, RaceMode } from '../race-logic';
 import type { PropInfo } from './props';
 import type { ToolsInfo } from '../toolbox';
 import { MAP_ID } from '../maps';
@@ -40,6 +41,9 @@ export interface PoseFrame {
 /** What just happened to the mission, for toasts and fanfares. */
 export type MissionNotice = 'start' | 'stage' | 'complete' | 'abort' | 'refused';
 
+/** What just happened in the race, for toasts and fanfares. */
+export type RaceNotice = 'start' | 'lap' | 'finish' | 'complete' | 'abort' | 'refused';
+
 const MISSION_ID = /^[a-z0-9-]{1,24}$/;
 
 /** What just happened to the toolbox, for sounds and toasts. */
@@ -71,6 +75,11 @@ export type ClientMsg =
   | { type: 'mission'; op: 'abort' }
   | { type: 'mission'; op: 'reach' | 'flag'; obj: string }
   | { type: 'mission'; op: 'reset' }
+  /** Race control: start one (same car or mixed), end it, report a gate passed (by index), or say the car was put back on its last gate. */
+  | { type: 'race'; op: 'start'; id: string; mode: RaceMode }
+  | { type: 'race'; op: 'abort' }
+  | { type: 'race'; op: 'gate'; i: number }
+  | { type: 'race'; op: 'reset' }
   /** The crew toolbox: drop what is in a slot at x, z (cm) facing yaw (mrad), or pick up a placed item. */
   | { type: 'tool'; op: 'drop'; slot: number; x: number; z: number; yaw: number }
   | { type: 'tool'; op: 'pickup'; id: string }
@@ -92,7 +101,7 @@ export type ClientMsg =
   | { type: 'goal'; id: string };
 
 export type ServerMsg =
-  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string }
+  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string; race?: RaceInfo | null }
   | { type: 'join'; player: PlayerInfo }
   | { type: 'leave'; id: string }
   | ({ type: 'pose'; id: string } & PoseFrame)
@@ -108,6 +117,8 @@ export type ServerMsg =
   | { type: 'rules'; signal: boolean; by: string }
   /** The mission changed. `event` says what just happened; `mission` is null when none is running. */
   | { type: 'mission'; mission: MissionInfo | null; event?: MissionNotice; by?: string; reason?: string }
+  /** The race changed. `event` says what just happened and `by` who did it; `race` is null when none is on. */
+  | { type: 'race'; race: RaceInfo | null; event?: RaceNotice; by?: string; reason?: string }
   /** The toolbox or the placed items changed. Always the whole state: it is small and changes rarely. */
   | { type: 'tools'; tools: ToolsInfo; event?: ToolNotice; by?: string; kind?: string; reason?: string }
   /** A Relay charged the team battery (`ok`), at x, z (cm); or the room says no, and for how many more seconds. */
@@ -184,6 +195,12 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
       if (m.op === 'abort' || m.op === 'reset') return { type: 'mission', op: m.op };
       if (m.op === 'start') return typeof m.id === 'string' && MISSION_ID.test(m.id) ? { type: 'mission', op: 'start', id: m.id } : null;
       if (m.op === 'reach' || m.op === 'flag') return typeof m.obj === 'string' && MISSION_ID.test(m.obj) ? { type: 'mission', op: m.op, obj: m.obj } : null;
+      return null;
+    }
+    case 'race': {
+      if (m.op === 'abort' || m.op === 'reset') return { type: 'race', op: m.op };
+      if (m.op === 'gate') return isInt(m.i, 0, 63) ? { type: 'race', op: 'gate', i: m.i } : null;
+      if (m.op === 'start') return typeof m.id === 'string' && MISSION_ID.test(m.id) && (m.mode === 'class' || m.mode === 'mixed') ? { type: 'race', op: 'start', id: m.id, mode: m.mode } : null;
       return null;
     }
     case 'winch':

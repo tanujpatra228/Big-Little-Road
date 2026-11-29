@@ -322,6 +322,38 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   for (const x of [p, q, late]) try { x.close(); } catch {}
 }
 
+// ---- a race, in a room of its own
+{
+  const rc = (await fetch(`${base}/api/rooms`, { method: 'POST' }).then((r) => r.json())).code;
+  const p = new Client(rc, 'Rae'); await p.hello(); await sleep(250);
+  const q = new Client(rc, 'Rob'); await q.hello(); await sleep(250);
+  p.send({ type: 'race', op: 'start', id: 'proving-loop', mode: 'class' }); await sleep(250);
+  check('a race is refused on the backyard, to the sender only', p.of('race').some((m) => m.event === 'refused') && !q.of('race').length);
+  p.send({ type: 'map', id: 'field' }); await sleep(300);
+  p.send({ type: 'race', op: 'start', id: 'proving-loop', mode: 'class' }); await sleep(300);
+  check('anyone starts a race on the field, and everyone is told', p.of('race').some((m) => m.event === 'start' && m.race.racers.length === 2) && q.of('race').some((m) => m.event === 'start'));
+  p.send({ type: 'race', op: 'gate', i: 1 }); await sleep(250);
+  check('a gate before the lights are green is not taken', !p.of('race').some((m) => m.race && m.race.racers[0].gate === 2));
+  await sleep(4200);
+  p.send({ type: 'race', op: 'gate', i: 5 }); await sleep(250);
+  check('a gate out of order is not taken', !p.of('race').some((m) => m.race && m.race.racers[0].gate === 6));
+  p.send({ type: 'race', op: 'gate', i: 1 }); await sleep(300);
+  check('the next gate is taken and both are told', q.of('race').some((m) => m.race && m.race.phase === 'racing' && m.race.racers.find((r) => r.id === 'p1').gate === 2));
+  q.send({ type: 'nitro', on: true }); await sleep(250);
+  check('nitro in a race does not touch the team battery', !q.of('battery').length || q.of('battery').at(-1).battery.boosters === 0);
+  p.send({ type: 'race', op: 'reset' }); await sleep(250);
+  check('a reset adds the 5 s penalty', q.of('race').at(-1).race.racers.find((r) => r.id === 'p1').penaltyMs === 5000);
+  // Hibernation: the race, and how far each racer had got, must survive.
+  await sleep(14000);
+  const late = new Client(rc, 'Ria'); await late.hello(); await sleep(400);
+  const w = late.of('welcome')[0];
+  check('after the room has slept the race is still on, with p1 at gate 2 and the penalty', w?.race?.phase === 'racing' && w.race.racers.find((r) => r.id === 'p1')?.gate === 2 && w.race.racers.find((r) => r.id === 'p1')?.penaltyMs === 5000, JSON.stringify(w?.race?.racers?.[0]));
+  check('the late joiner is not on the grid', w?.race?.racers?.length === 2);
+  late.send({ type: 'race', op: 'abort' }); await sleep(300);
+  check('anyone can end it', p.of('race').some((m) => m.event === 'abort' && m.race === null));
+  for (const x of [p, q, late]) try { x.close(); } catch {}
+}
+
 for (const x of [reload, c, d, other, b]) try { x.close(); } catch {}
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

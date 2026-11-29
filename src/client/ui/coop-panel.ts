@@ -21,6 +21,8 @@ export interface PanelState {
   /** The maps on offer and the one this player is on. */
   map?: { list: Array<{ id: string; name: string }>; current: string };
   /** The missions on offer, and which one is running (its id), if any. */
+  /** The race courses on this map, and whether a race is on (it can then be ended). */
+  races?: { list: Array<{ id: string; name: string; laps: number }>; on: boolean };
   missions?: { list: Array<{ id: string; name: string; minPlayers: number }>; running: string | null };
 }
 
@@ -42,7 +44,7 @@ export class CoopPanel {
   private nameValue = defaultName();
   private rttEl: HTMLElement | null = null;
 
-  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void }) {
+  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void }) {
     const css = document.createElement('style');
     css.textContent = `
       .coop{position:fixed;top:36px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#10151cb8;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;text-shadow:none;backdrop-filter:blur(6px)}
@@ -60,6 +62,10 @@ export class CoopPanel {
       .coop .missions b{display:block;margin-bottom:4px}
       .coop .missions button{display:block;width:100%;text-align:left}
       .coop .missions button:disabled{opacity:.45;cursor:default}
+      .coop .races{margin:8px 0 2px;border-top:1px solid #ffffff22;padding-top:6px}
+      .coop .races b{display:block;margin-bottom:4px}
+      .coop .races .pair{display:flex;gap:4px}
+      .coop .races .pair button{flex:1;font-size:12px;padding:5px 4px}
       .coop label.rule{display:flex;align-items:center;gap:8px;margin:8px 0 2px;cursor:pointer}
       .coop label.rule input{width:auto;margin:0}
     `;
@@ -203,6 +209,30 @@ export class CoopPanel {
           b.addEventListener('click', () => this.actions.startMission(m.id));
           box.append(b);
         }
+      }
+      root.append(box);
+    }
+    if (s.races && s.races.list.length) {
+      const box = el('div', '', 'races');
+      box.append(el('b', 'Races'));
+      for (const r of s.races.list) {
+        if (s.races.on) continue;
+        box.append(el('div', `${r.name}, ${r.laps} laps`, 'note'));
+        const pair = el('div', '', 'pair');
+        const same = el('button', 'Same car');
+        same.title = 'Everyone drives the same kind of car (press 1, 2 or 3)';
+        same.addEventListener('click', () => this.actions.startRace(r.id, 'class'));
+        const mixed = el('button', 'Mixed cars');
+        mixed.title = 'Any cars; scored against each class';
+        mixed.addEventListener('click', () => this.actions.startRace(r.id, 'mixed'));
+        pair.append(same, mixed);
+        box.append(pair);
+      }
+      if (s.races.on) {
+        box.append(el('div', 'A race is on.', 'note'));
+        const end = el('button', 'End the race', 'ghost');
+        end.addEventListener('click', () => this.actions.abortRace());
+        box.append(end);
       }
       root.append(box);
     }

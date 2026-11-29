@@ -1,0 +1,112 @@
+import type { MapId } from './maps';
+
+/**
+ * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
+ * line; a lap is gates 1, 2, ... n-1 and then 0 again, in that order. The race runtime (race-logic.ts)
+ * knows nothing about any one course, and the same data builds the gate markers in every browser.
+ *
+ * The first course is laid on the open Proving Ground with no road at all: it exists to prove the race
+ * itself (countdown, gates, laps, positions, results). The built tracks (a paved Speedway, a Dirt
+ * Circuit) replace it in later steps and reuse everything here.
+ */
+
+export interface Gate {
+  x: number;
+  z: number;
+  /** A car counts as through the gate when it is within this many metres of its centre. */
+  r: number;
+}
+
+export interface RaceDef {
+  id: string;
+  name: string;
+  blurb: string;
+  map: MapId;
+  laps: number;
+  /** Gate 0 is the start and finish line. */
+  gates: readonly Gate[];
+  /** Direction the cars face on the grid, in radians (0 faces +z). */
+  startYaw: number;
+}
+
+const R = 14;
+
+/** About a kilometre round the open field: grass, a corner of the sand, and the edge of the mud. */
+const PROVING_LOOP: RaceDef = {
+  id: 'proving-loop',
+  name: 'Proving Loop',
+  blurb: 'One kilometre round the open field: grass, the edge of the sand, and the rim of the mud.',
+  map: 'field',
+  laps: 3,
+  startYaw: Math.atan2(50, -20),
+  gates: [
+    { x: 0, z: 0, r: R },
+    { x: 50, z: -20, r: R },
+    { x: 100, z: -60, r: R },
+    { x: 150, z: -40, r: R },
+    { x: 175, z: 10, r: R },
+    { x: 150, z: 70, r: R },
+    { x: 100, z: 120, r: R },
+    { x: 40, z: 150, r: R },
+    { x: -30, z: 160, r: R },
+    { x: -100, z: 140, r: R },
+    { x: -160, z: 90, r: R },
+    { x: -170, z: 20, r: R },
+    { x: -135, z: -50, r: R },
+    { x: -80, z: -100, r: R },
+    { x: -40, z: -70, r: R },
+    { x: -15, z: -35, r: R },
+  ],
+};
+
+export const RACES: readonly RaceDef[] = [PROVING_LOOP];
+
+export function raceById(id: string): RaceDef | undefined {
+  return RACES.find((r) => r.id === id);
+}
+
+export function racesOn(map: MapId): RaceDef[] {
+  return RACES.filter((r) => r.map === map);
+}
+
+/** Length of one lap in metres, straight line between gate centres (a little under what is driven). */
+export function lapLength(def: RaceDef): number {
+  let sum = 0;
+  for (let i = 0; i < def.gates.length; i++) {
+    const a = def.gates[i]!;
+    const b = def.gates[(i + 1) % def.gates.length]!;
+    sum += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  return sum;
+}
+
+export interface GridSlot {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/**
+ * Where each starting car stands: two abreast, in rows behind the line. Slot 0 is pole position, on the
+ * left of the front row. `slot` counts in the order the room lists the racers.
+ */
+export function gridSlot(def: RaceDef, slot: number): GridSlot {
+  const g = def.gates[0]!;
+  const fx = Math.sin(def.startYaw);
+  const fz = Math.cos(def.startYaw);
+  const rx = fz; // right of forward, in the ground plane
+  const rz = -fx;
+  const row = Math.floor(slot / 2);
+  const side = slot % 2 === 0 ? -1 : 1;
+  const back = 7 + row * 8;
+  const lateral = side * 3.2;
+  return { x: g.x - fx * back + rx * lateral, z: g.z - fz * back + rz * lateral, yaw: def.startYaw };
+}
+
+/** Where a car is put after a reset: on the last gate it passed, facing the next one. */
+export function checkpointPose(def: RaceDef, passedGate: number): GridSlot {
+  const n = def.gates.length;
+  const a = def.gates[((passedGate % n) + n) % n]!;
+  const b = def.gates[(((passedGate + 1) % n) + n) % n]!;
+  return { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+}

@@ -1,10 +1,12 @@
 import type { CarRole } from '../cars';
-import { MAX_PLAYERS, type ClientMsg, type MissionNotice, type PlayerInfo, type RoomRules, type ServerMsg } from './protocol';
+import { MAX_PLAYERS, type ClientMsg, type MissionNotice, type PlayerInfo, type RaceNotice, type RoomRules, type ServerMsg } from './protocol';
 import { PropsLogic, toInfo, type PropState } from './props';
 import { GOAL_COOLDOWN_MS, goalById } from '../goals';
 import { CHARGE_AMOUNT, CHARGE_COOLDOWN, SharedBattery, toBatteryInfo } from '../battery';
 import { addReset, playerLeft, report, startMission, toInfo as missionToInfo, type MissionDef, type MissionEvent, type MissionInfo, type MissionState } from '../mission-logic';
 import { missionById } from '../missions';
+import { carReset, gatePassed, phaseOf, racerLeft, startRace, toInfo as raceToInfo, type RaceInfo, type RaceState } from '../race-logic';
+import { raceById } from '../races';
 import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
 import { DROP_REACH, PICKUP_RANGE, REFUSALS, dropItem, newTools, pickUp, toWire, type Tools } from '../toolbox';
 
@@ -60,6 +62,8 @@ export class RoomLogic {
   rules: RoomRules = { signal: false };
   /** The mission being played, if any. Saved with the room so a hibernation does not lose it. */
   mission: MissionState | null = null;
+  /** The race being run, if any (it stays, finished, until someone ends it). Saved with the room. */
+  race: RaceState | null = null;
   /** Which map the room is on. Saved with the room, so a room that slept wakes on the same ground. */
   map: MapId = DEFAULT_MAP;
   /** The shared toolbox and what has been put down from it. Saved with the room. */
@@ -73,10 +77,11 @@ export class RoomLogic {
 
   constructor(readonly code: string) {}
 
-  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null): RoomLogic {
+  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null, race: RaceState | null = null): RoomLogic {
     const room = new RoomLogic(code);
     room.map = parseMapId(map);
     room.mission = mission && missionById(mission.id) ? mission : null;
+    room.race = race && raceById(race.id) && Array.isArray(race.racers) ? race : null;
     room.props = PropsLogic.restore(props);
     room.rules = { signal: !!rules.signal };
     room.tools = tools && Array.isArray(tools.slots) && Array.isArray(tools.placed) ? { slots: [...tools.slots], placed: tools.placed.map((p) => ({ ...p })), next: tools.next } : newTools();
@@ -91,7 +96,10 @@ export class RoomLogic {
       if (room.mission.rulesBefore) room.rules = { ...room.mission.rulesBefore };
       room.mission = null;
     }
-    if (room.players.size === 0) room.tools = newTools(); // the next group starts with a full box and an empty yard
+    if (room.players.size === 0) {
+      room.race = null; // nobody left to race
+      room.tools = newTools();
+    } // the next group starts with a full box and an empty yard
     return room;
   }
 
@@ -101,6 +109,10 @@ export class RoomLogic {
 
   saveMission(): MissionState | null {
     return this.mission ? { ...this.mission, progress: { ...this.mission.progress } } : null;
+  }
+
+  saveRace(): RaceState | null {
+    return this.race ? { ...this.race, racers: this.race.racers.map((r) => ({ ...r, lapMs: [...r.lapMs] })) } : null;
   }
 
   saveMap(): string {
@@ -161,7 +173,7 @@ export class RoomLogic {
 
   private welcomeAndJoin(p: Player, conn: string, now: number): Out[] {
     return [
-      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map } },
+      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map, race: this.raceInfo(now) } },
       { to: { except: conn }, msg: { type: 'join', player: this.info(p) } },
     ];
   }
@@ -199,6 +211,8 @@ export class RoomLogic {
       case 'nitro': {
         // The flame goes to everyone else as before. The battery is the room's: boosting spends it.
         const flame: Out = { to: { except: conn }, msg: { type: 'nitro', id: p.id, on: msg.on } };
+        // In a race everyone has their own tank, kept on their own browser: the team battery is not theirs to spend.
+        if (this.raceActive(now)) return { out: [flame], close: [] };
         if (msg.on) {
           if (!this.battery.start(p.id, now)) {
             // Empty or locked out: do not show a flame, and tell this player so their own view agrees.
@@ -218,6 +232,8 @@ export class RoomLogic {
       }
       case 'mission':
         return this.missionMessage(conn, p, msg, now);
+      case 'race':
+        return this.raceMessage(conn, p, msg, now);
       case 'tool':
         return this.toolMessage(conn, p, msg);
       case 'map':
@@ -302,7 +318,9 @@ export class RoomLogic {
     if (!def) return refuse('There is no such map.');
     if (def.id === this.map) return none();
     if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
+    if (this.raceActive(this.lastNow)) return refuse('Finish or end the race first.');
     this.map = def.id;
+    this.race = null;
     // A new place starts clean: no mission, no radio rule, a full toolbox, the plank where it starts.
     this.mission = null;
     this.rules = { signal: false };
@@ -383,6 +401,7 @@ export class RoomLogic {
         const def = missionById(msg.id);
         if (!def) return refuse('There is no such mission.');
         if (this.mission?.status === 'running') return refuse('A mission is already running.');
+        if (this.raceActive(now)) return refuse('A race is on. Finish or end it first.');
         if (this.players.size < def.minPlayers) return refuse(`${def.name} needs ${def.minPlayers} players.`);
         if (!mapById(this.map)?.features.missions) return refuse('Missions are played in the backyard. Change the map first.');
         const out: Out[] = [];
@@ -428,6 +447,53 @@ export class RoomLogic {
     }
   }
 
+  /** True from pressing Start until the last car is over the line. */
+  private raceActive(now: number): boolean {
+    return !!this.race && phaseOf(this.race, now) !== 'finished';
+  }
+
+  /** The race as everyone is told about it, or null when there is none. */
+  raceInfo(now: number): RaceInfo | null {
+    const def = this.race ? raceById(this.race.id) : undefined;
+    return this.race && def ? raceToInfo(def, this.race, now) : null;
+  }
+
+  private raceOut(now: number, event?: RaceNotice, by?: string): Out {
+    return { to: 'all', msg: { type: 'race', race: this.raceInfo(now), event, by } };
+  }
+
+  private raceMessage(conn: string, p: Player, msg: Extract<ClientMsg, { type: 'race' }>, now: number): Result {
+    const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'race', race: this.raceInfo(now), event: 'refused', reason } }], close: [] });
+    switch (msg.op) {
+      case 'start': {
+        const def = raceById(msg.id);
+        if (!def) return refuse('There is no such race.');
+        if (def.map !== this.map) return refuse(`${def.name} is on ${mapById(def.map)?.name ?? def.map}. Change the map first.`);
+        if (this.raceActive(now)) return refuse('A race is already on.');
+        if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
+        const racers = [...this.players.values()].sort((a, b) => a.id.localeCompare(b.id));
+        if (msg.mode === 'class' && racers.some((r) => r.role !== racers[0]!.role)) return refuse('A class race is one kind of car. Everyone press the same number (1, 2 or 3), or start a mixed race.');
+        this.race = startRace(def, msg.mode, racers.map((r) => ({ id: r.id, role: r.role })), now, p.id);
+        return { out: [this.raceOut(now, 'start', p.id)], close: [] };
+      }
+      case 'abort': {
+        if (!this.race) return none();
+        this.race = null;
+        return { out: [{ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } }], close: [] };
+      }
+      case 'gate':
+      case 'reset': {
+        const def = this.race ? raceById(this.race.id) : undefined;
+        if (!this.race || !def) return none();
+        const r = msg.op === 'gate' ? gatePassed(def, this.race, p.id, msg.i, now) : carReset(this.race, p.id, now);
+        if (!r.changed) return none();
+        this.race = r.state;
+        const event: RaceNotice | undefined = r.events.includes('complete') ? 'complete' : r.events.includes('finish') ? 'finish' : r.events.includes('lap') ? 'lap' : undefined;
+        return { out: [this.raceOut(now, event, p.id)], close: [] };
+      }
+    }
+  }
+
   private batteryOut(now: number): Out {
     return { to: 'all', msg: { type: 'battery', battery: toBatteryInfo(this.battery.snapshot(now)) } };
   }
@@ -441,6 +507,14 @@ export class RoomLogic {
     const stopped = [...this.stopWinch(p.id, now), ...this.stopWinchesOn(p.id, now)];
     const out: Out[] = [{ to: 'all', msg: { type: 'leave', id: p.id } }, ...stopped];
     if (this.players.size === 0) this.tools = newTools();
+    if (this.race) {
+      if (this.players.size === 0) this.race = null;
+      else {
+        const r = racerLeft(this.race, p.id, now);
+        this.race = r.state;
+        if (r.changed) out.push(this.raceOut(now, r.events.includes('complete') ? 'complete' : undefined, p.id));
+      }
+    }
     // The mission goes on without them; an objective that needed everyone may now be met.
     const def = this.missionDef();
     if (this.mission && def) {

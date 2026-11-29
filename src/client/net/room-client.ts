@@ -1,21 +1,24 @@
 import type { BatteryInfo } from '../../shared/battery';
 import type { MissionInfo } from '../../shared/mission-logic';
+import type { RaceInfo, RaceMode } from '../../shared/race-logic';
 import type { CarRole } from '../../shared/cars';
 import { quantizePose, type PoseState } from '../../shared/net/pose';
-import { encode, parseServerMessage, type PingKind, type PlayerInfo, type PoseFrame, type MissionNotice, type RoomRules, type ToolNotice } from '../../shared/net/protocol';
+import { encode, parseServerMessage, type PingKind, type PlayerInfo, type PoseFrame, type MissionNotice, type RaceNotice, type RoomRules, type ToolNotice } from '../../shared/net/protocol';
 import type { PropInfo } from '../../shared/net/props';
 import type { ToolsInfo } from '../../shared/toolbox';
 
 export type NetStatus = 'off' | 'connecting' | 'on' | 'reconnecting' | 'full' | 'failed';
 
 export interface RoomHandlers {
-  welcome(id: string, code: string, players: PlayerInfo[], props: PropInfo[], battery?: BatteryInfo, rules?: RoomRules, mission?: MissionInfo | null, tools?: ToolsInfo, map?: string): void;
+  welcome(id: string, code: string, players: PlayerInfo[], props: PropInfo[], battery?: BatteryInfo, rules?: RoomRules, mission?: MissionInfo | null, tools?: ToolsInfo, map?: string, race?: RaceInfo | null): void;
   /** The room's map changed (everyone reloads into it), or a change was refused (`reason`). */
   map(id: string, by: string | undefined, reason: string | undefined): void;
   /** The toolbox or the placed items changed. `reason` says why a request was refused. */
   tools(info: ToolsInfo, event: ToolNotice | undefined, by: string | undefined, kind: string | undefined, reason: string | undefined): void;
   /** The mission changed (or ended: null). `event` says what just happened, `reason` why a request was refused. */
   mission(info: MissionInfo | null, event: MissionNotice | undefined, by: string | undefined, reason: string | undefined): void;
+  /** The race changed (or ended: null). `event` says what just happened, `reason` why a request was refused. */
+  race(info: RaceInfo | null, event: RaceNotice | undefined, by: string | undefined, reason: string | undefined): void;
   /** The room's rules changed (anyone can change them). */
   rules(signal: boolean, by: string): void;
   /** A Relay charged the team battery, or the room refused. Position in metres. */
@@ -179,7 +182,7 @@ export class RoomClient {
         this.selfId = msg.id;
         this.tries = 0;
         this.setStatus('on');
-        this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools, msg.map);
+        this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools, msg.map, msg.race);
         break;
       case 'join':
         this.h.join(msg.player);
@@ -203,6 +206,9 @@ export class RoomClient {
         break;
       case 'mission':
         this.h.mission(msg.mission, msg.event, msg.by, msg.reason);
+        break;
+      case 'race':
+        this.h.race(msg.race, msg.event, msg.by, msg.reason);
         break;
       case 'map':
         this.h.map(msg.id, msg.by, msg.reason);
@@ -262,6 +268,10 @@ export class RoomClient {
     if (op === 'start') this.send(encode({ type: 'mission', op, id: arg! }));
     else if (op === 'reach' || op === 'flag') this.send(encode({ type: 'mission', op, obj: arg! }));
     else this.send(encode({ type: 'mission', op }));
+  }
+
+  sendRace(m: { op: 'start'; id: string; mode: RaceMode } | { op: 'abort' } | { op: 'reset' } | { op: 'gate'; i: number }): void {
+    this.send(encode({ type: 'race', ...m }));
   }
 
   sendTool(m: { op: 'drop'; slot: number; x: number; z: number; yaw: number } | { op: 'pickup'; id: string }): void {

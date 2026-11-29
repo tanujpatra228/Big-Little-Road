@@ -13,6 +13,11 @@ import { OrbitCam } from './render/orbit-cam';
 import { BatteryView } from '../shared/battery';
 import { RescueController } from './game/rescue';
 import { MissionController } from './game/missions';
+import { RaceController } from './game/race';
+import { RacePanel } from './ui/race-panel';
+import { RaceGates } from './render/race-gates';
+import { racesOn, raceById } from '../shared/races';
+import { NO_INPUT } from '../shared/driving';
 import { MissionPanel } from './ui/mission-panel';
 import { MISSIONS } from '../shared/missions';
 import { isRampPose } from '../shared/tether';
@@ -106,6 +111,7 @@ async function boot(): Promise<void> {
   const battery = new BatteryView();
   const nitroSource = (): { level: number; locked: boolean } | null => {
     if (net.status !== 'on' || !battery.known) return null;
+    if (raceCtl.active) return null; // a race: everyone has their own tank
     const b = battery.at(performance.now());
     return { level: b.level, locked: b.locked };
   };
@@ -132,6 +138,10 @@ async function boot(): Promise<void> {
   /** Change car where you are: same speed, spin and steering, with the transformation animation. */
   const switchCar = (r: CarRole): void => {
     if (r === role) return;
+    if (raceCtl.active && raceCtl.isRacer) {
+      hud.toast('No car changes in a race', 'You race the car you started with.', 2200);
+      return;
+    }
     const v = vehicle.body.linvel();
     vehicle = Vehicle.transformFrom(pw, vehicle, specs[r]);
     role = r;
@@ -185,6 +195,7 @@ async function boot(): Promise<void> {
       lag: net.lagMs,
       signal: signalRule,
       map: { list: MAPS.map((m) => ({ id: m.id, name: m.name })), current: map.id },
+      races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })), on: raceCtl.active } : undefined,
       missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })), running: missions.running ? missions.info!.id : null },
     });
   };
@@ -208,7 +219,7 @@ async function boot(): Promise<void> {
   };
   const net: RoomClient = new RoomClient(
     {
-      welcome(id, code, list, props, bat, rules, mission, toolsInfo, roomMap) {
+      welcome(id, code, list, props, bat, rules, mission, toolsInfo, roomMap, race) {
         tether.onWelcome(props);
         toolsCtl.receive(toolsInfo);
         // The room decides the map. Alone in a new room we set it to ours; otherwise we load the room's.
@@ -220,6 +231,7 @@ async function boot(): Promise<void> {
           }
         }
         missions.onWelcome(mission, performance.now());
+        raceCtl.onWelcome(race, performance.now());
         applySignalRule(rules?.signal ?? false);
         if (bat) battery.receive(bat, performance.now());
         else battery.reset();
@@ -291,6 +303,10 @@ async function boot(): Promise<void> {
       },
       battery(info) {
         battery.receive(info, performance.now());
+      },
+      race(info, event, by, reason) {
+        raceCtl.onMessage(info, event, by, reason, performance.now());
+        refreshPanel();
       },
       mission(info, event, by, reason) {
         missions.onMessage(info, event, by, reason, performance.now());
@@ -447,6 +463,30 @@ async function boot(): Promise<void> {
     onLost: () => missions.reportReset(),
   });
   const missionPanel = new MissionPanel();
+  const racePanel = new RacePanel(() => raceCtl.abort());
+  const raceGates = new RaceGates(scene, terrain);
+  const racePositions = (): Record<string, { x: number; z: number }> => {
+    const out: Record<string, { x: number; z: number }> = {};
+    for (const [id, rc] of remotes) out[id] = { x: rc.position.x, z: rc.position.z };
+    const t = vehicle.body.translation();
+    if (net.selfId) out[net.selfId] = { x: t.x, z: t.z };
+    return out;
+  };
+  const raceCtl: RaceController = new RaceController({
+    net: () => net,
+    selfId: () => (net.status === 'on' ? net.selfId : 'me'),
+    vehicle: () => vehicle,
+    positions: racePositions,
+    placeCar: (r, pose, keepTank) => {
+      const level = vehicle.nitro.level;
+      spawn(r, pose.x, pose.z, pose.yaw);
+      if (keepTank) vehicle.nitro.level = level;
+      forcePose = true; // the others should see us on the grid even though we are not moving
+    },
+    toast: (title, sub, ms) => hud.toast(title, sub, ms),
+    nameOf: (id) => (id === net.selfId ? 'You' : roster.get(id)?.name ?? 'A driver'),
+    audio,
+  });
   const applySignalRule = (on: boolean): void => {
     signalRule = on;
     signal.setEnabled(on);
@@ -483,6 +523,13 @@ async function boot(): Promise<void> {
     },
     abortMission() {
       missions.abort();
+    },
+    startRace(id, mode) {
+      if (net.status !== 'on') return;
+      raceCtl.start(id, mode);
+    },
+    abortRace() {
+      raceCtl.abort();
     },
     setSignal(on) {
       if (net.status === 'on') net.sendRules(on); // the room tells everyone, us included
@@ -522,6 +569,7 @@ async function boot(): Promise<void> {
     signal,
     rescue,
     missions,
+    race: raceCtl,
     crawl,
     map,
     terrain,
@@ -551,7 +599,9 @@ async function boot(): Promise<void> {
       if (input.wasPressed(`Digit${i + 1}`)) switchCar(r);
     });
     if (params.has('debug') && input.wasPressed('KeyK')) vehicle.debugFlip();
-    if (input.wasPressed('KeyR')) {
+    if (input.wasPressed('KeyR') && raceCtl.active && raceCtl.isRacer) {
+      raceCtl.resetToGate(performance.now()); // in a race a reset is back to the last gate, with a time penalty
+    } else if (input.wasPressed('KeyR')) {
       if (vehicle.flippedFor >= FLIP_RESET_SECONDS || params.has('debug') || params.has('tune')) {
         vehicle.resetUpright();
         missions.reportReset();
@@ -593,6 +643,14 @@ async function boot(): Promise<void> {
     signal.update(frame);
     rescue.update(frame);
     missions.update(performance.now());
+    raceCtl.update(performance.now());
+    {
+      const def = raceCtl.def;
+      raceGates.set(def ?? null);
+      const me = raceCtl.me;
+      raceGates.update(def && me && me.finishedMs === null && raceCtl.phaseAt(performance.now()) !== 'finished' ? me.gate : null);
+      racePanel.update(raceCtl.view(performance.now()));
+    }
     crawl.update(frame);
     effects.update(frame);
     winchCtl.update(performance.now());
@@ -621,11 +679,12 @@ async function boot(): Promise<void> {
 
     if (input.jumpPressed() && !signal.cutOff) vehicle.requestJump();
     const winchPull = winchCtl.pull(performance.now());
+    const raceHold = raceCtl.holding(performance.now()); // on the grid, lights not green
     let steps = 0;
     while (acc >= FIXED_DT && steps < 5) {
       vehicle.pushPlanar(rope.x + winchPull.x, rope.z + winchPull.z, FIXED_DT, winchPull.x !== 0 || winchPull.z !== 0);
       rescue.step(FIXED_DT);
-      vehicle.step(signal.filter(input.read(FIXED_DT), FIXED_DT, vehicle.forwardSpeed()), FIXED_DT);
+      vehicle.step(raceHold ? { ...NO_INPUT, handbrake: true } : signal.filter(input.read(FIXED_DT), FIXED_DT, vehicle.forwardSpeed()), FIXED_DT);
       pw.world.step();
       vehicle.afterPhysics();
       const hard = tether.constrain(FIXED_DT);
@@ -670,7 +729,7 @@ async function boot(): Promise<void> {
       net.sendNitro(boosting);
       battery.selfBoost(boosting, performance.now()); // our own boost shows at once; the room's snapshot confirms it
     }
-    hud.setTeamBattery(net.status === 'on' && battery.known ? battery.at(performance.now()).boosters : null);
+    hud.setTeamBattery(net.status === 'on' && battery.known && !raceCtl.active ? battery.at(performance.now()).boosters : null);
     const horning = input.isDown('KeyH');
     if (horning !== hornSent) {
       hornSent = horning;

@@ -842,3 +842,151 @@ describe('the room map', () => {
     expect(RoomLogic.restore('ABCD', [], [], 0).map).toBe('backyard');
   });
 });
+
+describe('races in the room', () => {
+  const lastRace = (r: Result): Extract<ServerMsg, { type: 'race' }> | undefined => r.out.map((o) => o.msg).filter((m): m is Extract<ServerMsg, { type: 'race' }> => m.type === 'race').pop();
+  const onField = (n = 2, roles: Array<'scout' | 'hauler' | 'relay'> = ['scout', 'scout', 'scout', 'scout']): RoomLogic => {
+    const room = new RoomLogic('RACE');
+    for (let i = 1; i <= n; i++) room.hello(`c${i}`, hello(`P${i}`, `key-${i}${i}${i}${i}${i}${i}${i}${i}`, roles[i - 1]), 0);
+    room.message('c1', { type: 'map', id: 'field' }, 0);
+    return room;
+  };
+  const start = (room: RoomLogic, mode: 'class' | 'mixed' = 'class', now = 1000) => room.message('c1', { type: 'race', op: 'start', id: 'proving-loop', mode }, now);
+
+  it('starts on the map the course is on, for everyone, with a countdown', () => {
+    const room = onField();
+    const r = start(room);
+    const m = lastRace(r)!;
+    expect(m.event).toBe('start');
+    expect(m.by).toBe('p1');
+    expect(m.race).toMatchObject({ id: 'proving-loop', mode: 'class', phase: 'countdown', laps: 3 });
+    expect(m.race!.racers.map((x) => x.id)).toEqual(['p1', 'p2']);
+    expect(m.race!.elapsedMs).toBeLessThan(0);
+    expect(r.out.every((o) => o.to === 'all')).toBe(true);
+  });
+  it('is refused on the wrong map, for an unknown course, and while one is on', () => {
+    const room = new RoomLogic('RACE');
+    room.hello('c1', hello('A', 'key-aaaaaaaa'), 0);
+    expect(lastRace(start(room))!.event).toBe('refused'); // the backyard has no such course
+    const field = onField();
+    expect(lastRace(field.message('c1', { type: 'race', op: 'start', id: 'nope', mode: 'class' }, 5))!.reason).toMatch(/no such race/);
+    start(field);
+    expect(lastRace(start(field, 'class', 2000))!.reason).toMatch(/already/);
+  });
+  it('a class race needs everyone in the same kind of car', () => {
+    const room = onField(2, ['scout', 'hauler']);
+    const r = start(room, 'class');
+    expect(lastRace(r)!.event).toBe('refused');
+    expect(lastRace(r)!.reason).toMatch(/same|one kind/);
+    expect(room.race).toBeNull();
+    expect(lastRace(start(room, 'mixed'))!.event).toBe('start');
+  });
+  it('a refusal goes to the sender only', () => {
+    const room = onField(2, ['scout', 'hauler']);
+    const r = start(room, 'class');
+    expect(r.out).toHaveLength(1);
+    expect(r.out[0]!.to).toEqual({ conn: 'c1' });
+  });
+  it('takes gate reports in order and tells everyone; a lap and a finish are announced', () => {
+    const room = onField(1);
+    start(room);
+    const go = 1000 + 4000;
+    let t = go;
+    const events: Array<string | undefined> = [];
+    for (let lap = 0; lap < 3; lap++) {
+      for (let i = 1; i <= 16; i++) {
+        t += 6000;
+        events.push(lastRace(room.message('c1', { type: 'race', op: 'gate', i: i % 16 }, t))?.event);
+      }
+    }
+    expect(events.filter(Boolean)).toEqual(['lap', 'lap', 'complete']);
+    expect(room.race!.finishedAt).not.toBeNull();
+  });
+  it('a wrong gate or an impossibly fast one changes nothing and says nothing', () => {
+    const room = onField(1);
+    start(room);
+    expect(room.message('c1', { type: 'race', op: 'gate', i: 3 }, 6000).out).toEqual([]);
+    expect(room.message('c1', { type: 'race', op: 'gate', i: 1 }, 5001).out).toEqual([]); // 1 ms after green, 40 m away
+    expect(room.message('c1', { type: 'race', op: 'gate', i: 1 }, 6500).out).toHaveLength(1);
+  });
+  it('a reset costs a penalty, and is told to everyone', () => {
+    const room = onField(1);
+    start(room);
+    const m = lastRace(room.message('c1', { type: 'race', op: 'reset' }, 7000))!;
+    expect(m.race!.racers[0]!.penaltyMs).toBe(5000);
+  });
+  it('anyone can end it, and everyone is told', () => {
+    const room = onField();
+    start(room);
+    const r = room.message('c2', { type: 'race', op: 'abort' }, 2000);
+    expect(lastRace(r)).toMatchObject({ race: null, event: 'abort', by: 'p2' });
+    expect(room.race).toBeNull();
+  });
+  it('the welcome carries the race, so a late joiner sees it', () => {
+    const room = onField();
+    start(room);
+    const r = room.hello('c3', hello('Late', 'key-33333333'), 2000);
+    const w = r.out.map((o) => o.msg).find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
+    expect(w.race).toMatchObject({ id: 'proving-loop', phase: 'countdown' });
+    expect(w.race!.racers.map((x) => x.id)).toEqual(['p1', 'p2']); // they watch: they are not on the grid
+  });
+  it('nobody can change the map or start a mission or a second race during one', () => {
+    const room = onField();
+    start(room);
+    const m = room.message('c1', { type: 'map', id: 'backyard' }, 2000);
+    expect(m.out[0]!.msg).toMatchObject({ type: 'map', reason: expect.stringMatching(/race/) });
+    expect(room.map).toBe('field');
+  });
+  it('a mission cannot start during a race either', () => {
+    const room = new RoomLogic('RACE');
+    room.hello('c1', hello('A', 'key-aaaaaaaa'), 0);
+    room.hello('c2', hello('B', 'key-bbbbbbbb'), 0);
+    room.race = { id: 'proving-loop', mode: 'class', goAt: 5000, racers: [], startedBy: 'p1', finishedAt: null };
+    const r = room.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 1000);
+    expect(r.out[0]!.msg).toMatchObject({ type: 'mission', event: 'refused', reason: expect.stringMatching(/race/) });
+  });
+  it('a finished race does not block the next one', () => {
+    const room = onField(1);
+    start(room);
+    let t = 5000;
+    for (let lap = 0; lap < 3; lap++) for (let i = 1; i <= 16; i++) room.message('c1', { type: 'race', op: 'gate', i: i % 16 }, (t += 6000));
+    expect(lastRace(start(room, 'class', t + 1000))!.event).toBe('start');
+  });
+  it('each driver keeps their own nitro tank: the team battery is not spent in a race', () => {
+    const room = onField();
+    const before = room.battery.snapshot(0).level;
+    start(room);
+    const r = room.message('c1', { type: 'nitro', on: true }, 6000);
+    expect(r.out.map((o) => o.msg.type)).toEqual(['nitro']); // the flame, and no battery message
+    expect(room.battery.isBoosting('p1')).toBe(false);
+    expect(room.battery.snapshot(6000).level).toBe(before);
+  });
+  it('the team battery is used again once the race is over', () => {
+    const room = onField(1);
+    start(room);
+    room.message('c1', { type: 'race', op: 'abort' }, 6000);
+    const r = room.message('c1', { type: 'nitro', on: true }, 7000);
+    expect(r.out.map((o) => o.msg.type)).toContain('battery');
+  });
+  it('a player who leaves drops out; the last one racing leaving ends it and the room clears when empty', () => {
+    const room = onField(2);
+    start(room);
+    const r = room.close('c2', 9000);
+    expect(room.race!.racers.map((x) => x.id)).toEqual(['p1']);
+    expect(r.out.some((o) => o.msg.type === 'race')).toBe(true);
+    room.close('c1', 9500);
+    expect(room.race).toBeNull();
+  });
+  it('survives a hibernation, and is dropped when nobody is left', () => {
+    const room = onField();
+    start(room);
+    const saved = room.saveRace();
+    const woke = RoomLogic.restore('RACE', room.save(), ['c1', 'c2'], 5000, [], { signal: false }, null, null, 'field', saved);
+    expect(woke.race).toMatchObject({ id: 'proving-loop', goAt: 5000 });
+    expect(woke.raceInfo(5000)!.racers).toHaveLength(2);
+    const empty = RoomLogic.restore('RACE', room.save(), [], 5000, [], { signal: false }, null, null, 'field', saved);
+    expect(empty.race).toBeNull();
+    const junk = RoomLogic.restore('RACE', room.save(), ['c1'], 5000, [], { signal: false }, null, null, 'field', { ...saved!, id: 'ghost' });
+    expect(junk.race).toBeNull();
+  });
+});

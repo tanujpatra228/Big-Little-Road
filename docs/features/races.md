@@ -1,0 +1,47 @@
+# Races
+
+Roadmap Step 9b. The race runtime: a countdown, gates, laps, positions and results, played by 1 to 4 drivers in a room. The first course is the **Proving Loop**, laid on the open Proving Ground with no road. It exists to prove the race itself; the built tracks (a paved Speedway, a Dirt Circuit) come next and reuse all of this (`PLAN.md` section 0c).
+
+## How you use it
+
+- Go to the Proving Ground (Map picker in the panel, Tab) and be in a room (even alone). The panel has a **Races** box.
+- **Same car** starts a class race: everyone must be in the same kind of car (keys 1, 2, 3), or the room says so. **Mixed cars** lets everyone bring any car.
+- Everyone who is in the room when it starts is put on the grid, two abreast behind the line. The car is held until the lights go green: "Ready", 3, 2, 1, GO.
+- Drive through the gates in order. The next gate has a tall yellow light over it, the one after it is white, the rest are orange. The chequered banner and line is start and finish. A lap is the gates in order and then the line. **3 laps.**
+- **R** puts your car back on the last gate you went through, facing the next one, for **+5 s** (your tank is not refilled by it). R during a race is always this, not the old "flip over" reset.
+- When everyone has finished a results card opens: place, driver, total time, best lap, resets. In a mixed race it also shows the **score** (see below). **Close results** (or **End the race** in the panel) clears it.
+- A driver who joins during a race watches it. A driver who leaves drops out; the race ends when the last one still driving finishes or leaves.
+
+## The rules that make it a race
+
+- **Personal nitro.** In a room nitro normally spends the shared team battery. In a race everyone has their own tank, kept on their own browser (the room does not touch the battery). A reset keeps the tank where it was. Drifting charges it, as always.
+- **No car changes** for the racers while the race is on (the cars are the class). Keys 1 to 3 and the panel buttons tell you so.
+- **Class races** need one kind of car. **Mixed races** are scored as time times a class factor (Scout 1.0, Relay 0.85, Hauler 0.6), so each class is measured against its own pace. Those factors are **placeholders from top speeds**. The lap simulator (step 9c-0) will replace them with times measured on the real physics. The live order on the board is by distance round the course; the final order is by score.
+- The map cannot be changed and a mission cannot be started during a race.
+
+## How it is built
+
+- `shared/races.ts`: `RaceDef` (id, map, laps, gates, start direction), the registry, `lapLength`, the grid slots and the reset pose. A gate is a centre and a radius. Gate 0 is the line.
+- `shared/race-logic.ts`: the pure state machine (no sockets, no clock of its own, like the mission runtime). `startRace`, `gatePassed`, `carReset`, `racerLeft`, `standings`, `scoreMs`, `toInfo`. Time travels as `elapsedMs` against the moment the lights go green (negative during the countdown), so no clocks have to agree.
+- The room checks every gate report: the lights must be green, it must be the gate that racer is due at, and there must have been time to drive there (the distance between the gates at 70 m/s, which no car reaches). A wrong, repeated or impossibly quick report changes nothing and is not answered. This is a guard against a bug or a casual cheat, not an anti-cheat: a driver's own browser still says where its car is.
+- `shared/net/protocol.ts`: client `race` with `start`, `abort`, `gate` (index 0 to 63) and `reset`; server `race` with the whole race info, an `event` (start, lap, finish, complete, abort, refused) and `by`. The welcome carries the race.
+- The room persists the race in its own storage row (one small write per message) and restores it after a hibernation. A restored race with nobody left is dropped.
+- Client: `game/race.ts` (the controller: grid placement, hold during the countdown, gate reporting, reset), `render/race-gates.ts` (posts, banners, beam, start line), `ui/race-panel.ts` (lights, lap, clock, board, results).
+
+## Budget
+
+Gate reports are one small message each: a 3 lap race is 16 gates x 3 laps = 48 per driver, so 4 drivers add under 200 messages to the poses (10 a second each while moving, which dominate: 4 cars for a 5 minute race is about 12,000 messages, about 600 free-plan requests, since an incoming message counts one request per 20). The race itself costs about 10 requests. One storage row is written per race message, about 200 rows a race, a small fraction of the free day's 100,000.
+
+## Tested
+
+- `tests/race-logic.test.ts` (28): the course data (loop length near a kilometre, inside the map, gates reachable and not overlapping, not in water, grid slots behind the line, reset pose), the countdown, gate order and the speed check, laps and finishing, the events, resets and the penalty, standings (laps then gates then distance, finished first, a penalty can lose), mixed scoring (a slower class can win), players leaving.
+- Room (16) and protocol (2): start for everyone, refusal for the wrong map, an unknown course, a race already on, mixed classes in a class race (sender only), gates in order, laps and completion announced, a bad or too fast gate says nothing, resets, anyone can end it, the welcome carries it, no map change or mission during one, a finished race does not block the next, personal nitro (no battery message), a leaver drops out, hibernation.
+- Browsers: see the run notes in the commit.
+
+## Not done
+
+- No road, kerbs or barriers: the Proving Loop is gates on open ground. Tracks are 9c to 9e.
+- Class factors are placeholders until the lap simulator (9c-0).
+- No pit stop, ghost, leaderboards or time trial yet (9c, 9f, and the leaderboard step).
+- No AI cars.
+- A racer's own browser decides where its car is, so a determined cheater can teleport. The speed check stops the casual version.
