@@ -259,10 +259,10 @@ export function maxWheelRise(spec: CarSpec): number {
 
 export const CAR_ORDER: CarRole[] = ['scout', 'hauler', 'relay', 'f1'];
 
-/** The key that switches to each car. The F1 is on 0 because 4 to 9 are the toolbox slots. */
-export const CAR_KEYS: Record<CarRole, string> = { scout: 'Digit1', hauler: 'Digit2', relay: 'Digit3', f1: 'Digit0' };
+/** The key that switches to each car: 1 to 4 (the toolbox is on 5 to 9 and 0). */
+export const CAR_KEYS: Record<CarRole, string> = { scout: 'Digit1', hauler: 'Digit2', relay: 'Digit3', f1: 'Digit4' };
 /** What the key is called on screen. */
-export const CAR_KEY_LABEL: Record<CarRole, string> = { scout: '1', hauler: '2', relay: '3', f1: '0' };
+export const CAR_KEY_LABEL: Record<CarRole, string> = { scout: '1', hauler: '2', relay: '3', f1: '4' };
 
 export function cloneSpec(spec: CarSpec): CarSpec {
   return JSON.parse(JSON.stringify(spec)) as CarSpec;

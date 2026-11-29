@@ -51,6 +51,7 @@ import { DEAD_CAR } from '../shared/goals';
 import { PlacedObjects } from './render/placed-objects';
 import { ToolboxBar } from './ui/toolbox-bar';
 import { hasLowRange } from '../shared/gear';
+import { TOOL_KEYS, TOOL_KEY_LABELS } from '../shared/toolbox';
 import { nextPoseDelay } from '../shared/net/pose';
 import { ROOM_CODE, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
@@ -466,7 +467,7 @@ async function boot(): Promise<void> {
     audio,
     onChange: () => placedObjects.sync(toolsCtl.placed),
   });
-  const toolbar = new ToolboxBar((slot) => toolsCtl.select(slot), (slot) => String(slot + 4));
+  const toolbar = new ToolboxBar((slot) => toolsCtl.select(slot), (slot) => TOOL_KEY_LABELS[slot] ?? '');
   const crawl = new CrawlController({
     scene,
     terrain,
@@ -641,7 +642,7 @@ async function boot(): Promise<void> {
       if (!hasLowRange(role)) hud.toast('No low range', 'The Hauler and the Relay have it. Press 2 or 3.', 2200);
       else hud.toast(vehicle.toggleGear() === 'low' ? 'Low range' : 'High range', vehicle.gear === 'low' ? 'Slow and strong: for picking your way through rocks' : 'Full speed', 1600);
     }
-    for (let i = 0; i < 6; i++) if (input.wasPressed(`Digit${i + 4}`)) toolsCtl.select(i);
+    for (let i = 0; i < TOOL_KEYS.length; i++) if (input.wasPressed(TOOL_KEYS[i]!)) toolsCtl.select(i);
     if (input.wasPressed('KeyZ')) winchCtl.toggle();
     if (input.wasPressed('KeyB')) {
       if (net.status !== 'on') hud.toast('Charging needs a team', 'Join a room: the Relay tops up the team battery.', 2400);

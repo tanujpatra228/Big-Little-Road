@@ -6,7 +6,7 @@ For each item write **worked**, **awkward** or **broken** and one sentence. What
 
 ## Keys
 
-W A S D drive, Space jump, Shift nitro, **C handbrake**, V orbit camera, 1 2 3 switch car, F plank, T return plank, Q ping wheel, **G low range (Hauler, Relay)**, **4 to 9 pick a toolbox slot, E drop, X pick up**, **B Relay charges the battery**, **Z Hauler winch**, M mute, F3 performance panel, Tab the co-op panel (missions are started here). Add `&debug` to the link for K (flip) and R (reset at once).
+W A S D drive, Space jump, Shift nitro, **C handbrake**, V orbit camera, 1 2 3 4 switch car, F plank, T return plank, Q ping wheel, **G low range (Hauler, Relay)**, **4 to 9 pick a toolbox slot, E drop, X pick up**, **B Relay charges the battery**, **Z Hauler winch**, M mute, F3 performance panel, Tab the co-op panel (missions are started here). Add `&debug` to the link for K (flip) and R (reset at once).
 
 ## 1. Missions in general (2 players)
 
@@ -32,7 +32,7 @@ Start **Rock Crawl**. One of you stays the Scout, the other presses 2 for the Ha
 
 ## 4. The toolbox (solo or 2 players)
 
-- The bottom of the screen shows six slots (2 beacons, 2 stakes, 2 cones). Press **4 to 9** or click to pick one, **E** to drop it in front of the car, **X** next to it to pick it up. A prompt "X: pick up the ..." should appear when you are close.
+- The bottom of the screen shows six slots (2 beacons, 2 stakes, 2 cones). Press **5 to 9 or 0** or click to pick one, **E** to drop it in front of the car, **X** next to it to pick it up. A prompt "X: pick up the ..." should appear when you are close.
 - With two players, the other player should see the item appear and get a toast. They can pick it up too. Each of you has your own selected slot.
 - Reload one browser: the box and the items should still be there. Leave the room empty for a minute and come back: it should be fresh.
 - ★ Do the models read clearly (teal pole, wooden stake, orange cone)? Are the keys easy to hit while driving?

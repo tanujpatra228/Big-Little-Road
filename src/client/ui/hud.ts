@@ -101,7 +101,7 @@ export class Hud {
     this.signalBox.append(bars, this.signalText);
     const help = document.createElement('div');
     help.className = 'help';
-    help.innerHTML = 'W/S throttle &middot; A/D steer &middot; Space jump &middot; Shift nitro &middot; C handbrake<br>Q ping wheel &middot; V orbit camera &middot; 1 2 3 0 switch car (0 is the F1) &middot; H horn &middot; F hook plank &middot; G low range (Hauler, Relay) &middot; 4-9 toolbox slot, E drop, X pick up &middot; B Relay charges the battery &middot; Z Hauler winch &middot; T return plank &middot; M mute &middot; R reset (when flipped 10 s)';
+    help.innerHTML = 'W/S throttle &middot; A/D steer &middot; Space jump &middot; Shift nitro &middot; C handbrake<br>Q ping wheel &middot; V orbit camera &middot; 1 2 3 4 switch car (4 is the F1) &middot; H horn &middot; F hook plank &middot; G low range (Hauler, Relay) &middot; 5-9 and 0 toolbox slot, E drop, X pick up &middot; B Relay charges the battery &middot; Z Hauler winch &middot; T return plank &middot; M mute &middot; R reset (when flipped 10 s)';
     CAR_ORDER.forEach((role) => {
       const b = document.createElement('button');
       b.dataset.role = role;

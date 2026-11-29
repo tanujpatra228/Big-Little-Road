@@ -24,6 +24,9 @@ export const ITEMS: Readonly<Record<ItemKind, ItemSpec>> = {
 };
 
 export const SLOTS = 6;
+/** The keys that select each slot, and how they are labelled. 1 to 4 are the cars, so the toolbox is on 5 to 9 and 0. */
+export const TOOL_KEYS: readonly string[] = ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
+export const TOOL_KEY_LABELS: readonly string[] = ['5', '6', '7', '8', '9', '0'];
 /** Most things that can stand in the world at once. Keeps the room's saved state and every frame small. */
 export const MAX_PLACED = 24;
 /** How close a car must be to a placed item to pick it up (metres). The room allows a little more for lag. */

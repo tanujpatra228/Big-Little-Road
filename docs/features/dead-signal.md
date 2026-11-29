@@ -5,7 +5,7 @@ Roadmap Step 4. The radio system finally has a job. A lost car sits far out on t
 ## How it plays
 
 - Start **Dead Signal** from the co-op panel (Tab). It needs 2 players and **turns the room's radio range on by itself**; it goes back to what it was when the mission ends.
-- **Stage 1, run a radio link:** get coverage to the lost car (it sits about 87 m from the base, north east, on the lawn). Use **beacons** from the toolbox (keys 4 to 9 pick a slot, E drops one in front of your car) and/or park a **Relay truck** as a link. The step completes when the signal at the lost car is above 25%.
+- **Stage 1, run a radio link:** get coverage to the lost car (it sits about 87 m from the base, north east, on the lawn). Use **beacons** from the toolbox (keys 5 to 9 and 0 pick a slot, E drops one in front of your car) and/or park a **Relay truck** as a link. The step completes when the signal at the lost car is above 25%.
 - **Stage 2, find the lost car:** drive a car out to it. Without signal your throttle is cut, so the link has to hold.
 - **Stage 3, charge it:** the **Relay truck** (key 3) parks within 9 m of it and presses **B**. The lost car wakes up (its red light goes green) and the mission is complete.
 - Stars: finish, under 6:00, no resets. Same checklist, clock and results card as the other missions.

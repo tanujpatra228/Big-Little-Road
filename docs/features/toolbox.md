@@ -5,7 +5,7 @@ Roadmap Step 3. One shared box of six slots, and things the crew can put down in
 ## How it plays
 
 - The whole room shares **one toolbox of six slots**. A new room starts with 2 beacons, 2 stakes and 2 cones.
-- Keys **4 to 9** select a slot (or click it). **E** puts the selected item down 2.6 m in front of your car. **X** picks up the nearest placed item within 4 m, into the first empty slot, whoever put it there.
+- Keys **5 to 9 and 0** select a slot (1 to 4 are the cars) (or click it). **E** puts the selected item down 2.6 m in front of your car. **X** picks up the nearest placed item within 4 m, into the first empty slot, whoever put it there.
 - A prompt "X: pick up the beacon" appears when something is within reach. The others get a short toast ("Ada put down a beacon").
 - At most **24** things stand in the yard at once.
 - **Starting a mission** gives a full box and an empty yard, so every attempt begins the same. An **empty room** does too, for the next group.

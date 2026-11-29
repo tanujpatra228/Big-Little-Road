@@ -62,7 +62,7 @@ export const MISSIONS: readonly MissionDef[] = [
       {
         id: 'link',
         title: 'Run a radio link',
-        objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage to the lost car, far out to the north east: put beacons down (4-9 pick, E drop) and park a Relay truck as a link' }],
+        objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage to the lost car, far out to the north east: put beacons down (5-9 or 0 pick, E drop) and park a Relay truck as a link' }],
       },
       {
         id: 'reach',
