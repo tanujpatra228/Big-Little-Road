@@ -33,6 +33,7 @@ This is the order to build in. Each step lists what it depends on (so it can sta
 | 7 | **Performance headroom (first change built: baked terrain colour, `docs/features/terrain-bake.md`; waits on the owner's F3 numbers for the next):** from the F3 numbers: terrain colour bake, cheaper terrain lighting, fewer blades, smaller shadow window | the owner's F3 numbers, step 6 (particles add cost) | room in the budget for step 8 | any |
 | 8 | **Big content:** owned-object sync for NPC cars; the **RC Car Rescue** generator; more missions (Plank Bridge, Egg Delivery, Lawnmower Escape with room-clock hazards, Night Run, the Summit Run expedition); Free Roam (garage-door ready-up, secrets, stunt spots, collectibles); local save and cosmetics | steps 1 to 7 | the Phase 4 gate, adapted to 2 players | 2 to 4 |
 | 9 | **Race and tracks** (requested by the owner, so promoted ahead of step 8; see section 0c): a maps system, a race runtime (laps, gates, countdown, results), then three tracks: the Speedway (normal paved), the Dirt Circuit (off-road with jumps and pits) and Rally Cross (paved plus off-road), with a time trial and ghost | step 7 (the terrain bake), mission runtime (pattern), signal and battery rules | a second kind of play for the same cars; the maps system also serves Free Roam later | 1 to 4 |
+| 9L | **The Moon** (requested by the owner; section 0e): per-map gravity (1.62 m/s squared), a lunar rover fleet tuned for it, craters and regolith, black sky and Earth, vacuum sound, line-of-sight radio, then missions and a race | step 9a (done); L5 and L6 need the mission runtime and the race steps | a second, very different world that shows what the maps system is for | 1 to 4 |
 | 10 | **Hardening and launch:** budget guard ("Co-op is busy"), load and 4-player budget tests, WebRTC for poses, mobile decision, remaining audio and music, domain and trademark check, 5-group playtests, top 10 fixes | everything above | launch | all |
 
 **Parked until their trigger (do not build earlier)**
@@ -91,6 +92,7 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 |---|---|---|---|
 | 9a | **Maps system**: `MapDef` (size, points, zones, spawn, features), the backyard as the first map, room-held map choice, world built per map including big maps (about 450 m, 513 points, raised position limit), a map picker in the panel | L | terrain bake (done) |
 | 9b | **Race runtime**: pure state machine, room integration and persistence, countdown, lap and gate HUD, positions, results, class races and mixed races with class-adjusted scoring, personal nitro rule, reset to last gate | M to L | 9a for map choice, mission runtime as the pattern |
+| 9c-0 | **Lap simulator and the drift and boost tuning** (section 0d): scripted drivers on the real physics, lap times per car and per policy, the acceptance rules for a track, par times, and the tuning of the drift's speed loss if the simulator says it is needed | M | 9b, existing cars |
 | 9c | **Track generator and the Speedway** (about 1.2 km lap): tracks data, terrain shaping, Tarmac, kerbs, lane lines and start line as ribbons, barriers, start grid, pit lane (refill), a two-browser race | M | 9a, 9b |
 | 9d | **Dirt Circuit**: jump ramps and the landing tests, mud and water pits, a rock section, a shortcut, Dirt surface | M | 9c |
 | 9e | **Rally Cross**: the mixed track built from 9c and 9d parts, surface transitions | S | 9c, 9d |
@@ -116,6 +118,73 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 1. **Leaderboards: more than one.** A mixed race shows two: raw finishing time and percent of par. A class race ranks by time. Best laps are kept per track and per class.
 2. **Pit stop: free.** Stopping in the pit box for about 2 s refills the nitro tank, and the cost is the lost time. No limited tank.
 3. **Track editor: yes, eventually.** Not in 9a to 9g. The track data format (control points, widths, surfaces, features) is the editor's file format from the start, so an editor later only needs a drawing screen and a share code. Planned as **9h** (after 9g): a simple editor, test-drive it in place, share by code, validate it (the track must close, be wide enough for the widest car, have gates in order, and pass the same jump-landing check).
+
+## 0d. Tracks where boost and drift are actually used
+
+**The problem.** Boost and drift exist, but a track only makes them matter if they buy time. Three facts from the code and the first playtest set the design:
+- **The nitro tank** is 4 s of boost, refills at 1/16 a second (64 s from empty) after a 1 s pause, and boost is 1.4 times top speed at most. Alone it gives about 1.4 full boosts a 90 s lap.
+- **A drift charges the tank**: 10% a second for the Scout, 8% Relay, 6% Hauler (about 10 s of drifting for a full tank). So drifting is what keeps the boost coming.
+- **A deep drift currently costs speed**: in the physics tests a full-lock Scout slide at top speed drops to about 40% of its speed at the worst moment. A track that asks for drifting is only fair if drifting is not slower than gripping.
+
+**The skill loop to build the tracks around:** drift through a corner, which charges the tank, then use the boost on the straight that follows, then drift the next corner. Every track gets this rhythm.
+
+**Design rules (each one is measurable, see the lap simulator below)**
+1. **Boost straights.** Boost builds over about 0.25 s and lasts 4 s, so a straight pays only if it is long enough at that car's speed: at least 150 m for the Scout, 120 m for the Relay, 70 m for the Hauler. Each track has three to five, each worth about 1 s a use.
+2. **A drift corner before every boost straight.** Wide sweepers (a radius where the grip line is at the limit and a drift line is faster) and a few hairpins, marked with chevrons on the road so drifting is a visible choice. Each gives 3 to 4 s of drifting, which is about a third of a tank.
+3. **Boost-only shortcuts.** A gap jump on the Dirt Circuit that only clears at boost speed: the Scout (24 m/s, 33 boosted) can make it, the Hauler (12, 17 boosted) cannot and takes the mud pit instead, where its grip wins. That balances the classes by design, not by handicap.
+4. **The pit lane** (free stop, about 2 s, refills the tank) is a real choice: worth it when the tank is empty just before a boost straight.
+5. **Corners are not boost places.** Boosting into a corner wastes the tank, so the tracks give no reason to.
+
+**The lap simulator (a prerequisite, step 9c-0).** A pure harness that drives a car along a track's centreline with a scripted driver and a policy: **plain** (no boost, no drift), **boost** (boost on the marked straights), **drift** (drift in the marked zones) and **skilled** (both). It runs the real car physics, so it gives lap times per car and per policy. It is used three ways:
+- **Acceptance of a track:** the skilled lap must be 8 to 12% faster than the plain lap (boost at least 4%, drift at least 3%), no policy may be more than 20% faster (that would be an exploit), and each class must be within a few percent of the others once its own strengths are used.
+- **Par times** for the class-adjusted mixed-race scoring come from the simulator, per class and per track.
+- **It tells us if drift needs tuning first.** If a drifted corner is slower than a gripped one in the simulator, the drift's speed loss is fixed (a lower slip cap, more drag relief, or more charge) before any track is authored. That tuning pass is part of 9c-0.
+
+**Steps:** 9c-0 (lap simulator and the drift and boost tuning it demands, size M) comes before 9c. The Speedway (9c) then has the sweepers and a long back straight; the Dirt Circuit (9d) has the boost-only gap jump and the mud pit; Rally Cross (9e) mixes them.
+
+## 0e. The Moon: a lunar map with space rovers
+
+**What was asked:** a lunar map, with space rovers as the vehicles, and the real gravity difference between Earth and the Moon. Planned, not built. It follows the same maps system as the Proving Ground (step 9a, done).
+
+**The real numbers.** Lunar gravity is 1.62 m/s squared, 1/6.05 of Earth's 9.81. There is no air, so no air drag, no wind, and no sound outside the rover.
+
+**A probe with the current cars at lunar gravity (flat paving, physics only; the numbers that shape the plan)**
+
+| | Earth (9.81) | Moon (1.62) |
+|---|---|---|
+| Scout, 0 to 10 m/s | 1.0 s | 4.2 s |
+| Relay, 0 to 10 m/s | 1.1 s | 5.4 s |
+| Scout top speed | 23.3 m/s | 19.3 m/s |
+| Relay top speed | 19.6 m/s | 14.7 m/s |
+| Scout braking | 27 m from 23 m/s | 80 m from 12 m/s |
+| Hauler braking | 34 m from 12 m/s | 5 m from 12 m/s, which is not believable (the car was already tipping and dragging); the probe is not trusted for this row |
+| Hard steady turn | stays upright | **the Scout and the Relay roll over** (lowest upright 0.12 and -0.16), the Hauler nearly (0.24) |
+| Hop height | 0.54 m | 0.54 m (the jump code compensates the gravity; real physics would be about six times higher) |
+
+What it means: tyre grip and acceleration scale with weight, so everything is slower to start and stop, and the cars flip because their suspension springs were tuned for Earth: at one sixth of the weight the springs push far harder than the cars weigh in a turn. So the Moon needs its **own vehicle tuning**, not just a gravity switch.
+
+**Design**
+- **Gravity per map** (`MapDef.gravity`, 1.62 for the Moon). Everything that reads gravity reads the map's: the physics world, the hop and the air levelling, and the particles (dust thrown up arcs six times higher and takes six times longer to fall, which looks wonderful). **Hops use a fixed take-off speed, so the hop is about six times higher** (3 to 5 m), because you asked for the real difference; it is a tuning knob if it is too much.
+- **The rover fleet.** The same three roles so every system (pings, battery, radio, winch) keeps working, with lunar skins and tuning: the **Lunar Buggy** (the Scout, an open light rover), the **Cargo Rover** (the Hauler, heavy, six wheels), the **Comms Rover** (the Relay, with a dish). Each has its own spec: suspension stiffness and maximum force scaled by the gravity ratio, longer wheel travel, more tyre grip and engine tuned so 0 to 10 m/s takes about 2.5 s. The cars should feel floaty, with long stopping distances and long jumps, and still be drivable. Speeds stay game speeds, not the real 13 km/h of the Apollo rover.
+- **Acceptance tests in real physics (the same way as drift):** no roll-over in a steady full-lock turn at 80% of top speed, braking within 2.5 times the Earth distance, stable landings from 20 m falls and from the new hops, nothing falls through.
+- **Terrain:** craters (a bowl and a raised rim, many sizes, from the seed), regolith plains, ridges, boulder fields, a landing site as the spawn. A new surface, **Regolith**: a fine dust that holds a track. Tyre tracks last for minutes there, which is a nice effect for free.
+- **Look:** a black sky with stars and the Earth, **no fog** (no air), one hard sun with sharp shadows and a faint Earthshine fill, grey-brown ground from the terrain bake with crater occlusion, and rover models.
+- **Sound:** a vacuum. No engine sound outside; a cabin hum, a chassis rumble through the wheels when they touch ground, and radio beeps. Silence is the point.
+- **Rules that fit the place:** the shared battery becomes power cells. The radio becomes **line of sight**: a hill or a crater rim blocks it (a terrain ray test), so the Relay climbs a rim to link two craters. That is a new rule, and it makes the Relay's job a real puzzle.
+- **Missions and racing on the Moon** (later): a sample run, a relay on the rim, a rover rescue with the winch in a crater, and **Crater Run**, a track of enormous low-gravity jumps and slides, where boost and drift would mean something different.
+
+**Steps and size** (S one sitting, M two or three, L four to six)
+
+| Step | What | Size | Needs |
+|---|---|---|---|
+| L1 | Per-map gravity and the lunar vehicle tuning, with the physics acceptance tests | M | 9a (done) |
+| L2 | Lunar terrain: craters, ridges, the Regolith surface, boulders, the landing site | M | 9a |
+| L3 | The look: sky, Earth, no fog, hard light, rover models, ballistic dust | L | L2 |
+| L4 | Vacuum sound and the gravity readout | S | L1 |
+| L5 | Line-of-sight radio, and the first lunar mission | L | L1 to L3, mission runtime |
+| L6 | Crater Run, a race track on the Moon | M | L1 to L3, race steps |
+
+**Order.** The Moon's driving (L1 to L4) only needs the maps system, so it can be done any time after the race runtime. The recommendation is: 9b (race runtime), 9c-0 and 9c (Speedway), 9d (Dirt Circuit), then the Moon L1 to L4 (a self-contained driving map), then 9e, 9f and L5, L6. If you would rather have the Moon first (it is the more novel thing), L1 to L4 can go right after 9b without breaking anything.
 
 ## 1. Stack and repo layout
 
