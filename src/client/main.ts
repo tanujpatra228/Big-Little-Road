@@ -660,7 +660,7 @@ async function boot(): Promise<void> {
     const submitStart = performance.now();
     stage.renderer.info.reset();
     stage.render(frame);
-    perf.frame(frame, submitStart - cpuStart, performance.now() - submitStart);
+    perf.frame(rawDt, submitStart - cpuStart, performance.now() - submitStart);
     autoQ.frame(rawDt);
   });
 }

@@ -1,7 +1,23 @@
 import { LADDER, MAX_LEVEL } from '../../shared/auto-quality';
+import { BenchRun, benchTable } from '../../shared/benchmark';
+import { DEFAULT_POST, type PostOptions } from '../render/stage';
 import type { AutoQualityController } from '../game/auto-quality';
 import type { Grass } from '../render/grass';
 import type { Stage } from '../render/stage';
+
+/** One setting in the benchmark: absolute, so nothing carries over from the one before. */
+interface BenchConfig {
+  name: string;
+  tier: 'high' | 'low';
+  /** Pixel ratio as a fraction of the tier's own, or null for the tier's own. */
+  pixels: number | null;
+  post: boolean;
+  postOpts: Partial<PostOptions>;
+  shadows: boolean;
+  bake: boolean;
+  grass: number;
+  fx: boolean;
+}
 
 /**
  * A live performance panel (F3, or ?perf in the address). It shows what a frame costs and lets you
@@ -23,6 +39,9 @@ export class PerfPanel {
   private autoBox: HTMLInputElement | null = null;
   private fx: { enabled: boolean; setEnabled(on: boolean): void; stats(): string } | null = null;
   private terrain: { enabled: boolean; setEnabled(on: boolean): void; size: number; bytes: number } | null = null;
+  private bench: { run: BenchRun; configs: BenchConfig[]; restore: () => void } | null = null;
+  private benchOut = document.createElement('pre');
+  private benchBtn = document.createElement('button');
   /** Pulls each control back in line with the real settings, so Auto's changes show on the panel. */
   private sync: Array<() => void> = [];
 
@@ -139,6 +158,12 @@ export class PerfPanel {
     });
     row('Quality tier', tier);
 
+    this.benchBtn.textContent = 'Run benchmark (about 60 s, stand still)';
+    this.benchBtn.onclick = () => (this.bench ? this.stopBench() : this.startBench());
+    this.benchBtn.style.cssText = 'width:100%;margin-top:6px;padding:5px;font:inherit;color:#fff;background:#2a6bd8;border:0;border-radius:6px;cursor:pointer';
+    this.benchOut.style.cssText = 'margin:6px 0 0;font:10.5px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;color:#cfe;display:none';
+    this.root.append(this.benchBtn, this.benchOut);
+
     const hint = document.createElement('div');
     hint.className = 'hint';
     hint.textContent = 'Turn things off one at a time and watch fps.';
@@ -175,7 +200,7 @@ export class PerfPanel {
     const span = document.createElement('span');
     span.textContent = 'Baked terrain colour';
     l.append(span, c);
-    this.root.insertBefore(l, this.root.querySelector('.hint'));
+    this.root.insertBefore(l, this.benchBtn);
   }
 
   /** Adds the dust and tyre marks to the panel: a switch for them and a count. */
@@ -198,7 +223,97 @@ export class PerfPanel {
     const t = document.createElement('span');
     t.textContent = 'Dust, spray, tyre marks';
     l.append(t, c);
-    this.root.insertBefore(l, this.root.querySelector('.hint'));
+    this.root.insertBefore(l, this.benchBtn);
+  }
+
+  /** The settings the benchmark goes through. Each one is complete, so nothing carries over from the one before. */
+  private benchConfigs(): BenchConfig[] {
+    const b: Omit<BenchConfig, 'name'> = { tier: 'high', pixels: null, post: true, postOpts: { samples: 4, bloom: true, compact: false }, shadows: true, bake: true, grass: 0, fx: true };
+    return [
+      { ...b, name: 'as it ships (high, grass 0)' },
+      { ...b, name: 'shadows off', shadows: false },
+      { ...b, name: 'bloom off', postOpts: { ...b.postOpts, bloom: false } },
+      { ...b, name: 'MSAA 2', postOpts: { ...b.postOpts, samples: 2 } },
+      { ...b, name: 'MSAA off', postOpts: { ...b.postOpts, samples: 0 } },
+      { ...b, name: 'compact buffer', postOpts: { ...b.postOpts, compact: true } },
+      { ...b, name: 'bloom off + MSAA 2', postOpts: { samples: 2, bloom: false, compact: false } },
+      { ...b, name: 'all post effects off', post: false },
+      { ...b, name: 'live terrain (no bake)', bake: false },
+      { ...b, name: 'grass 45%', grass: 0.45 },
+      { ...b, name: 'grass 100%', grass: 1 },
+      { ...b, name: 'high at 0.75x pixels', pixels: 0.75 },
+      { ...b, name: 'low tier', tier: 'low', post: false },
+    ];
+  }
+
+  private applyBench(c: BenchConfig): void {
+    this.stage.configure(c.tier, c.pixels === null ? null : this.stage.tierPixelRatio(c.tier) * c.pixels);
+    if (!c.post) this.stage.setPost(false);
+    else if (c.tier === 'high') this.stage.setPostOptions({ ...DEFAULT_POST, ...c.postOpts });
+    this.stage.sun.castShadow = c.shadows;
+    this.terrain?.setEnabled(c.bake);
+    this.grass.setDensity(c.grass);
+    this.grass.setFlowers(false);
+    this.fx?.setEnabled(c.fx);
+  }
+
+  /** Remembers how everything is set now, and returns a function that puts it back. */
+  private snapshot(): () => void {
+    const tier = this.stage.quality();
+    const ratio = this.stage.pixelRatio();
+    const post = this.stage.post();
+    const opts = this.stage.postOptions();
+    const shadows = this.stage.sun.castShadow;
+    const bake = this.terrain?.enabled ?? false;
+    const density = this.grass.density();
+    const flowers = this.grass.flowersOn();
+    const fx = this.fx?.enabled ?? true;
+    const auto = this.auto.enabled;
+    return () => {
+      this.stage.configure(tier, ratio);
+      if (post && tier === 'high') this.stage.setPostOptions(opts);
+      else if (!post) this.stage.setPost(false);
+      this.stage.sun.castShadow = shadows;
+      this.terrain?.setEnabled(bake);
+      this.grass.setDensity(density);
+      this.grass.setFlowers(flowers);
+      this.fx?.setEnabled(fx);
+      if (auto) this.auto.setEnabled(true);
+    };
+  }
+
+  private startBench(): void {
+    const configs = this.benchConfigs();
+    const restore = this.snapshot();
+    this.auto.setEnabled(false);
+    if (this.autoBox) this.autoBox.checked = false;
+    this.bench = { run: new BenchRun(configs.map((c) => c.name)), configs, restore };
+    this.benchBtn.textContent = 'Stop benchmark';
+    this.benchOut.style.display = 'block';
+    this.benchOut.textContent = 'Starting...';
+  }
+
+  private stopBench(): void {
+    const b = this.bench;
+    if (!b) return;
+    this.bench = null;
+    b.restore();
+    this.benchBtn.textContent = `Run benchmark (about ${Math.round(b.run.duration)} s, stand still)`;
+    const lines = benchTable(b.run.results);
+    this.benchOut.textContent = (b.run.finished ? 'Benchmark done. Your settings are back.\n' : 'Stopped early. Your settings are back.\n') + lines.join('\n');
+  }
+
+  private benchFrame(dt: number): void {
+    const b = this.bench;
+    if (!b) return;
+    const step = b.run.frame(dt);
+    if (step.apply !== undefined) this.applyBench(b.configs[step.apply]!);
+    if (step.finished) {
+      this.stopBench();
+      return;
+    }
+    const pos = b.run.position;
+    this.benchOut.textContent = [`${pos.phase === 'settle' ? 'Settling' : 'Measuring'} ${pos.index + 1} of ${pos.total}: ${b.configs[Math.min(pos.index, pos.total - 1)]!.name}`, ...benchTable(b.run.results)].join('\n');
   }
 
   toggle(): void {
@@ -208,6 +323,7 @@ export class PerfPanel {
 
   /** Call once per frame. `cpuMs` is the time our own code took before drawing, `submitMs` the time spent handing the draw to the card. */
   frame(dt: number, cpuMs: number, submitMs: number): void {
+    this.benchFrame(dt);
     this.frames++;
     this.acc += dt;
     this.cpu += cpuMs;

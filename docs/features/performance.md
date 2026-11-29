@@ -67,3 +67,15 @@ Press F3 (or open the game with `?perf`). It shows fps, frame time, how much of 
 ## What I need from you
 
 Open the game, press F3, drive around the lawn and send me: the fps, frame, JS, submit and pixels lines, and which tier and Auto level it settles on. Then try turning grass to 0 and shadows off and tell me the fps each time. That tells me whether to go after the terrain next.
+
+## The F3 benchmark and the post-processing options (added after the second playtest)
+
+The F3 panel has a **"Run benchmark"** button. It goes through 13 settings one at a time (about 60 s: 1.5 s to settle and 3 s to measure each), prints a table of fps and milliseconds per frame with the change from the first line, and then puts every one of your settings back. Stand still looking at something typical, press it, and send a screenshot of the table.
+
+The settings: as it ships (high tier, grass 0), shadows off, bloom off, 2x multisampling, no multisampling, a compact 11 bit scene buffer, bloom off with 2x, all post effects off, the live terrain shader, grass 45%, grass 100%, 0.75x pixels, and the low tier.
+
+New high-tier options in the stage (`PostOptions`): multisampling 0, 2 or 4 (the default is still 4), bloom on or off, and a compact scene buffer (R11F_G11F_B10F, half the memory and bandwidth of the usual 16 bit one). Only the benchmark uses the non-default ones for now.
+
+What the first two owner screenshots showed (1366x607, grass 0, shadows off): the **baked terrain colour gave 33 fps against 27 for the live shader** (30.4 against 36.7 ms), JS about 2 ms either way, so the graphics card is the limit. Shadows off made no visible difference.
+
+Pure part: `shared/benchmark.ts` (`BenchRun` and `benchTable`, tested for order, per-setting averages, ignoring the settling time, capping one stall, and the table).

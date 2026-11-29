@@ -89,9 +89,9 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 
 | Step | What | Size | Needs |
 |---|---|---|---|
-| 9a | **Maps system**: `MapDef`, the backyard as the first map, room-held map choice, world built per map, a map picker in the panel | L | terrain bake (done) |
-| 9b | **Race runtime**: pure state machine, room integration and persistence, countdown, lap and gate HUD, positions, results, personal nitro rule, reset to last gate | M to L | 9a for map choice, mission runtime as the pattern |
-| 9c | **Track generator and the Speedway**: tracks data, terrain shaping, Tarmac, kerbs, barriers, start grid, pit lane (refill), a two-browser race | M | 9a, 9b |
+| 9a | **Maps system**: `MapDef` (size, points, zones, spawn, features), the backyard as the first map, room-held map choice, world built per map including big maps (about 450 m, 513 points, raised position limit), a map picker in the panel | L | terrain bake (done) |
+| 9b | **Race runtime**: pure state machine, room integration and persistence, countdown, lap and gate HUD, positions, results, class races and mixed races with class-adjusted scoring, personal nitro rule, reset to last gate | M to L | 9a for map choice, mission runtime as the pattern |
+| 9c | **Track generator and the Speedway** (about 1.2 km lap): tracks data, terrain shaping, Tarmac, kerbs, lane lines and start line as ribbons, barriers, start grid, pit lane (refill), a two-browser race | M | 9a, 9b |
 | 9d | **Dirt Circuit**: jump ramps and the landing tests, mud and water pits, a rock section, a shortcut, Dirt surface | M | 9c |
 | 9e | **Rally Cross**: the mixed track built from 9c and 9d parts, surface transitions | S | 9c, 9d |
 | 9f | **Time Trial and ghost**: record the best lap, replay it as a ghost car, a local best-times list | S | 9b |
@@ -99,12 +99,22 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 
 **Where it goes in the roadmap.** Race was the last item and the first cut. Since you asked for it, it moves ahead of step 8: step 7 (performance, waiting on your numbers), then 9a to 9g, then step 8 (big content), then step 10. The cut order in section 6 keeps race first, but only after you decide.
 
-**Open questions for you** (none block 9a)
-1. Pits: hazards, a pit lane, or both?
-2. Lap length: short (about 40 s, more laps) or long (about 90 s, three laps)?
-3. Should each car class race separately (a Hauler only against Haulers), or everyone together with the tracks balanced?
-4. Is racing 2 to 4 enough for now, with 8 later?
-5. Do you want a track editor eventually (draw a track, share the code)? The data format is built so it could be added, but it is not in this plan.
+**Decisions (from the owner, 29 Nov)**
+1. **Pits: both.** Pit hazards (mud and water dips, ditches) on the Dirt Circuit and Rally Cross, and a pit lane with a refill stop on the Speedway and Rally Cross.
+2. **Laps: about 90 s, three laps.**
+3. **Car classes: both.** A **class race** (Scouts only, Haulers only, Relays only) and a **mixed race** with everyone together on tracks that are balanced.
+4. **Players: 2 is enough for now.** Everything is designed and tested for 2; the room cap stays at 4, and 8 is off the table until the budget guard exists.
+
+**What those decisions cost (worked out, not guessed)**
+- **Track length and map size.** The cars are fast: top speeds are Scout 24, Relay 20 and Hauler 12 m/s, and about 60% of that on average round a track. A 90 s lap for the middle car (the Relay, about 14 m/s on average) is **about 1.2 km**. The Scout would lap the same track in about 60 s, the Hauler in about 110 s. The backyard is 160 m across, so race maps must be **about 400 to 500 m square**. That means the terrain needs about **513 points a side** (a cell under 1 m, so ramps and pits have real shape) instead of 129, and the terrain bake (2048 pixels, 22 cm a pixel over 450 m) cannot carry fine lane markings: **kerbs, lane lines and the start line are drawn as flat ribbons along the track**, not as terrain colour. The network's position limit (now 100 m either way) must be raised to about 300 m. A map's size and point count become part of its `MapDef`.
+- **Mixed races need balancing across a 2 to 1 speed gap.** The plan: tracks where the Hauler gains (the mud pit and rock section reward grip and low range) and the Scout gains (the paved straights and jumps), plus **class-adjusted scoring**: each class has a par lap time per track, and the mixed result is ranked by finishing time as a percentage of par. The raw finishing order is shown as well. A class race simply ranks by time.
+- **Lap length per class** means three laps is 3 to 6 minutes of racing depending on the car. A class race is the shorter experience for the Scout.
+- **2 players.** Time Trial with a ghost is the solo and the two-player warm-up; the real race is you against one other player, or against your own ghost. The ghost makes an empty grid worth racing.
+
+**Open questions that remain** (none block 9a)
+1. Should a mixed race show one leaderboard (by percent of par), or two (raw time and percent of par)?
+2. Should the pit stop be free (just stopping costs time) or limited (a tank that runs low enough to make you pit)? The default is free.
+3. Do you want a track editor eventually (draw a track, share the code)? The data format is built so it could be added; it is not in this plan.
 
 ## 1. Stack and repo layout
 
@@ -249,6 +259,6 @@ Follow section 0b. Right now:
 5. **Step 4:** built and verified in two browsers (`docs/features/dead-signal.md`): Dead Signal, beacons as radio sources, the Relay's charge.
 6. **Step 5:** built and verified in two browsers (`docs/features/winch-and-mud.md`): the winch, the mud trap, Mud Bog Rescue.
 7. **Step 6a:** built and verified in a browser (`docs/features/effects.md`): particles (G4). **Step 6b:** the handbrake drift, built and verified (`docs/features/drift.md`): physics tests for every car and surface, wiring checked in a browser; the feel is yours to judge.
-8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. Waiting on your F3 numbers with it on and off, and with effects and shadows off.
+8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. The bake gave 27 to 33 fps on the owner's laptop. Next: the F3 "Run benchmark" table from that laptop decides which post-processing change to make.
 9. **Step 9 (race and tracks):** planned in section 0c. Starts with 9a (the maps system) when you say go.
 3. Check the Big Little Road domain and trademark conflicts before any public asset ships (human, step 10 at the latest).

@@ -46,6 +46,18 @@ const GradeShader = {
   `,
 };
 
+/** The knobs of the high tier's post-processing, so each part's cost can be measured on its own. */
+export interface PostOptions {
+  /** Multisampling of the scene buffer: 0 (none), 2 or 4. */
+  samples: 0 | 2 | 4;
+  /** The glow around bright things. */
+  bloom: boolean;
+  /** Keep the scene buffer in an 11 bit colour format (half the memory and bandwidth of the usual 16 bit one, no alpha). */
+  compact: boolean;
+}
+
+export const DEFAULT_POST: Readonly<PostOptions> = { samples: 4, bloom: true, compact: false };
+
 export interface Stage {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
@@ -66,6 +78,9 @@ export interface Stage {
   /** Turn the post-processing (MSAA, bloom, grade) on or off without changing anything else. */
   setPost(on: boolean): void;
   post(): boolean;
+  /** The post-processing options in use, and a way to change some of them (this also turns post on). */
+  postOptions(): PostOptions;
+  setPostOptions(o: Partial<PostOptions>): void;
   resize(): void;
   /** Keep the shadow window centred on `target`, snapped to shadow texels so shadows do not shimmer. */
   followSun(target: THREE.Vector3): void;
@@ -119,17 +134,22 @@ export function createStage(params: URLSearchParams): Stage {
 
   let composer: EffectComposer | null = null;
   let bloom: UnrealBloomPass | null = null;
+  let postOpts: PostOptions = { ...DEFAULT_POST };
 
   const buildComposer = (): EffectComposer => {
     const size = renderer.getSize(new THREE.Vector2());
     const pr = renderer.getPixelRatio();
-    const target = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: 4 });
+    const target = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: postOpts.samples });
+    if (postOpts.compact) target.texture.internalFormat = 'R11F_G11F_B10F';
     const c = new EffectComposer(renderer, target);
     c.setPixelRatio(pr);
     c.setSize(size.x, size.y);
     c.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.2, 0.55, 0.92);
-    c.addPass(bloom);
+    bloom = null;
+    if (postOpts.bloom) {
+      bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.2, 0.55, 0.92);
+      c.addPass(bloom);
+    }
     c.addPass(new ShaderPass(GradeShader));
     c.addPass(new OutputPass());
     return c;
@@ -176,6 +196,12 @@ export function createStage(params: URLSearchParams): Stage {
       applyQuality();
     },
     post: () => composer !== null,
+    postOptions: () => ({ ...postOpts }),
+    setPostOptions(o) {
+      postOpts = { ...postOpts, ...o };
+      postOverride = true;
+      applyQuality();
+    },
     setQuality(q) {
       if (q === quality) return;
       quality = q;
