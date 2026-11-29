@@ -85,11 +85,10 @@ export class TeamMarkers {
         const dx = sx - w / 2;
         const dy = sy - h / 2;
         angle = Math.atan2(dy, dx) + Math.PI / 2;
+        // Scale the line from the centre out (or in) until it just touches the margin of the screen.
         const k = Math.min((w / 2 - EDGE) / Math.max(1e-3, Math.abs(dx)), (h / 2 - EDGE) / Math.max(1e-3, Math.abs(dy)));
-        sx = w / 2 + dx * Math.min(1, k) * (behind ? 1e3 : 1);
-        sy = h / 2 + dy * Math.min(1, k) * (behind ? 1e3 : 1);
-        sx = Math.min(w - EDGE, Math.max(EDGE, sx));
-        sy = Math.min(h - EDGE, Math.max(EDGE, sy));
+        sx = w / 2 + dx * k;
+        sy = h / 2 + dy * k;
       }
       m.arrow.className = inside ? 'arrow off' : 'arrow';
       m.arrow.style.transform = `rotate(${angle}rad)`;
