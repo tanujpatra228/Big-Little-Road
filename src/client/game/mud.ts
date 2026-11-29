@@ -3,6 +3,8 @@ import type { CarRole } from '../../shared/cars';
 import type { Vehicle } from '../physics/vehicle';
 
 export interface MudDeps {
+  /** False on maps without the mud trap: the bog's coordinates mean nothing there. */
+  enabled: () => boolean;
   vehicle: () => Vehicle;
   role: () => CarRole;
   /** The throttle held right now, 0 to 1 (the input before the signal filter). */
@@ -42,6 +44,10 @@ export class MudController {
   }
 
   update(dt: number): void {
+    if (!this.d.enabled()) {
+      if (this.banner !== null || this.state.stuck || this.state.sink > 0) this.reset();
+      return;
+    }
     const v = this.d.vehicle();
     const t = v.body.translation();
     const ev: MudEvent = this.state.update(dt, { inMud: inDeepMud(t.x, t.z), throttle: Math.abs(this.d.throttle()), winched: this.d.winched(), role: this.d.role() });

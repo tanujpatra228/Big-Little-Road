@@ -1,5 +1,6 @@
 import { createNoise } from './noise';
 import { Surface } from './surfaces';
+import type { MapDef } from './maps';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -19,6 +20,8 @@ export interface Terrain {
   surfaceAt(x: number, z: number): Surface;
   /** Raised platforms that get a truly vertical wall collider. A sloped edge would launch a fast car like a ramp. */
   platforms?: ReadonlyArray<{ x: number; z: number; r: number; height: number }>;
+  /** Where grass grows, when it is not the whole map: a circle. Big maps keep grass to where it is looked at. */
+  grassRegion?: { x: number; z: number; r: number };
 }
 
 const smooth = (edge0: number, edge1: number, x: number): number => {
@@ -61,7 +64,90 @@ const mask = (zone: Zone, x: number, z: number, feather: number): number => {
   return 1 - smooth(zone.r - feather, zone.r, d);
 };
 
-export function generateTerrain(seed: number): Terrain {
+/**
+ * The terrain of a map. With no map it is the backyard, exactly as it always was (tests and old callers
+ * pass only a seed). A map of another kind is built by its own generator.
+ */
+export function generateTerrain(seed: number, map?: MapDef): Terrain {
+  if (map && map.id === 'field') return generateField(seed, map);
+  return generateBackyard(seed);
+}
+
+/** The proving ground: gently rolling grass, a paved apron where cars start, a sand patch and a mud patch. */
+function generateField(seed: number, map: MapDef): Terrain {
+  const noise = createNoise(seed);
+  const half = map.size / 2;
+  const n = map.points;
+  const cell = map.size / (n - 1);
+  const heights = new Float32Array(n * n);
+  const surfaces = new Uint8Array(n * n);
+  const apron: Zone = { x: map.spawn.x, z: map.spawn.z, r: 22 };
+  const sand: Zone = { x: 120, z: 80, r: 55 };
+  const mud: Zone = { x: -110, z: -80, r: 38 };
+
+  const rawHeight = (x: number, z: number): number => {
+    let h = noise(x * 0.012, z * 0.012, 3) * 3 + noise(x * 0.045, z * 0.045, 2) * 0.6;
+    h += mask(sand, x, z, 18) * (0.8 + Math.sin(x * 0.18 + z * 0.09) * 0.5);
+    const m = mask(mud, x, z, 14);
+    h = h * (1 - m) + m * (MUD_FLOOR + noise(x * 0.2, z * 0.2, 2) * 0.25);
+    const a = mask(apron, x, z, 9);
+    h = h * (1 - a) + 0.3 * a;
+    const edge = Math.max(Math.abs(x), Math.abs(z));
+    h += smooth(half - 5.5, half - 2.5, edge) * 12;
+    return h;
+  };
+  const classify = (x: number, z: number): Surface => {
+    if (mask(apron, x, z, 9) > 0.5) return Surface.Patio;
+    if (mask(mud, x, z, 14) > 0.45) return Surface.Mud;
+    if (mask(sand, x, z, 18) > 0.45) return Surface.Sand;
+    return Surface.Grass;
+  };
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const x = -half + col * cell;
+      const z = -half + row * cell;
+      heights[row * n + col] = rawHeight(x, z);
+      surfaces[row * n + col] = classify(x, z);
+    }
+  }
+  const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 70 } };
+}
+
+/** Bilinear height and nearest surface over a regular grid. Shared by every map's terrain. */
+function sampler(
+  heights: Float32Array,
+  surfaces: Uint8Array,
+  n: number,
+  half: number,
+  cell: number,
+): { heightAt: (x: number, z: number) => number; surfaceAt: (x: number, z: number) => Surface } {
+  const clampIdx = (v: number): number => Math.min(n - 1, Math.max(0, v));
+  const heightAt = (x: number, z: number): number => {
+    const fx = (x + half) / cell;
+    const fz = (z + half) / cell;
+    const c0 = clampIdx(Math.floor(fx));
+    const r0 = clampIdx(Math.floor(fz));
+    const c1 = clampIdx(c0 + 1);
+    const r1 = clampIdx(r0 + 1);
+    const tx = Math.min(1, Math.max(0, fx - c0));
+    const tz = Math.min(1, Math.max(0, fz - r0));
+    const h = (r: number, c: number): number => heights[r * n + c] ?? 0;
+    const a = h(r0, c0);
+    const b = h(r0, c1);
+    const c = h(r1, c0);
+    const d = h(r1, c1);
+    return a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
+  };
+  const surfaceAt = (x: number, z: number): Surface => {
+    const col = clampIdx(Math.round((x + half) / cell));
+    const row = clampIdx(Math.round((z + half) / cell));
+    return (surfaces[row * n + col] ?? Surface.Grass) as Surface;
+  };
+  return { heightAt, surfaceAt };
+}
+
+function generateBackyard(seed: number): Terrain {
   const noise = createNoise(seed);
   const half = TERRAIN_SIZE / 2;
   const n = TERRAIN_POINTS;
@@ -129,30 +215,7 @@ export function generateTerrain(seed: number): Terrain {
     }
   }
 
-  const clampIdx = (v: number): number => Math.min(n - 1, Math.max(0, v));
-
-  const heightAt = (x: number, z: number): number => {
-    const fx = (x + half) / cell;
-    const fz = (z + half) / cell;
-    const c0 = clampIdx(Math.floor(fx));
-    const r0 = clampIdx(Math.floor(fz));
-    const c1 = clampIdx(c0 + 1);
-    const r1 = clampIdx(r0 + 1);
-    const tx = Math.min(1, Math.max(0, fx - c0));
-    const tz = Math.min(1, Math.max(0, fz - r0));
-    const h = (r: number, c: number): number => heights[r * n + c] ?? 0;
-    const a = h(r0, c0);
-    const b = h(r0, c1);
-    const c = h(r1, c0);
-    const d = h(r1, c1);
-    return a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
-  };
-
-  const surfaceAt = (x: number, z: number): Surface => {
-    const col = clampIdx(Math.round((x + half) / cell));
-    const row = clampIdx(Math.round((z + half) / cell));
-    return (surfaces[row * n + col] ?? Surface.Grass) as Surface;
-  };
+  const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
 
   return { seed, size: TERRAIN_SIZE, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [PLATFORM] };
 }

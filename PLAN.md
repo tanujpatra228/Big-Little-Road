@@ -261,5 +261,5 @@ Follow section 0b. Right now:
 6. **Step 5:** built and verified in two browsers (`docs/features/winch-and-mud.md`): the winch, the mud trap, Mud Bog Rescue.
 7. **Step 6a:** built and verified in a browser (`docs/features/effects.md`): particles (G4). **Step 6b:** the handbrake drift, built and verified (`docs/features/drift.md`): physics tests for every car and surface, wiring checked in a browser; the feel is yours to judge.
 8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. The bake gave 27 to 33 fps on the owner's laptop. The benchmark table showed the 4x multisampled 16 bit scene buffer is nearly the whole post cost (MSAA off: 31 to 60 fps). The compact scene buffer is now the default (see performance.md; its real speed on that laptop still has to be measured with the benchmark).
-9. **Step 9 (race and tracks):** planned in section 0c. Starts with 9a (the maps system) when you say go.
+9. **Step 9 (race and tracks):** planned in section 0c. 9a (the maps system) is built (`docs/features/maps.md`): the backyard plus a 450 m Proving Ground, held by the room. Next is 9b, the race runtime.
 3. Check the Big Little Road domain and trademark conflicts before any public asset ships (human, step 10 at the latest).

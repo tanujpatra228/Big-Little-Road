@@ -18,6 +18,8 @@ export interface PanelState {
   lag?: number;
   /** Radio range (signal web) is on. */
   signal?: boolean;
+  /** The maps on offer and the one this player is on. */
+  map?: { list: Array<{ id: string; name: string }>; current: string };
   /** The missions on offer, and which one is running (its id), if any. */
   missions?: { list: Array<{ id: string; name: string; minPlayers: number }>; running: string | null };
 }
@@ -40,7 +42,7 @@ export class CoopPanel {
   private nameValue = defaultName();
   private rttEl: HTMLElement | null = null;
 
-  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void }) {
+  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void }) {
     const css = document.createElement('style');
     css.textContent = `
       .coop{position:fixed;top:36px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#10151cb8;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;text-shadow:none;backdrop-filter:blur(6px)}
@@ -101,6 +103,27 @@ export class CoopPanel {
     return label;
   }
 
+  /** The map picker: a choice of places. In a room it changes the room's map for everyone. */
+  private mapRow(s: PanelState): HTMLElement | null {
+    if (!s.map || s.map.list.length < 2) return null;
+    const label = document.createElement('label');
+    label.className = 'rule';
+    const text = document.createElement('span');
+    text.textContent = 'Map';
+    const sel = document.createElement('select');
+    sel.style.cssText = 'flex:1;font:inherit;color:#fff;background:#0007;border:1px solid #fff3;border-radius:6px;padding:2px 4px';
+    for (const m of s.map.list) {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.name;
+      o.selected = m.id === s.map.current;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => this.actions.setMap(sel.value));
+    label.append(text, sel);
+    return label;
+  }
+
   render(s: PanelState): void {
     const root = this.root;
     root.replaceChildren();
@@ -123,7 +146,10 @@ export class CoopPanel {
       input.addEventListener('input', () => this.saveName(input.value));
       const start = el('button', 'Start a room');
       start.addEventListener('click', () => this.actions.start());
-      root.append(input, start, this.signalRow(s));
+      root.append(input, start);
+      const mr = this.mapRow(s);
+      if (mr) root.append(mr);
+      if (s.map?.current === 'backyard' || !s.map) root.append(this.signalRow(s));
       return;
     }
 
@@ -156,7 +182,10 @@ export class CoopPanel {
       li.append(dot, el('span', p.self ? `${p.name} (you)` : p.name), rtt);
       list.append(li);
     }
-    root.append(list, el('div', `${s.players.length} of ${s.max} drivers`, 'note'), this.signalRow(s));
+    root.append(list, el('div', `${s.players.length} of ${s.max} drivers`, 'note'));
+    const mr2 = this.mapRow(s);
+    if (mr2) root.append(mr2);
+    if (s.map?.current === 'backyard' || !s.map) root.append(this.signalRow(s));
     if (s.missions) {
       const box = el('div', '', 'missions');
       box.append(el('b', 'Missions'));

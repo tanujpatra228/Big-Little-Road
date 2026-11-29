@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CARS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
-import { generateTerrain, SPAWN } from '../shared/terrain';
+import { generateTerrain } from '../shared/terrain';
+import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
 import { generateBoulders } from '../shared/boulders';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
 import { FLIP_RESET_SECONDS, Vehicle } from './physics/vehicle';
@@ -46,7 +47,6 @@ import { nextPoseDelay } from '../shared/net/pose';
 import { ROOM_CODE, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
 
-const SEED = 20260;
 const params = new URLSearchParams(location.search);
 
 async function boot(): Promise<void> {
@@ -57,14 +57,26 @@ async function boot(): Promise<void> {
     return;
   }
   const { scene, camera } = stage;
-  const terrain = generateTerrain(SEED);
-  const boulders = generateBoulders(terrain);
+  // Which map this is. The room has the last word: joining a room on another map reloads into that map.
+  const map: MapDef = mapById(parseMapId(params.get('map')))!;
+  const SPAWN = map.spawn;
+  const terrain = generateTerrain(map.seed, map);
+  camera.far = Math.max(400, map.size * 1.2);
+  camera.updateProjectionMatrix();
+  const boulders = map.features.boulders ? generateBoulders(terrain) : [];
+  /** Reload into another map, keeping the room. */
+  const loadMap = (id: string): void => {
+    const url = new URL(location.href);
+    url.searchParams.set('map', id);
+    location.assign(url);
+  };
   const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders);
   const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
   scene.add(terrainGroup, buildBoulderMesh(boulders));
   const grass = buildGrass(terrain);
   scene.add(grass.group);
   const terrace = buildTerrace();
+  terrace.group.visible = map.features.terrace;
   scene.add(terrace.group);
   const fireworks = new Fireworks(scene);
   let celebrateUntil = 0;
@@ -172,7 +184,8 @@ async function boot(): Promise<void> {
       players,
       lag: net.lagMs,
       signal: signalRule,
-      missions: { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })), running: missions.running ? missions.info!.id : null },
+      map: { list: MAPS.map((m) => ({ id: m.id, name: m.name })), current: map.id },
+      missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })), running: missions.running ? missions.info!.id : null },
     });
   };
   const addRemote = (p: PlayerInfo): void => {
@@ -195,9 +208,17 @@ async function boot(): Promise<void> {
   };
   const net: RoomClient = new RoomClient(
     {
-      welcome(id, code, list, props, bat, rules, mission, toolsInfo) {
+      welcome(id, code, list, props, bat, rules, mission, toolsInfo, roomMap) {
         tether.onWelcome(props);
         toolsCtl.receive(toolsInfo);
+        // The room decides the map. Alone in a new room we set it to ours; otherwise we load the room's.
+        if (roomMap && roomMap !== map.id) {
+          if (list.length <= 1) net.sendMap(map.id);
+          else {
+            hud.toast(`Loading ${mapById(roomMap)?.name ?? roomMap}...`, 'The room is on another map', 4000);
+            loadMap(roomMap);
+          }
+        }
         missions.onWelcome(mission, performance.now());
         applySignalRule(rules?.signal ?? false);
         if (bat) battery.receive(bat, performance.now());
@@ -274,6 +295,16 @@ async function boot(): Promise<void> {
       mission(info, event, by, reason) {
         missions.onMessage(info, event, by, reason, performance.now());
         refreshPanel();
+      },
+      map(id, by, reason) {
+        if (reason) {
+          hud.toast('Cannot change the map', reason, 3200);
+          return;
+        }
+        if (id === map.id) return;
+        const who = by === net.selfId ? 'You' : roster.get(by ?? '')?.name ?? 'Someone';
+        hud.toast(`Loading ${mapById(id)?.name ?? id}...`, `${who} changed the map`, 4000);
+        window.setTimeout(() => loadMap(id), 600);
       },
       winch(by, on, target, reason) {
         winchCtl.onMessage(by, on, target, reason);
@@ -355,6 +386,7 @@ async function boot(): Promise<void> {
     nameOf: (id) => roster.get(id)?.name ?? 'A teammate',
   });
   const mud: MudController = new MudController({
+    enabled: () => map.features.mudTrap,
     vehicle: () => vehicle,
     role: () => role,
     throttle: () => (input.isDown('KeyW') || input.isDown('ArrowUp') || input.isDown('KeyS') || input.isDown('ArrowDown') ? 1 : 0),
@@ -444,6 +476,11 @@ async function boot(): Promise<void> {
     startMission(id) {
       missions.start(id);
     },
+    setMap(id) {
+      if (id === map.id) return;
+      if (net.status === 'on') net.sendMap(id);
+      else loadMap(id);
+    },
     abortMission() {
       missions.abort();
     },
@@ -486,6 +523,8 @@ async function boot(): Promise<void> {
     rescue,
     missions,
     crawl,
+    map,
+    terrain,
     terrainBake: terrainGroup.userData.bake,
     effects,
     winch: winchCtl,
@@ -564,7 +603,7 @@ async function boot(): Promise<void> {
     hud.setSignal(signal.enabled ? { strength: signal.strength, quality: signal.quality, lag: signal.lag } : null);
     // Reached a goal? Online the room announces it to everyone; alone we celebrate straight away.
     const here = vehicle.body.translation();
-    for (const g of missions.running ? [] : GOALS.filter((x) => !x.missionOnly)) {
+    for (const g of missions.running || !map.features.terrace ? [] : GOALS.filter((x) => !x.missionOnly)) {
       if (!reached(g, here.x, here.y, here.z) || performance.now() - (goalFiredAt.get(g.id) ?? -1e9) < GOAL_COOLDOWN_MS) continue;
       goalFiredAt.set(g.id, performance.now());
       if (net.status === 'on') net.sendGoal(g.id);

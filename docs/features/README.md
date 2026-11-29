@@ -19,6 +19,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Effects](effects.md): dust, sand, mud, splash and gravel per surface, tyre smoke, tyre marks, hop dust and the nitro trail; scaled by the quality ladder.
 - [The handbrake drift](drift.md): a held slide with counter-steer assist, a slip cap, per-car tuning and a nitro charge; the squeal follows slides too.
 - [Baked terrain colour](terrain-bake.md): the ground's colour is drawn once into a texture instead of per pixel per frame; switchable in F3 to compare.
+- [Maps](maps.md): the game can have more than one place; the backyard plus a big Proving Ground, chosen in the panel and held by the room.
 - [Signal web](signal-web.md): radio range from the base and Relay trucks, lag, failsafe, the room switch, and the hibernation bug it found.
 - [Shared battery](shared-battery.md): one team power meter in a room that boosting drains, run-dry lockout, how it is kept without timers.
 - [Performance](performance.md): what costs frames (grass, terrain, effects), what changed, automatic quality, the F3 panel, next levers.

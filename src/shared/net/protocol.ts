@@ -4,6 +4,7 @@ import type { BatteryInfo } from '../battery';
 import type { MissionInfo } from '../mission-logic';
 import type { PropInfo } from './props';
 import type { ToolsInfo } from '../toolbox';
+import { MAP_ID } from '../maps';
 
 /**
  * Wire protocol: small JSON frames, defined once, validated on arrival.
@@ -14,8 +15,8 @@ export const MAX_PLAYERS = 4;
 export const PING_KINDS = ['go', 'wait', 'tow', 'battery', 'look'] as const;
 export type PingKind = (typeof PING_KINDS)[number];
 
-/** Yard is 160 wide; allow a little outside before a frame counts as bogus. */
-const POS_LIMIT_CM = 10000;
+/** The biggest map is a few hundred metres across; allow a little outside before a frame counts as bogus (300 m either way). */
+const POS_LIMIT_CM = 30000;
 const Y_LIMIT_CM = 5000;
 
 export interface PoseFrame {
@@ -73,6 +74,8 @@ export type ClientMsg =
   /** The crew toolbox: drop what is in a slot at x, z (cm) facing yaw (mrad), or pick up a placed item. */
   | { type: 'tool'; op: 'drop'; slot: number; x: number; z: number; yaw: number }
   | { type: 'tool'; op: 'pickup'; id: string }
+  /** Change the room's map. Everyone is told, and reloads into it. */
+  | { type: 'map'; id: string }
   /** A Relay truck tops up the team battery (cooldown, Relay only). x, z (cm) is where it is, so the lost car can tell it is close. */
   | { type: 'charge'; x: number; z: number }
   /** The Hauler's winch: hook a car (p1..p4) or a stake (o1..) and reel, which spends the team battery; or stop. */
@@ -89,7 +92,7 @@ export type ClientMsg =
   | { type: 'goal'; id: string };
 
 export type ServerMsg =
-  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo }
+  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string }
   | { type: 'join'; player: PlayerInfo }
   | { type: 'leave'; id: string }
   | ({ type: 'pose'; id: string } & PoseFrame)
@@ -109,6 +112,8 @@ export type ServerMsg =
   | { type: 'tools'; tools: ToolsInfo; event?: ToolNotice; by?: string; kind?: string; reason?: string }
   /** A Relay charged the team battery (`ok`), at x, z (cm); or the room says no, and for how many more seconds. */
   | { type: 'charge'; by: string; ok: boolean; x: number; z: number; wait?: number; reason?: string }
+  /** The room's map changed (`by` is who changed it), or the room refused (`reason`, to the sender only, with the map it is on). */
+  | { type: 'map'; id: string; by?: string; reason?: string }
   /** A winch started (`on`, with its target) or stopped, or the room refused (`reason`, to the sender only). */
   | { type: 'winch'; by: string; on: boolean; target?: string; reason?: string }
   | { type: 'full' }
@@ -185,6 +190,8 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
       if (m.op === 'stop') return { type: 'winch', op: 'stop' };
       if (m.op === 'start' && typeof m.target === 'string' && /^(p[1-4]|o[0-9]{1,6})$/.test(m.target)) return { type: 'winch', op: 'start', target: m.target };
       return null;
+    case 'map':
+      return typeof m.id === 'string' && MAP_ID.test(m.id) ? { type: 'map', id: m.id } : null;
     case 'charge':
       if (!isInt(m.x, -POS_LIMIT_CM, POS_LIMIT_CM) || !isInt(m.z, -POS_LIMIT_CM, POS_LIMIT_CM)) return null;
       return { type: 'charge', x: m.x, z: m.z };

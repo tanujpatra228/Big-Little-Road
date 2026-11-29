@@ -5,6 +5,7 @@ import { GOAL_COOLDOWN_MS, goalById } from '../goals';
 import { CHARGE_AMOUNT, CHARGE_COOLDOWN, SharedBattery, toBatteryInfo } from '../battery';
 import { addReset, playerLeft, report, startMission, toInfo as missionToInfo, type MissionDef, type MissionEvent, type MissionInfo, type MissionState } from '../mission-logic';
 import { missionById } from '../missions';
+import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
 import { DROP_REACH, PICKUP_RANGE, REFUSALS, dropItem, newTools, pickUp, toWire, type Tools } from '../toolbox';
 
 /**
@@ -59,6 +60,8 @@ export class RoomLogic {
   rules: RoomRules = { signal: false };
   /** The mission being played, if any. Saved with the room so a hibernation does not lose it. */
   mission: MissionState | null = null;
+  /** Which map the room is on. Saved with the room, so a room that slept wakes on the same ground. */
+  map: MapId = DEFAULT_MAP;
   /** The shared toolbox and what has been put down from it. Saved with the room. */
   tools: Tools = newTools();
   /** When each Relay last charged the battery (room clock, ms). Not saved: a slept room has cooled down. */
@@ -70,8 +73,9 @@ export class RoomLogic {
 
   constructor(readonly code: string) {}
 
-  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null): RoomLogic {
+  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null): RoomLogic {
     const room = new RoomLogic(code);
+    room.map = parseMapId(map);
     room.mission = mission && missionById(mission.id) ? mission : null;
     room.props = PropsLogic.restore(props);
     room.rules = { signal: !!rules.signal };
@@ -97,6 +101,10 @@ export class RoomLogic {
 
   saveMission(): MissionState | null {
     return this.mission ? { ...this.mission, progress: { ...this.mission.progress } } : null;
+  }
+
+  saveMap(): string {
+    return this.map;
   }
 
   saveTools(): Tools {
@@ -153,7 +161,7 @@ export class RoomLogic {
 
   private welcomeAndJoin(p: Player, conn: string, now: number): Out[] {
     return [
-      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools) } },
+      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map } },
       { to: { except: conn }, msg: { type: 'join', player: this.info(p) } },
     ];
   }
@@ -204,6 +212,7 @@ export class RoomLogic {
       }
       case 'rules': {
         if (this.rules.signal === msg.signal) return none();
+        if (msg.signal && !mapById(this.map)?.features.radio) return none(); // there is no radio base on this map
         this.rules = { ...this.rules, signal: msg.signal };
         return { out: [{ to: 'all', msg: { type: 'rules', signal: msg.signal, by: p.id } }], close: [] };
       }
@@ -211,6 +220,8 @@ export class RoomLogic {
         return this.missionMessage(conn, p, msg, now);
       case 'tool':
         return this.toolMessage(conn, p, msg);
+      case 'map':
+        return this.mapMessage(conn, p, msg);
       case 'charge':
         return this.charge(conn, p, msg, now);
       case 'winch':
@@ -284,6 +295,23 @@ export class RoomLogic {
     return { out: [{ to: 'all', msg: { type: 'charge', by: p.id, ok: true, x: msg.x, z: msg.z } }, this.batteryOut(now)], close: [] };
   }
 
+  /** Anyone can change the room's map, unless a mission is running. Everyone is told and reloads into it. */
+  private mapMessage(conn: string, p: Player, msg: Extract<ClientMsg, { type: 'map' }>): Result {
+    const def = mapById(msg.id);
+    const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'map', id: this.map, reason } }], close: [] });
+    if (!def) return refuse('There is no such map.');
+    if (def.id === this.map) return none();
+    if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
+    this.map = def.id;
+    // A new place starts clean: no mission, no radio rule, a full toolbox, the plank where it starts.
+    this.mission = null;
+    this.rules = { signal: false };
+    this.props = new PropsLogic();
+    this.tools = newTools();
+    this.winches.clear();
+    return { out: [{ to: 'all', msg: { type: 'map', id: def.id, by: p.id } }], close: [] };
+  }
+
   private toolsOut(event?: 'drop' | 'pickup' | 'reset' | 'refused', by?: string, kind?: string): Out {
     return { to: 'all', msg: { type: 'tools', tools: toWire(this.tools), event, by, kind } };
   }
@@ -293,7 +321,8 @@ export class RoomLogic {
     if (msg.op === 'drop') {
       const x = msg.x / 100;
       const z = msg.z / 100;
-      if (Math.abs(x) > 90 || Math.abs(z) > 90) return refuse('That is outside the yard.');
+      const reach = (mapById(this.map)?.size ?? 160) / 2 - 3;
+      if (Math.abs(x) > reach || Math.abs(z) > reach) return refuse('That is outside the map.');
       // A drop must be near the car that makes it (checked when the room knows where the car is).
       if (p.pos && Math.hypot(p.pos.x - x, p.pos.z - z) > DROP_REACH) return refuse('That is too far from your car.');
       const r = dropItem(this.tools, msg.slot, { x, z, yaw: msg.yaw / 1000 }, p.id);
@@ -355,6 +384,7 @@ export class RoomLogic {
         if (!def) return refuse('There is no such mission.');
         if (this.mission?.status === 'running') return refuse('A mission is already running.');
         if (this.players.size < def.minPlayers) return refuse(`${def.name} needs ${def.minPlayers} players.`);
+        if (!mapById(this.map)?.features.missions) return refuse('Missions are played in the backyard. Change the map first.');
         const out: Out[] = [];
         // The mission may need its own rules (restored when it ends).
         const changes = def.rules && Object.entries(def.rules).some(([k, v]) => this.rules[k as keyof RoomRules] !== v);

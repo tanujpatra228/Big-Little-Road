@@ -759,3 +759,86 @@ describe('the Hauler winch in the room', () => {
     expect(room.battery.snapshot(2000).boosters).toBe(0);
   });
 });
+
+describe('the room map', () => {
+  const two = (): RoomLogic => {
+    const room = new RoomLogic('ABCD');
+    room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0);
+    room.hello('c2', hello('Bo', 'key-bbbbbbbb', 'hauler'), 0);
+    return room;
+  };
+  const maps = (r: Result, conn: string) => to(r, conn).filter((m): m is Extract<ServerMsg, { type: 'map' }> => m.type === 'map');
+
+  it('a new room is on the backyard and says so in the welcome', () => {
+    const room = new RoomLogic('ABCD');
+    const r = room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0);
+    const w = to(r, 'c1').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
+    expect(w.map).toBe('backyard');
+    expect(room.map).toBe('backyard');
+  });
+
+  it('anyone can change it, and everyone is told who did', () => {
+    const room = two();
+    const r = room.message('c2', { type: 'map', id: 'field' }, 100);
+    for (const conn of ['c1', 'c2']) expect(maps(r, conn)[0]).toEqual({ type: 'map', id: 'field', by: 'p2' });
+    expect(room.map).toBe('field');
+  });
+
+  it('asking for the map it is already on says nothing; an unknown map is refused to the sender only', () => {
+    const room = two();
+    expect(room.message('c1', { type: 'map', id: 'backyard' }, 100).out).toEqual([]);
+    const r = room.message('c1', { type: 'map', id: 'moon' }, 100);
+    expect(maps(r, 'c1')[0]).toMatchObject({ id: 'backyard', reason: expect.stringMatching(/no such map/i) });
+    expect(maps(r, 'c2')).toHaveLength(0);
+    expect(room.map).toBe('backyard');
+  });
+
+  it('cannot change while a mission runs', () => {
+    const room = two();
+    room.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 100);
+    const r = room.message('c1', { type: 'map', id: 'field' }, 200);
+    expect(maps(r, 'c1')[0]).toMatchObject({ reason: expect.stringMatching(/mission/i) });
+    expect(room.map).toBe('backyard');
+  });
+
+  it('a new place starts clean: no radio rule, a full box, the plank where it starts', () => {
+    const room = two();
+    room.message('c1', { type: 'rules', signal: true }, 50);
+    room.message('c1', { type: 'tool', op: 'drop', slot: 0, x: 300, z: 300, yaw: 0 }, 60);
+    room.message('c1', { type: 'attach', prop: 'plank1', end: 0 }, 70);
+    room.message('c1', { type: 'map', id: 'field' }, 100);
+    expect(room.rules.signal).toBe(false);
+    expect(room.tools.placed).toHaveLength(0);
+    expect(room.tools.slots.every(Boolean)).toBe(true);
+    expect(room.props.holding('p1')).toBeNull();
+    expect(room.mission).toBeNull();
+  });
+
+  it('missions and the radio rule are refused on a map without them', () => {
+    const room = two();
+    room.message('c1', { type: 'map', id: 'field' }, 100);
+    const m = room.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 200);
+    expect(to(m, 'c1').some((x) => x.type === 'mission' && x.event === 'refused' && /backyard/i.test(x.reason ?? ''))).toBe(true);
+    expect(room.mission).toBeNull();
+    expect(room.message('c1', { type: 'rules', signal: true }, 300).out).toEqual([]);
+    expect(room.rules.signal).toBe(false);
+  });
+
+  it('the toolbox reaches the whole of a big map but not beyond it', () => {
+    const room = two();
+    room.message('c1', { type: 'map', id: 'field' }, 100);
+    const far = room.message('c1', { type: 'tool', op: 'drop', slot: 0, x: 20000, z: 0, yaw: 0 }, 200);
+    expect(to(far, 'c1').some((m) => m.type === 'tools' && m.event === 'drop')).toBe(true); // 200 m out is inside a 450 m map
+    const out = room.message('c1', { type: 'tool', op: 'drop', slot: 1, x: 23000, z: 0, yaw: 0 }, 300);
+    expect(to(out, 'c1').some((m) => m.type === 'tools' && m.event === 'refused')).toBe(true);
+  });
+
+  it('survives a hibernation: the room wakes on the same map, and a bad saved map falls back to the backyard', () => {
+    const room = two();
+    room.message('c1', { type: 'map', id: 'field' }, 100);
+    const back = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 500, room.saveProps(), room.saveRules(), room.saveMission(), room.saveTools(), room.saveMap());
+    expect(back.map).toBe('field');
+    expect(RoomLogic.restore('ABCD', [], [], 0, [], { signal: false }, null, null, 'gone').map).toBe('backyard');
+    expect(RoomLogic.restore('ABCD', [], [], 0).map).toBe('backyard');
+  });
+});

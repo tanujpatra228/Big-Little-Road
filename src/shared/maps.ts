@@ -1,0 +1,85 @@
+/**
+ * Maps. The game has always had one place, the backyard, and many parts of it assume that: where the
+ * cars start, where the radio base is, where the terrace and the rock field are. A map is the data that
+ * says what a place is, so a second place can exist without the first one's parts being in the way.
+ *
+ * The backyard is the first map and is exactly what it was. The Proving Ground is a big plain field, the
+ * ground the race tracks will be laid on: it proves a large map works (size, terrain detail, the bake,
+ * the network's position limits) before any track is built on it.
+ */
+
+export type MapId = 'backyard' | 'field';
+
+export interface MapFeatures {
+  /** The terrace platform and its goal. */
+  terrace: boolean;
+  /** The rock field's boulders. */
+  boulders: boolean;
+  /** Missions can be started here (they are authored for the backyard). */
+  missions: boolean;
+  /** The radio base and range rule mean something here. */
+  radio: boolean;
+  /** The deep mud in the middle of the bog traps cars. */
+  mudTrap: boolean;
+}
+
+export interface MapDef {
+  id: MapId;
+  name: string;
+  blurb: string;
+  /** Metres across (the map is square, centred on the origin). */
+  size: number;
+  /** Terrain points along one side. A cell is size / (points - 1) metres. */
+  points: number;
+  seed: number;
+  /** Where cars start. */
+  spawn: { x: number; z: number };
+  features: MapFeatures;
+}
+
+export const BACKYARD: MapDef = {
+  id: 'backyard',
+  name: 'The Backyard',
+  blurb: 'The patio, the terrace, the rock field, the mud bog and the pond. Where the missions are.',
+  size: 160,
+  points: 257,
+  seed: 20260,
+  spawn: { x: 0, z: -2 },
+  features: { terrace: true, boulders: true, missions: true, radio: true, mudTrap: true },
+};
+
+/** About 450 m across with cells under a metre: room for a 1.2 km lap, and ramps and pits with real shape. */
+export const FIELD: MapDef = {
+  id: 'field',
+  name: 'Proving Ground',
+  blurb: 'A big open field with a paved apron, a sand patch and a mud patch. Room to drive, and the ground the race tracks will be built on.',
+  size: 450,
+  points: 513,
+  seed: 31415,
+  spawn: { x: 0, z: 0 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+};
+
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD];
+export const DEFAULT_MAP: MapId = 'backyard';
+
+export const MAP_ID = /^[a-z0-9-]{1,16}$/;
+
+export function mapById(id: string | null | undefined): MapDef | undefined {
+  return MAPS.find((m) => m.id === id);
+}
+
+/** An id from the address bar or the network, or the default if it is missing or unknown. */
+export function parseMapId(id: string | null | undefined): MapId {
+  return mapById(id)?.id ?? DEFAULT_MAP;
+}
+
+/** Metres between terrain points. */
+export function cellSize(map: MapDef): number {
+  return map.size / (map.points - 1);
+}
+
+/** A car this far from the middle is out of the map (the fence is a few metres inside the edge). */
+export function mapHalf(map: MapDef): number {
+  return map.size / 2;
+}

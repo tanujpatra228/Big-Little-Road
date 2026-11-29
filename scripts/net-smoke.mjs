@@ -299,6 +299,29 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   try { p.close(); } catch {}
 }
 
+// ---- the room's map, in a room of its own
+{
+  const mc = (await fetch(`${base}/api/rooms`, { method: 'POST' }).then((r) => r.json())).code;
+  const p = new Client(mc, 'Ola'); await p.hello(); await sleep(250);
+  const q = new Client(mc, 'Pim'); await q.hello(); await sleep(250);
+  check('a new room is on the backyard', p.of('welcome')[0]?.map === 'backyard');
+  p.send({ type: 'map', id: 'moon' }); await sleep(250);
+  check('an unknown map is refused, to the sender only', p.of('map').some((m) => m.reason) && !q.of('map').length);
+  q.send({ type: 'map', id: 'field' }); await sleep(300);
+  check('anyone can change the map, and everyone is told who', p.of('map').some((m) => m.id === 'field' && m.by === 'p2') && q.of('map').some((m) => m.id === 'field' && m.by === 'p2'));
+  q.send({ type: 'mission', op: 'start', id: 'terrace' }); await sleep(250);
+  check('a mission cannot start on the proving ground', q.of('mission').some((m) => m.event === 'refused' && /backyard/i.test(m.reason ?? '')));
+  q.send({ type: 'pose', s: 1, t: 1, x: 20000, y: 50, z: 0, qx: 0, qy: 0, qz: 0, qw: 10000, v: 0, st: 0 }); await sleep(200);
+  check('a car 200 m from the middle is a valid position on the big map (and the server did not hang up)', q.closed === null);
+  // Hibernation: the room must wake on the same map.
+  await sleep(14000);
+  const late = new Client(mc, 'Quo'); await late.hello(); await sleep(400);
+  check('after the room has slept, a late joiner is told it is on the proving ground', late.of('welcome')[0]?.map === 'field', JSON.stringify(late.of('welcome')[0]?.map));
+  late.send({ type: 'map', id: 'backyard' }); await sleep(300);
+  check('and it can be changed back', p.of('map').some((m) => m.id === 'backyard'));
+  for (const x of [p, q, late]) try { x.close(); } catch {}
+}
+
 for (const x of [reload, c, d, other, b]) try { x.close(); } catch {}
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

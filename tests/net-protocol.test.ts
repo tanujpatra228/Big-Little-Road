@@ -37,7 +37,7 @@ describe('frame validation', () => {
   });
 
   it('rejects out-of-range and non-integer numbers', () => {
-    expect(parseClientMessage(pose({ x: 99999 }))).toBeNull();
+    expect(parseClientMessage(pose({ x: 999999 }))).toBeNull();
     expect(parseClientMessage(pose({ y: 6000 }))).toBeNull();
     expect(parseClientMessage(pose({ x: 1.5 }))).toBeNull();
     expect(parseClientMessage(pose({ v: 5000 }))).toBeNull();
@@ -146,5 +146,19 @@ describe('winch frames', () => {
     for (const target of ['p5', 'p', '../x', 'o', 'o1234567', '', 5]) expect(parse({ type: 'winch', op: 'start', target })).toBeNull();
     expect(parse({ type: 'winch', op: 'pull' })).toBeNull();
     expect(parse({ type: 'winch', op: 'start' })).toBeNull();
+  });
+});
+
+describe('map frames', () => {
+  const parse = (o: unknown) => parseClientMessage(JSON.stringify(o));
+  it('accepts a map id and rejects odd ones', () => {
+    expect(parse({ type: 'map', id: 'field' })).toEqual({ type: 'map', id: 'field' });
+    expect(parse({ type: 'map', id: 'backyard' })).toEqual({ type: 'map', id: 'backyard' });
+    for (const id of ['', 'A', '../x', 'a'.repeat(17), 5, null]) expect(parse({ type: 'map', id })).toBeNull();
+    expect(parse({ type: 'map' })).toBeNull();
+  });
+  it('now accepts positions out to 300 m, which a big map needs, and not beyond', () => {
+    expect(parseClientMessage(pose({ x: 29000 }))).not.toBeNull();
+    expect(parseClientMessage(pose({ x: 30001 }))).toBeNull();
   });
 });

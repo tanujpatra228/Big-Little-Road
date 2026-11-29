@@ -57,13 +57,14 @@ export class Room extends DurableObject<Env> {
     const rules = (await this.ctx.storage.get<RoomRules>('rules')) ?? { signal: false };
     const mission = (await this.ctx.storage.get<MissionState>('mission')) ?? null;
     const tools = (await this.ctx.storage.get<Tools>('tools')) ?? null;
-    this.logic = RoomLogic.restore(storedCode, saved, live, Date.now(), props, rules, mission, tools);
+    const map = (await this.ctx.storage.get<string>('map')) ?? null;
+    this.logic = RoomLogic.restore(storedCode, saved, live, Date.now(), props, rules, mission, tools, map);
     return this.logic;
   }
 
   private async persist(): Promise<void> {
     if (!this.logic) return;
-    await this.ctx.storage.put({ players: this.logic.save(), props: this.logic.saveProps(), rules: this.logic.saveRules(), mission: this.logic.saveMission(), tools: this.logic.saveTools() });
+    await this.ctx.storage.put({ players: this.logic.save(), props: this.logic.saveProps(), rules: this.logic.saveRules(), mission: this.logic.saveMission(), tools: this.logic.saveTools(), map: this.logic.saveMap() });
   }
 
   private dispatch(result: Result): void {
@@ -112,7 +113,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const result = msg.type === 'hello' ? logic.hello(att.conn, msg, now) : logic.message(att.conn, msg, now);
     this.dispatch(result);
-    if (msg.type === 'hello' || msg.type === 'car' || msg.type === 'attach' || msg.type === 'detach' || msg.type === 'reset' || msg.type === 'rules' || msg.type === 'mission' || msg.type === 'tool') await this.persist();
+    if (msg.type === 'hello' || msg.type === 'car' || msg.type === 'attach' || msg.type === 'detach' || msg.type === 'reset' || msg.type === 'rules' || msg.type === 'mission' || msg.type === 'tool' || msg.type === 'map') await this.persist();
   }
 
   override async webSocketClose(ws: WebSocket, code: number, _reason: string, _wasClean: boolean): Promise<void> {

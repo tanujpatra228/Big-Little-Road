@@ -59,11 +59,23 @@ export function scatterGrass(terrain: Terrain, density = 4.5, clearings: readonl
   const rand = mulberry32(terrain.seed ^ 0x9a55);
   const noise = createNoise(terrain.seed ^ 0x77);
   const half = terrain.size / 2 - 8;
-  const attempts = Math.floor(density * (half * 2) * (half * 2));
+  const region = terrain.grassRegion;
+  // A big map grows grass only inside its region (a circle), so it does not plant a million tufts nobody sees.
+  const attempts = Math.floor(density * (region ? Math.PI * region.r * region.r : (half * 2) * (half * 2)));
   const out: Plant[] = [];
   for (let i = 0; i < attempts; i++) {
-    const x = (rand() * 2 - 1) * half;
-    const z = (rand() * 2 - 1) * half;
+    let x: number;
+    let z: number;
+    if (region) {
+      const a = rand() * Math.PI * 2;
+      const d = Math.sqrt(rand()) * region.r;
+      x = region.x + Math.cos(a) * d;
+      z = region.z + Math.sin(a) * d;
+      if (Math.abs(x) > half || Math.abs(z) > half) continue;
+    } else {
+      x = (rand() * 2 - 1) * half;
+      z = (rand() * 2 - 1) * half;
+    }
     const lush = 0.5 + 0.5 * noise(x * 0.09, z * 0.09, 2);
     if (rand() > 0.35 + 0.65 * lush) continue;
     if (inClearing(clearings, x, z)) continue;
@@ -85,14 +97,21 @@ export function scatterGrass(terrain: Terrain, density = 4.5, clearings: readonl
 export function scatterFlowers(terrain: Terrain, clusters = 80, singles = 160, clearings: readonly Clearing[] = []): Flower[] {
   const rand = mulberry32(terrain.seed ^ 0xf10e);
   const half = terrain.size / 2 - 10;
+  const region = terrain.grassRegion;
+  /** A random place on the map, or inside the grass region on a big map. */
+  const spot = (): { x: number; z: number } => {
+    if (!region) return { x: (rand() * 2 - 1) * half, z: (rand() * 2 - 1) * half };
+    const a = rand() * Math.PI * 2;
+    const d = Math.sqrt(rand()) * region.r;
+    return { x: region.x + Math.cos(a) * d, z: region.z + Math.sin(a) * d };
+  };
   const out: Flower[] = [];
   const add = (x: number, z: number, colour: number): void => {
     if (inClearing(clearings, x, z) || !grassy(terrain, x, z)) return;
     out.push({ x, y: terrain.heightAt(x, z), z, height: 0.38 + rand() * 0.3, yaw: rand() * Math.PI * 2, colour });
   };
   for (let c = 0; c < clusters; c++) {
-    const cx = (rand() * 2 - 1) * half;
-    const cz = (rand() * 2 - 1) * half;
+    const { x: cx, z: cz } = spot();
     if (!grassy(terrain, cx, cz)) continue;
     const colour = Math.floor(rand() * FLOWER_COLOURS);
     const n = 6 + Math.floor(rand() * 11);
@@ -103,7 +122,8 @@ export function scatterFlowers(terrain: Terrain, clusters = 80, singles = 160, c
     }
   }
   for (let i = 0; i < singles; i++) {
-    add((rand() * 2 - 1) * half, (rand() * 2 - 1) * half, Math.floor(rand() * FLOWER_COLOURS));
+    const q = spot();
+    add(q.x, q.z, Math.floor(rand() * FLOWER_COLOURS));
   }
   return out;
 }

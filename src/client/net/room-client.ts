@@ -9,7 +9,9 @@ import type { ToolsInfo } from '../../shared/toolbox';
 export type NetStatus = 'off' | 'connecting' | 'on' | 'reconnecting' | 'full' | 'failed';
 
 export interface RoomHandlers {
-  welcome(id: string, code: string, players: PlayerInfo[], props: PropInfo[], battery?: BatteryInfo, rules?: RoomRules, mission?: MissionInfo | null, tools?: ToolsInfo): void;
+  welcome(id: string, code: string, players: PlayerInfo[], props: PropInfo[], battery?: BatteryInfo, rules?: RoomRules, mission?: MissionInfo | null, tools?: ToolsInfo, map?: string): void;
+  /** The room's map changed (everyone reloads into it), or a change was refused (`reason`). */
+  map(id: string, by: string | undefined, reason: string | undefined): void;
   /** The toolbox or the placed items changed. `reason` says why a request was refused. */
   tools(info: ToolsInfo, event: ToolNotice | undefined, by: string | undefined, kind: string | undefined, reason: string | undefined): void;
   /** The mission changed (or ended: null). `event` says what just happened, `reason` why a request was refused. */
@@ -177,7 +179,7 @@ export class RoomClient {
         this.selfId = msg.id;
         this.tries = 0;
         this.setStatus('on');
-        this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools);
+        this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools, msg.map);
         break;
       case 'join':
         this.h.join(msg.player);
@@ -201,6 +203,9 @@ export class RoomClient {
         break;
       case 'mission':
         this.h.mission(msg.mission, msg.event, msg.by, msg.reason);
+        break;
+      case 'map':
+        this.h.map(msg.id, msg.by, msg.reason);
         break;
       case 'winch':
         this.h.winch(msg.by, msg.on, msg.target, msg.reason);
@@ -262,6 +267,10 @@ export class RoomClient {
   sendTool(m: { op: 'drop'; slot: number; x: number; z: number; yaw: number } | { op: 'pickup'; id: string }): void {
     if (m.op === 'pickup') this.send(encode({ type: 'tool', op: 'pickup', id: m.id }));
     else this.send(encode({ type: 'tool', op: 'drop', slot: m.slot, x: Math.round(m.x * 100), z: Math.round(m.z * 100), yaw: Math.round(m.yaw * 1000) }));
+  }
+
+  sendMap(id: string): void {
+    this.send(encode({ type: 'map', id }));
   }
 
   sendWinch(m: { op: 'start'; target: string } | { op: 'stop' }): void {
