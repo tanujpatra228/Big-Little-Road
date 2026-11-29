@@ -2,6 +2,7 @@ import type { CarRole } from '../../shared/cars';
 import type { RaceNotice } from '../../shared/net/protocol';
 import { bestLap, lastGate, scoreMs, standings, totalMs, type RaceInfo, type RaceMode, type RacePhase, type Racer } from '../../shared/race-logic';
 import { checkpointPose, gridSlot, raceById, type GridSlot, type RaceDef } from '../../shared/races';
+import { PitTimer, inPitBox } from '../../shared/pit';
 import type { GameAudio } from '../audio/game-audio';
 import type { RoomClient } from '../net/room-client';
 import type { Vehicle } from '../physics/vehicle';
@@ -48,9 +49,6 @@ export interface RaceView {
 
 /** How often a gate report is sent again if the room has not moved us on, in ms. */
 const RESEND_MS = 700;
-/** Sit this long still in the pit box to refill the tank, and wait this long before the next stop counts. */
-const PIT_SECONDS = 2;
-const PIT_COOLDOWN_MS = 8000;
 /** Resets are at most this often, so the penalty cannot be spammed by a held key. */
 const RESET_COOLDOWN_MS = 1200;
 
@@ -67,9 +65,8 @@ export class RaceController {
   private placedFor = '';
   private lastCount: number | null = null;
   private lastResetAt = -1e9;
-  /** How long we have been still inside the pit box, and when the last stop finished. */
-  private pitDwell = 0;
-  private lastPitAt = -1e9;
+  /** The pit stop clock. */
+  readonly pit = new PitTimer();
   private lastUpdate = 0;
   /** When the race finished, so the results card can wait a moment before it opens. */
   completedAt = 0;
@@ -210,7 +207,7 @@ export class RaceController {
     const dt = this.lastUpdate ? Math.min(0.2, (now - this.lastUpdate) / 1000) : 0;
     this.lastUpdate = now;
     if (phase !== 'racing' || !me || me.finishedMs !== null) {
-      this.pitDwell = 0;
+      this.pit.reset();
       return;
     }
     this.pitStop(def, now, dt);
@@ -226,31 +223,17 @@ export class RaceController {
 
   /**
    * The pit box: sit still in it for a couple of seconds and the nitro tank is full again. Free, but the
-   * seconds you spend there are not spent driving. Once a stop has finished, the next is a moment away.
+   * seconds you spend there are not spent driving.
    */
   private pitStop(def: RaceDef, now: number, dt: number): void {
     const pit = def.pit;
     if (!pit) return;
     const car = this.d.vehicle();
     const t = car.body.translation();
-    // In the box: along and across the road, in the box's own frame.
-    const dx = t.x - pit.x;
-    const dz = t.z - pit.z;
-    const along = dx * Math.sin(pit.yaw) + dz * Math.cos(pit.yaw);
-    const across = dx * -Math.cos(pit.yaw) + dz * Math.sin(pit.yaw);
-    const inside = Math.abs(along) <= pit.length / 2 && Math.abs(across) <= pit.width / 2;
-    if (!inside || Math.abs(car.speed) > 2 || now - this.lastPitAt < PIT_COOLDOWN_MS) {
-      this.pitDwell = inside ? this.pitDwell : 0;
-      return;
-    }
-    this.pitDwell += dt;
-    if (this.pitDwell >= PIT_SECONDS) {
-      this.pitDwell = 0;
-      this.lastPitAt = now;
-      car.nitro.level = 1;
-      this.d.audio.ping('battery', 0.8, 0);
-      this.d.toast('Tank full', 'Pit stop done: go and use it', 2200);
-    }
+    if (!this.pit.update(inPitBox(pit, t.x, t.z), car.speed, dt, now)) return;
+    car.nitro.level = 1;
+    this.d.audio.ping('battery', 0.8, 0);
+    this.d.toast('Tank full', 'Pit stop done: go and use it', 2200);
   }
 
   /** 4 is "ready", 3 2 1, 0 is GO (for a second after the lights), null otherwise. */
