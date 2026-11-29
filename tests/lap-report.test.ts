@@ -7,7 +7,7 @@ import { beforeAll, describe, it } from 'vitest';
 import { CAR_ORDER } from '../src/shared/cars';
 import { initRapier } from '../src/client/physics/world';
 import { bestLap, type Policy } from './lap-sim';
-import { provingLoop, referenceCircuit } from './lap-tracks';
+import { provingLoop, referenceCircuit, speedwayTrack } from './lap-tracks';
 
 beforeAll(initRapier);
 
@@ -16,7 +16,7 @@ const POLICIES: Policy[] = ['plain', 'boost', 'drift', 'skilled'];
 const requested = !!(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LAPSIM;
 
 describe.skipIf(!requested)('lap report', () => {
-  for (const [name, make] of [['reference', referenceCircuit], ['proving', provingLoop]] as const) {
+  for (const [name, make] of [['reference', referenceCircuit], ['proving', provingLoop], ['speedway', speedwayTrack]] as const) {
     it(`${name}: lap time per car and policy`, () => {
       const rows: string[] = [];
       for (const role of CAR_ORDER) {

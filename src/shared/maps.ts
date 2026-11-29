@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field';
+export type MapId = 'backyard' | 'field' | 'speedway';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -32,9 +32,11 @@ export interface MapDef {
   /** Terrain points along one side. A cell is size / (points - 1) metres. */
   points: number;
   seed: number;
-  /** Where cars start. */
-  spawn: { x: number; z: number };
+  /** Where cars start, and which way they face (0 faces +z). */
+  spawn: { x: number; z: number; yaw?: number };
   features: MapFeatures;
+  /** The race track laid on this map (an id from tracks.ts), if there is one. */
+  track?: string;
 }
 
 export const BACKYARD: MapDef = {
@@ -60,7 +62,19 @@ export const FIELD: MapDef = {
   features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD];
+export const SPEEDWAY_MAP: MapDef = {
+  id: 'speedway',
+  name: 'Speedway',
+  blurb: 'A paved race circuit of about 1.5 km: five long straights, a hairpin and a sweeper. Race it in a room, or just drive it.',
+  size: 560,
+  points: 513,
+  seed: 27182,
+  spawn: { x: -110, z: -205, yaw: Math.PI / 2 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  track: 'speedway',
+};
+
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;

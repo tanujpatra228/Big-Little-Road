@@ -85,6 +85,7 @@ interface SurfaceAudio {
 
 const SURFACE_AUDIO: Record<Surface, SurfaceAudio> = {
   [Surface.Patio]: { gain: 0.05, hz: 600, q: 0.5, crackle: 0 }, // smooth hum
+  [Surface.Tarmac]: { gain: 0.07, hz: 520, q: 0.55, crackle: 0 }, // a lower, harder roar than the pavers
   [Surface.Grass]: { gain: 0.1, hz: 1100, q: 0.6, crackle: 0 }, // soft swish
   [Surface.Sand]: { gain: 0.13, hz: 2600, q: 0.5, crackle: 0.02 }, // hiss
   [Surface.Mud]: { gain: 0.17, hz: 380, q: 0.8, crackle: 0 }, // squelch
@@ -131,6 +132,7 @@ export const SURFACE_HARDNESS: Record<Surface, number> = {
   [Surface.Grass]: 0.3,
   [Surface.Gravel]: 0.6,
   [Surface.Patio]: 0.85,
+  [Surface.Tarmac]: 0.9,
   [Surface.Rock]: 0.95,
 };
 

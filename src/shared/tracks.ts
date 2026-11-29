@@ -1,0 +1,303 @@
+/**
+ * Race tracks as data. A track is a closed loop of straights joined by circular corners: a list of
+ * vertices, each with the radius of the corner rounded into it. Everything else (the centreline, its
+ * curvature, where the straights and corners are, the ground painted along it, the kerbs, the gates a
+ * race uses) is worked out from that, the same way in every browser, so nothing about a track is stored
+ * twice and no two players can disagree about where the road is.
+ */
+
+export interface TrackVertex {
+  x: number;
+  z: number;
+  /** Radius of the corner rounded into this vertex, metres. */
+  r: number;
+}
+
+export interface TrackDef {
+  id: string;
+  name: string;
+  /** Road width, metres. */
+  width: number;
+  /** In driving order. The loop closes from the last vertex back to the first. */
+  vertices: readonly TrackVertex[];
+  /** Where the start and finish line is (the nearest point of the road to this). */
+  start: { x: number; z: number };
+  /** A pit box beside the road this far after the line, on the inside of the loop. */
+  pit?: { ahead: number };
+}
+
+export interface PathPoint {
+  x: number;
+  z: number;
+  /** Distance along the loop from the first point, metres. */
+  s: number;
+  /** Curvature, 1 over the radius, unsigned. */
+  k: number;
+  /** Heading as a unit vector (the direction of travel). */
+  hx: number;
+  hz: number;
+}
+
+export interface TrackPath {
+  pts: PathPoint[];
+  length: number;
+  spacing: number;
+  closed: true;
+}
+
+const unit = (x: number, z: number): { x: number; z: number } => {
+  const l = Math.hypot(x, z) || 1;
+  return { x: x / l, z: z / l };
+};
+
+/** The loop as a dense polyline: each straight, then the arc that rounds the next vertex. */
+function denseLoop(def: TrackDef, step: number): Array<{ x: number; z: number }> {
+  const n = def.vertices.length;
+  const out: Array<{ x: number; z: number }> = [];
+  // For each vertex: where the arc starts and ends, and its centre.
+  const arcs = def.vertices.map((v, i) => {
+    const p = def.vertices[(i + n - 1) % n]!;
+    const q = def.vertices[(i + 1) % n]!;
+    const u1 = unit(p.x - v.x, p.z - v.z);
+    const u2 = unit(q.x - v.x, q.z - v.z);
+    const cos = Math.min(1, Math.max(-1, u1.x * u2.x + u1.z * u2.z));
+    const theta = Math.acos(cos); // the angle between the two sides
+    const t = v.r / Math.tan(theta / 2); // how far from the vertex the arc touches each side
+    const bis = unit(u1.x + u2.x, u1.z + u2.z);
+    const cd = v.r / Math.sin(theta / 2);
+    return {
+      a: { x: v.x + u1.x * t, z: v.z + u1.z * t },
+      b: { x: v.x + u2.x * t, z: v.z + u2.z * t },
+      c: { x: v.x + bis.x * cd, z: v.z + bis.z * cd },
+      r: v.r,
+      turn: Math.PI - theta,
+    };
+  });
+  for (let i = 0; i < n; i++) {
+    const prev = arcs[(i + n - 1) % n]!;
+    const cur = arcs[i]!;
+    // The straight from the previous arc's end to this arc's start.
+    const len = Math.hypot(cur.a.x - prev.b.x, cur.a.z - prev.b.z);
+    const steps = Math.max(1, Math.round(len / step));
+    for (let j = 0; j < steps; j++) out.push({ x: prev.b.x + ((cur.a.x - prev.b.x) * j) / steps, z: prev.b.z + ((cur.a.z - prev.b.z) * j) / steps });
+    // The arc, about the centre, the short way round.
+    const a0 = Math.atan2(cur.a.z - cur.c.z, cur.a.x - cur.c.x);
+    const a1 = Math.atan2(cur.b.z - cur.c.z, cur.b.x - cur.c.x);
+    let da = a1 - a0;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    const asteps = Math.max(2, Math.ceil((Math.abs(da) * cur.r) / step));
+    for (let j = 0; j < asteps; j++) {
+      const a = a0 + (da * j) / asteps;
+      out.push({ x: cur.c.x + Math.cos(a) * cur.r, z: cur.c.z + Math.sin(a) * cur.r });
+    }
+  }
+  return out;
+}
+
+/** The loop sampled every `spacing` metres, with heading and curvature at each point. */
+export function trackPath(def: TrackDef, spacing = 2): TrackPath {
+  const dense = denseLoop(def, spacing / 2);
+  // Resample by arc length.
+  const closedDense = [...dense, dense[0]!];
+  const raw: Array<{ x: number; z: number }> = [closedDense[0]!];
+  let carry = 0;
+  let last = closedDense[0]!;
+  for (let i = 1; i < closedDense.length; i++) {
+    const p = closedDense[i]!;
+    let seg = Math.hypot(p.x - last.x, p.z - last.z);
+    while (carry + seg >= spacing) {
+      const f = (spacing - carry) / seg;
+      last = { x: last.x + (p.x - last.x) * f, z: last.z + (p.z - last.z) * f };
+      raw.push(last);
+      seg = Math.hypot(p.x - last.x, p.z - last.z);
+      carry = 0;
+    }
+    carry += seg;
+    last = p;
+  }
+  if (raw.length > 1 && Math.hypot(raw[raw.length - 1]!.x - raw[0]!.x, raw[raw.length - 1]!.z - raw[0]!.z) < spacing * 0.5) raw.pop();
+  const n = raw.length;
+  const at = (i: number) => raw[((i % n) + n) % n]!;
+  const head = (i: number): number => Math.atan2(at(i + 1).x - at(i).x, at(i + 1).z - at(i).z);
+  const wrap = (a: number): number => {
+    let v = a;
+    while (v > Math.PI) v -= 2 * Math.PI;
+    while (v < -Math.PI) v += 2 * Math.PI;
+    return v;
+  };
+  const W = 3;
+  const pts: PathPoint[] = raw.map((p, i) => {
+    const h = head(i);
+    return { x: p.x, z: p.z, s: i * spacing, k: Math.abs(wrap(head(i + W) - head(i - W))) / (2 * W * spacing), hx: Math.sin(h), hz: Math.cos(h) };
+  });
+  return { pts, length: n * spacing, spacing, closed: true };
+}
+
+/** The same loop, started from the point nearest (x, z): distances count from there. Races and laps start at the line. */
+export function startAt(path: TrackPath, x: number, z: number): TrackPath {
+  let best = 0;
+  let bd = Infinity;
+  path.pts.forEach((p, i) => {
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  });
+  const n = path.pts.length;
+  const pts = path.pts.map((_, i) => {
+    const p = path.pts[(best + i) % n]!;
+    return { ...p, s: i * path.spacing };
+  });
+  return { ...path, pts };
+}
+
+/** The track's loop counted from its start line: distance 0 is the line. */
+export function startPath(def: TrackDef, spacing = 2): TrackPath {
+  return startAt(trackPath(def, spacing), def.start.x, def.start.z);
+}
+
+export interface PitBox {
+  x: number;
+  z: number;
+  /** Direction of the road at the box (radians, 0 faces +z). */
+  yaw: number;
+  /** Metres along the road and across it. */
+  length: number;
+  width: number;
+}
+
+/** The pit box: a painted square on the verge on the inside of the loop, just after the line. Stop in it for a moment and the nitro tank is full. */
+export function pitBox(def: TrackDef): PitBox | null {
+  if (!def.pit) return null;
+  const path = startPath(def, 2);
+  const p = path.pts[Math.min(path.pts.length - 1, Math.round(def.pit.ahead / path.spacing))]!;
+  // The inside of the loop is the right of the way of travel (the loop turns right): the left normal is (hz, -hx).
+  const off = def.width / 2 + 5;
+  return { x: p.x - p.hz * off, z: p.z + p.hx * off, yaw: Math.atan2(p.hx, p.hz), length: 9, width: 5 };
+}
+
+/** Stretches of the loop (distance ranges) whose curvature stays under `maxK`, at least `minLength` long, kept `inset` m clear of each end. */
+export function straights(path: TrackPath, minLength: number, maxK = 0.004, inset = 8): Array<[number, number]> {
+  const zones: Array<[number, number]> = [];
+  const n = path.pts.length;
+  // Start at a point that is in a corner, so a straight never straddles the seam.
+  let first = path.pts.findIndex((p) => p.k >= maxK);
+  if (first < 0) first = 0;
+  let start = -1;
+  for (let c = 0; c <= n; c++) {
+    const i = (first + c) % n;
+    const straight = c < n && path.pts[i]!.k < maxK;
+    if (straight && start < 0) start = c;
+    if (!straight && start >= 0) {
+      const a = start * path.spacing + inset;
+      const b = c * path.spacing - inset;
+      if (b - a >= minLength) zones.push([(path.pts[first]!.s + a) % path.length, (path.pts[first]!.s + b) % path.length]);
+      start = -1;
+    }
+  }
+  return zones.sort((p, q) => p[0] - q[0]);
+}
+
+/** Stretches of the loop that are corners: curvature over `minK`, at least `minLength` long. */
+export function corners(path: TrackPath, minK = 0.012, minLength = 20): Array<[number, number]> {
+  const zones: Array<[number, number]> = [];
+  const n = path.pts.length;
+  let first = path.pts.findIndex((p) => p.k < minK);
+  if (first < 0) first = 0;
+  let start = -1;
+  for (let c = 0; c <= n; c++) {
+    const i = (first + c) % n;
+    const hot = c < n && path.pts[i]!.k > minK;
+    if (hot && start < 0) start = c;
+    if (!hot && start >= 0) {
+      const a = start * path.spacing;
+      const b = c * path.spacing;
+      if (b - a >= minLength) zones.push([(path.pts[first]!.s + a) % path.length, (path.pts[first]!.s + b) % path.length]);
+      start = -1;
+    }
+  }
+  return zones.sort((p, q) => p[0] - q[0]);
+}
+
+export interface Nearest {
+  /** Distance to the centreline, metres. */
+  dist: number;
+  /** Distance along the loop of the nearest point. */
+  s: number;
+  /** Which side of the road: positive on the left of the direction of travel. */
+  side: number;
+  /** Index of the nearest path point. */
+  index: number;
+}
+
+/** Fast "how far from the road, and where along it" for any point, using a grid of the path's points. */
+export class TrackField {
+  private readonly cell = 20;
+  private readonly cells = new Map<number, number[]>();
+  private readonly key = (cx: number, cz: number): number => (cx + 1000) * 4096 + (cz + 1000);
+
+  constructor(readonly path: TrackPath) {
+    path.pts.forEach((p, i) => {
+      const k = this.key(Math.floor(p.x / this.cell), Math.floor(p.z / this.cell));
+      const list = this.cells.get(k);
+      if (list) list.push(i);
+      else this.cells.set(k, [i]);
+    });
+  }
+
+  /** The nearest path point within `reach` metres, or null if the road is further than that. */
+  nearest(x: number, z: number, reach = 60): Nearest | null {
+    const r = Math.ceil(reach / this.cell);
+    const cx = Math.floor(x / this.cell);
+    const cz = Math.floor(z / this.cell);
+    let best = Infinity;
+    let bi = -1;
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        const list = this.cells.get(this.key(cx + dx, cz + dz));
+        if (!list) continue;
+        for (const i of list) {
+          const p = this.path.pts[i]!;
+          const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+          if (d < best) {
+            best = d;
+            bi = i;
+          }
+        }
+      }
+    }
+    if (bi < 0 || best > reach * reach) return null;
+    const p = this.path.pts[bi]!;
+    // The driver's left of heading (hx, hz) is (hz, -hx): facing +z the left is +x.
+    const side = (x - p.x) * p.hz - (z - p.z) * p.hx;
+    return { dist: Math.sqrt(best), s: p.s, side, index: bi };
+  }
+}
+
+/**
+ * The Speedway: a paved circuit of about 1.5 km with five straights of 150 m or more (each long enough for
+ * a full boost), a hairpin-ish corner in the top right, a long sweeper at the start and a dogleg on the
+ * way back. Driven anticlockwise as seen from above (turning left). It is on the `speedway` map.
+ */
+export const SPEEDWAY: TrackDef = {
+  id: 'speedway',
+  name: 'Speedway',
+  width: 14,
+  start: { x: -90, z: -205 },
+  pit: { ahead: 70 },
+  vertices: [
+    { x: -225, z: -205, r: 60 },
+    { x: 225, z: -205, r: 60 },
+    { x: 225, z: 200, r: 30 },
+    { x: -30, z: 200, r: 35 },
+    { x: -225, z: 85, r: 45 },
+  ],
+};
+
+export const TRACKS: readonly TrackDef[] = [SPEEDWAY];
+
+export function trackById(id: string): TrackDef | undefined {
+  return TRACKS.find((t) => t.id === id);
+}

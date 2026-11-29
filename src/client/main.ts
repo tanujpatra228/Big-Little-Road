@@ -17,6 +17,8 @@ import { RaceController } from './game/race';
 import { RacePanel } from './ui/race-panel';
 import { RaceGates } from './render/race-gates';
 import { TeamMarkers } from './ui/team-markers';
+import { buildTrackDecor } from './render/track-decor';
+import { trackById } from '../shared/tracks';
 import { racesOn, raceById } from '../shared/races';
 import { NO_INPUT } from '../shared/driving';
 import { MissionPanel } from './ui/mission-panel';
@@ -66,6 +68,7 @@ async function boot(): Promise<void> {
   // Which map this is. The room has the last word: joining a room on another map reloads into that map.
   const map: MapDef = mapById(parseMapId(params.get('map')))!;
   const SPAWN = map.spawn;
+  const SPAWN_YAW = map.spawn.yaw ?? 0;
   const terrain = generateTerrain(map.seed, map);
   camera.far = Math.max(400, map.size * 1.2);
   camera.updateProjectionMatrix();
@@ -79,6 +82,8 @@ async function boot(): Promise<void> {
   const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders);
   const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
   scene.add(terrainGroup, buildBoulderMesh(boulders));
+  const trackDef = map.track ? trackById(map.track) : undefined;
+  if (trackDef) scene.add(buildTrackDecor(trackDef, terrain)); // the paint: edge lines, kerbs, the start line, the pit box
   const grass = buildGrass(terrain);
   scene.add(grass.group);
   const terrace = buildTerrace();
@@ -244,7 +249,7 @@ async function boot(): Promise<void> {
         // Line up on the patio by slot instead of stacking on one spot.
         const slot = Number(id.slice(1));
         const t = vehicle.body.translation();
-        if (Math.hypot(t.x - SPAWN.x, t.z - SPAWN.z) < 6) spawn(role, SPAWN.x + (slot - 2.5) * 3, SPAWN.z, 0);
+        if (Math.hypot(t.x - SPAWN.x, t.z - SPAWN.z) < 6) spawn(role, SPAWN.x - Math.cos(SPAWN_YAW) * (slot - 2.5) * 3, SPAWN.z + Math.sin(SPAWN_YAW) * (slot - 2.5) * 3, SPAWN_YAW);
         const url = new URL(location.href);
         url.searchParams.set('room', code);
         history.replaceState(null, '', url);
@@ -546,8 +551,9 @@ async function boot(): Promise<void> {
   });
   window.setInterval(() => net.status === 'on' && panel.setRtt(net.rttMs), 2000); // ping readout only; no rebuild
   const joinCode = params.get('room')?.toUpperCase() ?? '';
-  spawn('scout', SPAWN.x, SPAWN.z, 0); // after the net setup: spawn() tells the room about car changes
+  spawn('scout', SPAWN.x, SPAWN.z, SPAWN_YAW); // after the net setup: spawn() tells the room about car changes
   if (ROOM_CODE.test(joinCode)) net.connect(joinCode);
+  refreshPanel(); // so the map picker and this map's options are there before any room is joined
 
   addEventListener('resize', () => stage.resize());
 
@@ -696,7 +702,7 @@ async function boot(): Promise<void> {
       steps++;
     }
     if (steps === 5) acc = 0;
-    if (vehicle.isOutOfBounds()) spawn(role, SPAWN.x, SPAWN.z, 0);
+    if (vehicle.isOutOfBounds()) spawn(role, SPAWN.x, SPAWN.z, SPAWN_YAW);
 
     const drive = input.read(0);
     if (input.wasPressed('KeyM')) {

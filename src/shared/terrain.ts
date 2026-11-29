@@ -1,6 +1,7 @@
 import { createNoise } from './noise';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
+import { TrackField, trackById, trackPath } from './tracks';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -70,6 +71,7 @@ const mask = (zone: Zone, x: number, z: number, feather: number): number => {
  */
 export function generateTerrain(seed: number, map?: MapDef): Terrain {
   if (map && map.id === 'field') return generateField(seed, map);
+  if (map && map.track) return generateTrackMap(seed, map);
   return generateBackyard(seed);
 }
 
@@ -112,6 +114,43 @@ function generateField(seed: number, map: MapDef): Terrain {
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
   return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 70 } };
+}
+
+/**
+ * A map with a race track laid on it. The ground rolls gently away from the road, which is flat tarmac
+ * (the same level all round, so nothing about the road can launch a car), with a verge of grass either side.
+ * The edge rises into a fence like the other big map.
+ */
+function generateTrackMap(seed: number, map: MapDef): Terrain {
+  const def = trackById(map.track ?? '');
+  if (!def) throw new Error(`map ${map.id} names a track that does not exist: ${map.track}`);
+  const noise = createNoise(seed);
+  const field = new TrackField(trackPath(def, 2));
+  const half = map.size / 2;
+  const n = map.points;
+  const cell = map.size / (n - 1);
+  const heights = new Float32Array(n * n);
+  const surfaces = new Uint8Array(n * n);
+  const road = def.width / 2;
+  const ROAD_LEVEL = 0.2;
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const x = -half + col * cell;
+      const z = -half + row * cell;
+      const near = field.nearest(x, z, road + 34); // beyond this the ground no longer cares about the road
+      const d = near ? near.dist : 99;
+      // Rolling grass beyond the verge, blended out to the flat road.
+      const roll = noise(x * 0.012, z * 0.012, 3) * 3 + noise(x * 0.045, z * 0.045, 2) * 0.6;
+      const away = smooth(road + 4, road + 30, d);
+      let h = ROAD_LEVEL + (roll - ROAD_LEVEL) * away;
+      const edge = Math.max(Math.abs(x), Math.abs(z));
+      h += smooth(half - 5.5, half - 2.5, edge) * 12;
+      heights[row * n + col] = h;
+      surfaces[row * n + col] = d <= road ? Surface.Tarmac : Surface.Grass;
+    }
+  }
+  const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 60 } };
 }
 
 /** Bilinear height and nearest surface over a regular grid. Shared by every map's terrain. */

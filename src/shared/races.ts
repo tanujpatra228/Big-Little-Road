@@ -1,5 +1,6 @@
 import type { CarRole } from './cars';
 import type { MapId } from './maps';
+import { SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
 
 /**
  * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
@@ -35,6 +36,8 @@ export interface RaceDef {
    * tests/lap-sim.test.ts.
    */
   lapPar: Record<CarRole, number>;
+  /** A pit box: stop in it and the nitro tank is full again. Free, but it costs the time you stand there. */
+  pit?: PitBox;
 }
 
 /** What a class's time is multiplied by in a mixed race on this course: the Scout is 1, slower classes less. */
@@ -73,7 +76,33 @@ const PROVING_LOOP: RaceDef = {
   ],
 };
 
-export const RACES: readonly RaceDef[] = [PROVING_LOOP];
+/** Gates every `spacing` metres round a track from its start line. Gate 0 is the line. */
+export function gatesAlong(path: TrackPath, spacing: number, r: number): Gate[] {
+  const gates: Gate[] = [];
+  const count = Math.round(path.length / spacing);
+  for (let i = 0; i < count; i++) {
+    const p = path.pts[Math.round((i * path.length) / count / path.spacing) % path.pts.length]!;
+    gates.push({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r });
+  }
+  return gates;
+}
+
+/** The Speedway, from the track's own data: the start line is on the bottom straight. */
+const SPEEDWAY_PATH = startPath(SPEEDWAY, 2);
+const SPEEDWAY_START = SPEEDWAY_PATH.pts[0]!;
+const SPEEDWAY_RACE: RaceDef = {
+  id: 'speedway',
+  name: 'Speedway',
+  blurb: 'Three laps of the paved circuit. Drift the corners to fill the nitro tank, spend it on the straights.',
+  map: 'speedway',
+  laps: 3,
+  startYaw: Math.atan2(SPEEDWAY_START.hx, SPEEDWAY_START.hz),
+  lapPar: { scout: 69.2, relay: 81.2, hauler: 132.2 },
+  gates: gatesAlong(SPEEDWAY_PATH, 50, 13),
+  pit: pitBox(SPEEDWAY) ?? undefined,
+};
+
+export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE];
 
 export function raceById(id: string): RaceDef | undefined {
   return RACES.find((r) => r.id === id);

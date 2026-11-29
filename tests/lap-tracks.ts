@@ -2,6 +2,7 @@ import { Surface } from '../src/shared/surfaces';
 import { generateTerrain } from '../src/shared/terrain';
 import { mapById } from '../src/shared/maps';
 import { raceById } from '../src/shared/races';
+import { SPEEDWAY, corners, startPath, straights } from '../src/shared/tracks';
 import { flatTerrain } from './flat-world';
 import { closedPath, straightZones, type Path, type SimTrack } from './lap-sim';
 import type { CarRole } from '../src/shared/cars';
@@ -60,5 +61,19 @@ export function provingLoop(role: CarRole): SimTrack {
     halfWidth: 14,
     boostZones: straightZones(path, BOOST_MIN_STRAIGHT[role], 0.006),
     driftZones: cornerZones(path, 0.012),
+  };
+}
+
+/** The Speedway on its real terrain, from the start line, with the boost straights and corners the track data defines. */
+export function speedwayTrack(role: CarRole): SimTrack {
+  const map = mapById('speedway')!;
+  const path = startPath(SPEEDWAY, 2);
+  return {
+    name: 'Speedway',
+    terrain: generateTerrain(map.seed, map),
+    path,
+    halfWidth: SPEEDWAY.width / 2,
+    boostZones: straights(path, BOOST_MIN_STRAIGHT[role]),
+    driftZones: corners(path),
   };
 }

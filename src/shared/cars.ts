@@ -81,6 +81,7 @@ export const CARS: Record<CarRole, CarSpec> = {
     surfaceSpeed: {
       [Surface.Grass]: 1,
       [Surface.Patio]: 1,
+      [Surface.Tarmac]: 1,
       [Surface.Sand]: 0.8,
       [Surface.Mud]: 1,
       [Surface.Rock]: 1,
@@ -126,6 +127,7 @@ export const CARS: Record<CarRole, CarSpec> = {
     surfaceSpeed: {
       [Surface.Grass]: 1,
       [Surface.Patio]: 1,
+      [Surface.Tarmac]: 1,
       [Surface.Sand]: 0.4,
       [Surface.Mud]: 1,
       [Surface.Rock]: 1,
@@ -169,6 +171,7 @@ export const CARS: Record<CarRole, CarSpec> = {
     surfaceSpeed: {
       [Surface.Grass]: 1,
       [Surface.Patio]: 1,
+      [Surface.Tarmac]: 1,
       [Surface.Sand]: 0.5,
       [Surface.Mud]: 1,
       [Surface.Rock]: 1,

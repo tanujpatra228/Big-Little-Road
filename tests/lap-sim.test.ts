@@ -3,7 +3,7 @@ import { initRapier } from '../src/client/physics/world';
 import { Surface } from '../src/shared/surfaces';
 import { flatTerrain } from './flat-world';
 import { closedPath, lineArcLine, runLap, speedProfile, straightZones, type SimTrack } from './lap-sim';
-import { BOOST_MIN_STRAIGHT, cornerZones, provingLoop, referenceCircuit } from './lap-tracks';
+import { BOOST_MIN_STRAIGHT, cornerZones, provingLoop, referenceCircuit, speedwayTrack } from './lap-tracks';
 import { raceById } from '../src/shared/races';
 
 beforeAll(initRapier);
@@ -110,4 +110,26 @@ describe('the par times of the Proving Loop', () => {
       expect(Math.abs(r.time! - def.lapPar[role]) / def.lapPar[role]).toBeLessThan(0.02);
     }, 120000);
   }
+});
+
+describe('the par times of the Speedway', () => {
+  const ALAT = { scout: 15.8, relay: 14.3, hauler: 9.0 } as const;
+  const def = raceById('speedway')!;
+  for (const role of ['scout', 'relay', 'hauler'] as const) {
+    it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
+      const r = runLap(speedwayTrack(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 300 });
+      expect(r.time).not.toBeNull();
+      expect(r.flipped).toBe(false);
+      expect(r.maxOff).toBeLessThan(7);
+      expect(Math.abs(r.time! - def.lapPar[role]) / def.lapPar[role]).toBeLessThan(0.02);
+    }, 120000);
+  }
+  it('boost on the five straights is worth 3 to 8% of a Scout lap (the plan wanted at least 4%)', () => {
+    const t = speedwayTrack('scout');
+    const plain = runLap(t, 'scout', { policy: 'plain', aLat: ALAT.scout }).time!;
+    const boost = runLap(t, 'scout', { policy: 'boost', aLat: ALAT.scout }).time!;
+    const gain = (plain - boost) / plain;
+    expect(gain).toBeGreaterThan(0.03);
+    expect(gain).toBeLessThan(0.08);
+  }, 120000);
 });
