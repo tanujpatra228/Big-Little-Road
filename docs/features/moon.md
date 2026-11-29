@@ -1,6 +1,6 @@
 # The Moon
 
-A second, very different world: a cratered grey plain under a black sky at a sixth of Earth's gravity, driven in lunar rovers. Pick it in the map panel like any other map (`?map=moon`). Steps L1 to L4 of PLAN.md section 0e are built; the line-of-sight radio (L5) and Crater Run (L6) are not.
+A second, very different world: a cratered grey plain under a black sky at a sixth of Earth's gravity, driven in lunar rovers. Pick it in the map panel like any other map (`?map=moon`). Steps L1 to L4 of PLAN.md section 0e are built, and so is Crater Run (L6, [crater-run.md](crater-run.md)); the line-of-sight radio (L5) is not.
 
 ## Gravity is a property of the ground
 
@@ -48,7 +48,7 @@ A lunar sky branch (`uLunar`): black, stars, a hard sun disc and the Earth. No f
 
 ## What is not here yet
 
-- Races on the Moon (L6): the lap par table has no lunar entries; `racesOn('moon')` is empty.
+- Races on the free Moon map: the race is on its own map, `crater-run`; `racesOn('moon')` is empty.
 - Line-of-sight radio and lunar missions (L5).
 - Measured limits: the Comms Rover has a high centre of mass, so it is held low and brakes gently or it tips.
 

@@ -23,6 +23,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Baked terrain colour](terrain-bake.md): the ground's colour is drawn once into a texture instead of per pixel per frame; switchable in F3 to compare.
 - [Maps](maps.md): the game can have more than one place; the backyard plus a big Proving Ground, chosen in the panel and held by the room.
 - [The Moon](moon.md): a cratered map at 1.62 m/s squared gravity with lunar rovers, regolith, a black sky and a silent vacuum; drivable, no races yet.
+- [Crater Run](crater-run.md): the Moon's race: 1.55 km of regolith with a crater in the road and two long jumps, rover pars from the simulator.
 - [Races](races.md): the race runtime on the Proving Ground: countdown, gates, 3 laps, positions, results, personal nitro tanks, class and mixed races.
 - [Rally Cross](rally-cross.md): the mixed track: tarmac, then dirt with a mud pit, a ford and jumps, then tarmac; the surface changes at two seams.
 - [The Dirt Circuit](dirt-circuit.md): the off-road track: a mud pit, two jumps, a ford and a boost-only gap jump, on a new Dirt surface; plus the fix that lets cars keep their speed flying over water.

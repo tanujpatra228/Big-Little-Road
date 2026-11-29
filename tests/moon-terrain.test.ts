@@ -19,8 +19,8 @@ describe('the Moon map', () => {
     expect(Object.values(MOON_MAP.features).every((v) => v === false)).toBe(true);
   });
 
-  it('is the only lunar map', () => {
-    expect(MAPS.filter((m) => m.lunar).map((m) => m.id)).toEqual(['moon']);
+  it('is one of two lunar maps: the free Moon and Crater Run', () => {
+    expect(MAPS.filter((m) => m.lunar).map((m) => m.id)).toEqual(['moon', 'crater-run']);
   });
 });
 

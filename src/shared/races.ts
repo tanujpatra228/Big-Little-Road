@@ -1,6 +1,6 @@
 import type { CarRole } from './cars';
 import type { MapId } from './maps';
-import { DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
+import { CRATER_RUN, DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
 
 /**
  * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
@@ -131,7 +131,22 @@ const RALLY_RACE: RaceDef = {
   pit: pitBox(RALLY_CROSS) ?? undefined,
 };
 
-export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE, RALLY_RACE];
+/** Crater Run: the Moon's course, driven in the rovers. Pars are for the rovers, measured with their own specs. */
+const CRATER_PATH = startPath(CRATER_RUN, 2);
+const CRATER_START = CRATER_PATH.pts[0]!;
+const CRATER_RACE: RaceDef = {
+  id: 'crater-run',
+  name: 'Crater Run',
+  blurb: 'Three laps round the Moon: wide bends, a crater in the road and two long jumps.',
+  map: 'crater-run',
+  laps: 3,
+  startYaw: Math.atan2(CRATER_START.hx, CRATER_START.hz),
+  lapPar: { scout: 70.3, relay: 76.7, hauler: 112.6, f1: 47.7 },
+  gates: gatesAlong(CRATER_PATH, 50, 13),
+  pit: pitBox(CRATER_RUN) ?? undefined,
+};
+
+export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE, RALLY_RACE, CRATER_RACE];
 
 export function raceById(id: string): RaceDef | undefined {
   return RACES.find((r) => r.id === id);

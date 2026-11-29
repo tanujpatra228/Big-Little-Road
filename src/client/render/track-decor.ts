@@ -46,8 +46,8 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
   const half = def.width / 2;
   const b: Builder = { pos: [], col: [], idx: [] };
 
-  // A dirt road has no painted lines or kerbs: only a race track's tarmac does.
-  const pavedAt = (i: number): boolean => roadSurfaceAt(def, path.pts[((i % n) + n) % n]!.s) === 'tarmac';
+  // A dirt road has no painted lines or kerbs: a race track's tarmac and the Moon's marked course do.
+  const pavedAt = (i: number): boolean => roadSurfaceAt(def, path.pts[((i % n) + n) % n]!.s) !== 'dirt';
 
   // Edge lines, a little inside the road edge on both sides, where the road is tarmac.
   for (let i = 0; i < n; i++) {

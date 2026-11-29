@@ -153,6 +153,8 @@ export interface SimTrack {
   boostZones: Array<[number, number]>;
   /** Path distances (m) where the drift policy kicks the tail out. */
   driftZones: Array<[number, number]>;
+  /** The cars this track is driven with, if not the Earth cars (the Moon's rovers). */
+  fleet?: Readonly<Record<CarRole, CarSpec>>;
 }
 
 export interface LapOptions {
@@ -229,7 +231,7 @@ export function speedProfile(path: Path, vTop: number, aLat: number, aBrake: num
 
 /** Drives the path from its first point, standing still (or at `startSpeed`), and reports the lap. */
 export function runLap(track: SimTrack, role: CarRole, o: LapOptions): LapResult {
-  const spec = o.spec ?? CARS[role];
+  const spec = o.spec ?? track.fleet?.[role] ?? CARS[role];
   const policy = o.policy ?? 'plain';
   const { path } = track;
   const laps = o.laps ?? 1;

@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon';
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -112,7 +112,20 @@ export const MOON_MAP: MapDef = {
   lunar: true,
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP];
+export const CRATER_MAP: MapDef = {
+  id: 'crater-run',
+  name: 'Crater Run',
+  blurb: 'A 1.5 km course on the Moon: wide bends, a crater the road runs through and two jumps that carry a rover far through the air.',
+  size: 560,
+  points: 513,
+  seed: 1972,
+  spawn: { x: -120, z: -215, yaw: Math.PI / 2 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  track: 'crater-run',
+  lunar: true,
+};
+
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP, CRATER_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;

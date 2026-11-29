@@ -2,10 +2,11 @@ import { Surface } from '../src/shared/surfaces';
 import { generateTerrain } from '../src/shared/terrain';
 import { mapById } from '../src/shared/maps';
 import { raceById } from '../src/shared/races';
-import { DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, corners, startPath, straights, type TrackDef } from '../src/shared/tracks';
+import { CRATER_RUN, DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, corners, startPath, straights, type TrackDef } from '../src/shared/tracks';
 import { flatTerrain } from './flat-world';
 import { closedPath, straightZones, type Path, type SimTrack } from './lap-sim';
 import type { CarRole } from '../src/shared/cars';
+import { LUNAR_CARS } from '../src/shared/lunar-cars';
 
 /** The boost straights a car needs (design rule 1 of the plan): long enough that a full boost pays. */
 export const BOOST_MIN_STRAIGHT: Record<CarRole, number> = { scout: 150, relay: 120, hauler: 70, f1: 220 };
@@ -81,3 +82,4 @@ function builtTrack(def: TrackDef, mapId: string, name: string, role: CarRole): 
 export const speedwayTrack = (role: CarRole): SimTrack => builtTrack(SPEEDWAY, 'speedway', 'Speedway', role);
 export const dirtTrack = (role: CarRole): SimTrack => builtTrack(DIRT_CIRCUIT, 'dirt', 'Dirt Circuit', role);
 export const rallyTrack = (role: CarRole): SimTrack => builtTrack(RALLY_CROSS, 'rally', 'Rally Cross', role);
+export const craterTrack = (role: CarRole): SimTrack => ({ ...builtTrack(CRATER_RUN, 'crater-run', 'Crater Run', role), fleet: LUNAR_CARS });

@@ -14,6 +14,8 @@ export interface TrackVertex {
 }
 
 /** Something built into the road, placed `at` metres after the start line. All of them are shaped in the ground itself. */
+export type RoadSurface = 'tarmac' | 'dirt' | 'regolith';
+
 export type TrackFeature =
   /** A table jump: a ramp up, a flat top, a slope down. Across the road and a little beyond it. */
   | { kind: 'jump'; at: number; up: number; top: number; down: number; height: number }
@@ -27,7 +29,9 @@ export type TrackFeature =
    * fast enough flies across; a slower one drops into the water. The rest of the road is the ford itself,
    * the slow way round.
    */
-  | { kind: 'gap'; at: number; up: number; height: number; pit: number; bank: number; lane: number };
+  | { kind: 'gap'; at: number; up: number; height: number; pit: number; bank: number; lane: number }
+  /** A crater the road runs through: a smooth bowl in the road, `depth` metres down in the middle, with no water and no mud in it. */
+  | { kind: 'dip'; at: number; length: number; depth: number };
 
 export interface TrackDef {
   id: string;
@@ -41,9 +45,9 @@ export interface TrackDef {
   /** A pit box beside the road this far after the line, on the inside of the loop. */
   pit?: { ahead: number };
   /** What the road is made of. Tarmac if left out. */
-  surface?: 'tarmac' | 'dirt';
+  surface?: RoadSurface;
   /** Stretches (metres from the start line) made of something else, for a track that is part paved and part dirt. */
-  surfaces?: ReadonlyArray<{ from: number; to: number; surface: 'tarmac' | 'dirt' }>;
+  surfaces?: ReadonlyArray<{ from: number; to: number; surface: RoadSurface }>;
   /** Jumps, mud pits and fords. */
   features?: readonly TrackFeature[];
 }
@@ -54,13 +58,13 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 /** How far each feature reaches either side of the road's edge. A pit is wide so the grass beside it is no way round. */
-export const FEATURE_REACH = { jump: 5, mud: 13, water: 13, gap: 13 } as const;
+export const FEATURE_REACH = { jump: 5, mud: 13, water: 13, gap: 13, dip: 14 } as const;
 /** The lowest the floor of a ford goes, as a drop from the road: 0.4 m under the waterline (the road is at 0.2, the water at -1.2). */
 export const FORD_DROP = 1.8;
 export const MUD_DROP = 0.65;
 
 /** What the road is made of `s` metres after the start line. */
-export function roadSurfaceAt(def: TrackDef, s: number): 'tarmac' | 'dirt' {
+export function roadSurfaceAt(def: TrackDef, s: number): RoadSurface {
   for (const z of def.surfaces ?? []) if (s >= z.from && s < z.to) return z.surface;
   return def.surface ?? 'tarmac';
 }
@@ -92,6 +96,10 @@ export function featureHeight(f: TrackFeature, u: number, lateral = 0): number {
     if (u < f.up) return f.height * (u / f.up) * smoothstep(0, 1.5, u);
     if (u < f.up + f.top) return f.height;
     return f.height * (1 - (u - f.up - f.top) / f.down);
+  }
+  if (f.kind === 'dip') {
+    const edge = f.length * 0.45;
+    return -f.depth * smoothstep(0, edge, u) * (1 - smoothstep(f.length - edge, f.length, u));
   }
   const edge = 7;
   const depth = f.kind === 'mud' ? MUD_DROP : FORD_DROP;
@@ -428,7 +436,36 @@ export const RALLY_CROSS: TrackDef = {
   ],
 };
 
-export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT, RALLY_CROSS];
+/**
+ * Crater Run: a 1.55 km course on the Moon, on packed regolith. Long sweeping bends (the rovers turn wide and stop slowly),
+ * two table jumps that hang a rover in the air for several seconds, and two craters the road runs straight through.
+ * See docs/features/crater-run.md.
+ */
+export const CRATER_RUN: TrackDef = {
+  id: 'crater-run',
+  name: 'Crater Run',
+  width: 16,
+  start: { x: -110, z: -215 },
+  pit: { ahead: 70 },
+  surface: 'regolith',
+  vertices: [
+    { x: -215, z: -225, r: 70 },
+    { x: 170, z: -230, r: 80 },
+    { x: 255, z: -40, r: 70 },
+    { x: 110, z: 50, r: 55 },
+    { x: 235, z: 175, r: 60 },
+    { x: 20, z: 235, r: 70 },
+    { x: -125, z: 110, r: 55 },
+    { x: -245, z: -45, r: 70 },
+  ],
+  features: [
+    { kind: 'jump', at: 100, up: 12, top: 6, down: 14, height: 0.55 },
+    { kind: 'dip', at: 955, length: 100, depth: 1.3 },
+    { kind: 'jump', at: 1130, up: 14, top: 6, down: 16, height: 0.55 },
+  ],
+};
+
+export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT, RALLY_CROSS, CRATER_RUN];
 
 export function trackById(id: string): TrackDef | undefined {
   return TRACKS.find((t) => t.id === id);

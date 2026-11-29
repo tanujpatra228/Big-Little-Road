@@ -3,7 +3,7 @@ import { initRapier } from '../src/client/physics/world';
 import { Surface } from '../src/shared/surfaces';
 import { flatTerrain } from './flat-world';
 import { closedPath, lineArcLine, runLap, speedProfile, straightZones, type SimTrack } from './lap-sim';
-import { BOOST_MIN_STRAIGHT, cornerZones, dirtTrack, provingLoop, rallyTrack, referenceCircuit, speedwayTrack } from './lap-tracks';
+import { BOOST_MIN_STRAIGHT, cornerZones, craterTrack, dirtTrack, provingLoop, rallyTrack, referenceCircuit, speedwayTrack } from './lap-tracks';
 import { raceById } from '../src/shared/races';
 
 beforeAll(initRapier);
@@ -163,4 +163,18 @@ describe('the par times of Rally Cross', () => {
     expect(def.lapPar.scout).toBeLessThan(def.lapPar.relay);
     expect(def.lapPar.relay).toBeLessThan(def.lapPar.hauler);
   });
+});
+
+describe('the par times of Crater Run (the rovers, on the Moon)', () => {
+  const ALAT = { scout: 18.0, relay: 18.0, hauler: 18.0, f1: 30.0 } as const;
+  const def = raceById('crater-run')!;
+  for (const role of ['scout', 'relay', 'hauler', 'f1'] as const) {
+    it(`the ${role} rover's plain standing lap is within 2% of its recorded par`, () => {
+      const r = runLap(craterTrack(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 300 });
+      expect(r.time).not.toBeNull();
+      expect(r.flipped).toBe(false);
+      expect(r.maxOff).toBeLessThan(8);
+      expect(Math.abs(r.time! - def.lapPar[role]) / def.lapPar[role]).toBeLessThan(0.02);
+    }, 120000);
+  }
 });

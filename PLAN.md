@@ -144,7 +144,7 @@ The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, th
 
 ## 0e. The Moon: a lunar map with space rovers
 
-**What was asked:** a lunar map, with space rovers as the vehicles, and the real gravity difference between Earth and the Moon. **L1 to L4 are built (`docs/features/moon.md`); L5 and L6 are not.** It follows the same maps system as the Proving Ground (step 9a, done).
+**What was asked:** a lunar map, with space rovers as the vehicles, and the real gravity difference between Earth and the Moon. **L1 to L4 and L6 (Crater Run, `docs/features/crater-run.md`) are built; L5 is not.** It follows the same maps system as the Proving Ground (step 9a, done).
 
 **The real numbers.** Lunar gravity is 1.62 m/s squared, 1/6.05 of Earth's 9.81. There is no air, so no air drag, no wind, and no sound outside the rover.
 
@@ -185,6 +185,29 @@ What it means: tyre grip and acceleration scale with weight, so everything is sl
 | L6 | Crater Run, a race track on the Moon | M | L1 to L3, race steps |
 
 **Order.** The Moon's driving (L1 to L4) only needs the maps system, so it can be done any time after the race runtime. The recommendation is: 9b (race runtime), 9c-0 and 9c (Speedway), 9d (Dirt Circuit), then the Moon L1 to L4 (a self-contained driving map), then 9e, 9f and L5, L6. If you would rather have the Moon first (it is the more novel thing), L1 to L4 can go right after 9b without breaking anything.
+
+## 0f. The track editor: draw a track with a pen
+
+**What was asked:** players draw a track on a 2D surface and the game builds it. The pen is recorded, so the stroke has a direction and an order. Lifting the pen ends the track, so it can be a loop or a start-to-finish run. Colours or stickers set the surface (brown dirt, black tarmac, yellow sand, blue water) and stamps place jumps, the start and the finish. A track must be driven to the end once (a validation run) before it can be saved or shared. Planned, not built.
+
+**What the code already does for this.** A track is data (a loop of points, a width, surface stretches, features), and the gates, the road paint, the pit box and the terrain carving are all built from it. The editor compiles a pen stroke into the same data.
+
+**Design decisions**
+- **One ordered stroke, not a raster.** The pen path gives the centreline and its direction. Reading arbitrary painted blobs is ambiguous, a stroke is not.
+- **Crossings follow the order.** At a figure-eight crossing the car is on the pass its last position was on, and gates taken in order give the lap progress. The surface and wrong-way checks use the same continuity. Shallow crossings (under about 35 degrees) and retracing are refused.
+- **Closing rule.** Lift the pen within about 25 m of the start and the track closes into a circuit. Otherwise it is a one-lap sprint with a separate finish gate (a new race kind: the track code and race runtime currently assume a loop).
+- **Stickers snap to the road.** Sand is a new road stretch, water is a ford, mud, jump and gap are the existing features. Off-road ponds are out of scope for v1.
+- **Limits.** Resample the stroke at fixed spacing, smooth it, refuse corners the car cannot turn, and cap the length and the map size.
+- **Validation run.** The player drives the track to the end. The run is saved as the author's time (and later the first ghost for 9f). It proves the track can be finished. It is trust-based, fine for a friends' room; a public gallery would need replay verification and moderation, so v1 shares tracks by link (about 600 characters).
+- **Pars.** Mixed-race scoring needs a par per class, which the lap simulator can compute in the editor (optional, not the gate for saving).
+
+| Step | What | Size |
+|---|---|---|
+| E1 | Stroke to ordered path: smoothing, limits, crossing rules (pure, tested) | M |
+| E2 | Open paths and the sprint race kind | M |
+| E3 | Editor: pen, stickers, undo, live 3D preview, theme (Earth field or Moon) | L |
+| E4 | Custom map held by the room, tracks shared by link | M |
+| E5 | Validation run saved as the author's time; optional simulator pars | M |
 
 ## 1. Stack and repo layout
 
@@ -330,7 +353,7 @@ Follow section 0b. Right now:
 6. **Step 5:** built and verified in two browsers (`docs/features/winch-and-mud.md`): the winch, the mud trap, Mud Bog Rescue.
 7. **Step 6a:** built and verified in a browser (`docs/features/effects.md`): particles (G4). **Step 6b:** the handbrake drift, built and verified (`docs/features/drift.md`): physics tests for every car and surface, wiring checked in a browser; the feel is yours to judge.
 8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. The bake gave 27 to 33 fps on the owner's laptop. The benchmark table showed the 4x multisampled 16 bit scene buffer is nearly the whole post cost (MSAA off: 31 to 60 fps). The compact scene buffer is now the default (see performance.md; its real speed on that laptop still has to be measured with the benchmark).
-9. **Step 9 (race and tracks):** planned in section 0c. 9a (the maps system) is built (`docs/features/maps.md`): the backyard plus a 450 m Proving Ground, held by the room. 9b (the race runtime) is built (`docs/features/races.md`): countdown, gates, 3 laps, positions, results, class and mixed races and personal nitro tanks, on a road-less Proving Loop. 9c-0 (the lap simulator) is built (`docs/features/lap-simulator.md`): measured par times replaced the placeholder class factors, and it found that drifting is never faster than gripping with this much grip. 9c (the Speedway) is built (`docs/features/speedway.md`): 1.56 km, five boost straights, tarmac, kerbs, pit box. Option 1 for drift was taken and the simulator does not show drift-fed boost paying. 9d (the Dirt Circuit) is built (`docs/features/dirt-circuit.md`). 9e (Rally Cross) is built (`docs/features/rally-cross.md`), and so are the F1 car (`f1.md`), car changes in mixed races and the NFS-style drift (`handling.md`). The Moon is built as a drivable map (L1 to L4, `docs/features/moon.md`). Next is Moon L5 and L6 (line-of-sight radio, Crater Run), the time trial with a ghost (9f), or the track editor.
+9. **Step 9 (race and tracks):** planned in section 0c. 9a (the maps system) is built (`docs/features/maps.md`): the backyard plus a 450 m Proving Ground, held by the room. 9b (the race runtime) is built (`docs/features/races.md`): countdown, gates, 3 laps, positions, results, class and mixed races and personal nitro tanks, on a road-less Proving Loop. 9c-0 (the lap simulator) is built (`docs/features/lap-simulator.md`): measured par times replaced the placeholder class factors, and it found that drifting is never faster than gripping with this much grip. 9c (the Speedway) is built (`docs/features/speedway.md`): 1.56 km, five boost straights, tarmac, kerbs, pit box. Option 1 for drift was taken and the simulator does not show drift-fed boost paying. 9d (the Dirt Circuit) is built (`docs/features/dirt-circuit.md`). 9e (Rally Cross) is built (`docs/features/rally-cross.md`), and so are the F1 car (`f1.md`), car changes in mixed races and the NFS-style drift (`handling.md`). The Moon is built as a drivable map (L1 to L4, `docs/features/moon.md`). Crater Run (L6, `docs/features/crater-run.md`) is built too. Next is the track editor (section 0f), then Moon L5 (line-of-sight radio) and the time trial with a ghost (9f).
 3. Check the Big Little Road domain and trademark conflicts before any public asset ships (human, step 10 at the latest).
 
 ## 0f. Findings from the lap simulator (9c-0), and the decision they need

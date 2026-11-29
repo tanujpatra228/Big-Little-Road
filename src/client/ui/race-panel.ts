@@ -1,5 +1,7 @@
 import type { RaceView } from '../game/race';
 import { CARS } from '../../shared/cars';
+import { LUNAR_CARS } from '../../shared/lunar-cars';
+import { mapById } from '../../shared/maps';
 
 /** m:ss.t */
 export const fmtTime = (ms: number): string => {
@@ -143,7 +145,7 @@ export class RacePanel {
       const cells = [
         ordinal(r.place),
         r.name,
-        ...(view.mode === 'mixed' ? [CARS[r.role].label.split(' (')[0]!] : []),
+        ...(view.mode === 'mixed' ? [(mapById(view.def.map)?.lunar ? LUNAR_CARS : CARS)[r.role].label.split(' (')[0]!] : []),
         r.totalMs !== null ? fmtTime(r.totalMs) : 'did not finish',
         r.bestMs !== null ? fmtTime(r.bestMs) : '-',
         view.mode === 'mixed' ? (r.scoreMs !== null ? fmtTime(r.scoreMs) : '-') : r.penaltyMs ? `${r.penaltyMs / 5000}` : '0',

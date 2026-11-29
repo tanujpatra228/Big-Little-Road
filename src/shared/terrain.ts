@@ -97,12 +97,16 @@ export interface Crater {
 export function moonCraters(seed: number, map: MapDef): Crater[] {
   const rand = mulberry32(seed ^ 0x5bd1e995);
   const half = map.size / 2 - 30;
+  // A map with a race track keeps its random craters off the road: the craters in the road are the track's own.
+  const def = map.track ? trackById(map.track) : undefined;
+  const field = def ? new TrackField(startPath(def, 2)) : null;
   const out: Crater[] = [];
   for (let tries = 0; tries < 600 && out.length < 34; tries++) {
     const r = 7 + 38 * Math.pow(rand(), 2.2); // many small, a few big
     const x = (rand() * 2 - 1) * (half - r);
     const z = (rand() * 2 - 1) * (half - r);
-    if (Math.hypot(x - map.spawn.x, z - map.spawn.z) < r + 48) continue; // the landing pad stays flat
+    if (!def && Math.hypot(x - map.spawn.x, z - map.spawn.z) < r + 48) continue; // the landing pad stays flat
+    if (field && def && field.nearest(x, z, r * 2.4 + def.width / 2 + 8)) continue;
     if (out.some((c) => Math.hypot(c.x - x, c.z - z) < (c.r + r) * 0.9)) continue;
     out.push({ x, z, r, depth: r * (0.16 + rand() * 0.06), rim: r * (0.05 + rand() * 0.03) });
   }
@@ -126,6 +130,11 @@ function craterHeight(c: Crater, d: number): number {
 function generateMoon(seed: number, map: MapDef): Terrain {
   const noise = createNoise(seed);
   const craters = moonCraters(seed, map);
+  const def = map.track ? trackById(map.track) : undefined;
+  const field = def ? new TrackField(startPath(def, 2)) : null;
+  const road = def ? def.width / 2 : 0;
+  const features = def?.features ?? [];
+  const ROAD_LEVEL = 0.2;
   const half = map.size / 2;
   const n = map.points;
   const cell = map.size / (n - 1);
@@ -145,13 +154,35 @@ function generateMoon(seed: number, map: MapDef): Terrain {
         const u = d / c.r;
         if (u > 0.92 && u < 1.25) rocky = Math.max(rocky, 1 - Math.abs(u - 1.08) / 0.17);
       }
-      const p = mask(pad, x, z, 14);
+      // With a track the pad is the road itself; without one it is a flat landing site at the spawn.
+      const p = def ? 0 : mask(pad, x, z, 14);
       h = h * (1 - p) + 0.3 * p;
+      let d = 99;
+      let surf: Surface = Surface.Regolith;
+      if (def && field) {
+        const near = field.nearest(x, z, road + 34);
+        d = near ? near.dist : 99;
+        // The ground eases down to the flat road, then the track's own craters and jumps are shaped into it.
+        h = ROAD_LEVEL + (h - ROAD_LEVEL) * smooth(road + 4, road + 30, d);
+        if (near) {
+          const lat = Math.abs(near.side);
+          for (const f of features) {
+            const reach = road + FEATURE_REACH[f.kind];
+            if (lat > reach) continue;
+            const u = near.s - f.at;
+            if (u < 0 || u > featureLength(f)) continue;
+            const taper = 1 - smooth(f.kind === 'jump' ? road + 1 : reach - 5, reach, lat);
+            h += featureHeight(f, u, lat) * taper;
+          }
+        }
+        if (d <= road) surf = roadSurfaceAt(def, near!.s) === 'dirt' ? Surface.Dirt : Surface.Regolith;
+      }
       const edge = Math.max(Math.abs(x), Math.abs(z));
       h += smooth(half - 5.5, half - 2.5, edge) * 12;
       heights[row * n + col] = h;
       const rough = noise(x * 0.4, z * 0.4, 2);
-      surfaces[row * n + col] = rocky > 0.35 && rough > -0.1 && p < 0.1 ? Surface.Rock : Surface.Regolith;
+      if (rocky > 0.35 && rough > -0.1 && p < 0.1 && d > road + 6) surf = Surface.Rock;
+      surfaces[row * n + col] = surf;
     }
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
