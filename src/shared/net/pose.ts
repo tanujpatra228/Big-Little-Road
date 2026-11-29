@@ -14,6 +14,9 @@ export interface PoseState {
   steer: number;
 }
 
+/** Matches the server's accepted range (300 m each way), so big maps are not clamped to 100 m. */
+export const POSE_LIMIT_CM = 30000;
+
 const clampInt = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(v)));
 
 /** World state to wire frame: whole centimetres and 1/10000 quaternion parts. */
@@ -22,9 +25,9 @@ export function quantizePose(p: PoseState, seq: number, t: number): PoseFrame {
   return {
     s: seq,
     t: Math.max(0, Math.round(t)),
-    x: clampInt(p.x * 100, -10000, 10000),
+    x: clampInt(p.x * 100, -POSE_LIMIT_CM, POSE_LIMIT_CM),
     y: clampInt(p.y * 100, -5000, 5000),
-    z: clampInt(p.z * 100, -10000, 10000),
+    z: clampInt(p.z * 100, -POSE_LIMIT_CM, POSE_LIMIT_CM),
     qx: clampInt((p.qx / n) * 10000, -10000, 10000),
     qy: clampInt((p.qy / n) * 10000, -10000, 10000),
     qz: clampInt((p.qz / n) * 10000, -10000, 10000),

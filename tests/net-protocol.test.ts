@@ -161,4 +161,11 @@ describe('map frames', () => {
     expect(parseClientMessage(pose({ x: 29000 }))).not.toBeNull();
     expect(parseClientMessage(pose({ x: 30001 }))).toBeNull();
   });
+  it('keeps a pose far out on a big map instead of clamping it to 100 m', () => {
+    for (const x of [150, 249.99, -220.5]) {
+      const back = dequantizePose(quantizePose({ x, y: 1, z: x / 2, qx: 0, qy: 0, qz: 0, qw: 1, v: 0, steer: 0 }, 1, 0));
+      expect(back.x).toBeCloseTo(x, 2);
+      expect(back.z).toBeCloseTo(x / 2, 2);
+    }
+  });
 });
