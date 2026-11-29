@@ -36,7 +36,7 @@ The owner chose to keep drift as style plus a nitro source, with 4 to 5 boost st
 - `tests/tracks.test.ts` (21): the layout (length, five straights, corner radius floor, clearance between stretches, fits the map, starts on a straight at the line), the track field (on and off the road, which side, far away), the ground (tarmac on the road, grass off it, flat road, builds in under 3 s, deterministic, fence), the race (31 gates about 50 m apart, all on tarmac, the grid on the road behind the line facing along it, the spawn), the pit box (on the inside verge just after the line).
 - `tests/pit.test.ts` (7): the box geometry and the stop clock (the time, driving through, moving restarts it, leaving restarts it, the cooldown, a slow frame rate).
 - `tests/lap-sim.test.ts`: the Speedway pars and the boost value.
-- Browsers: see the run notes in the commit.
+- Browsers (two separate ones, real worker): the panel shows the map picker before a room is joined (it did not, a bug from the maps step), the Speedway loads with tarmac, edge lines, red and white kerbs and a chequered line; a race started on it grids both cars on tarmac behind the line, the other browser sees them, gates register in order (the other screen saw gate 7), and parking in the pit box with a nearly empty tank refilled it to full after 2 s of game time (the headless renderer runs about 1 frame a second, so that took about 10 s real time). The kerbs, gates and board were checked in screenshots.
 
 ## Not done
 
