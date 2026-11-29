@@ -5,7 +5,7 @@
  *
  * A car's signal strength is 1 right next to a source and falls to 0 at the edge of its range. Strong
  * signal drives normally. Weak signal delays your steering and throttle. No signal cuts the throttle:
- * the car brakes to a stop, and only reversing works, so you can always back out.
+ * the car brakes to a stop and cannot drive at all (not even backwards) until the link returns.
  *
  * Everything is worked out locally from positions that are already shared, so there is no network
  * cost and no new message.
@@ -126,12 +126,16 @@ export class SignalLink {
 }
 
 /**
- * What the driver can do with no signal: the throttle is cut and the car brakes to a stop, but steering
- * and reversing still work, so there is always a way back in. Nitro is off.
+ * What the driver can do with no signal: nothing that drives the car. The throttle is cut and the car
+ * brakes to a stop (a car rolling backwards is stopped with the handbrake), reversing is dead too, and
+ * nitro is off. Steering and the handbrake still work, so a stopped car can be turned to face the way
+ * the Relay is coming from. It stays where it is until a Relay brings the signal to it (or a Hauler's
+ * winch pulls it in).
  */
 export function failsafeInput(input: DriveInput, forwardSpeed: number): DriveInput {
-  const throttle = forwardSpeed > 0.6 ? -1 : Math.min(0, input.throttle);
-  return { ...input, throttle, nitro: false };
+  if (forwardSpeed > 0.6) return { ...input, throttle: -1, nitro: false };
+  if (forwardSpeed < -0.6) return { ...input, throttle: 0, handbrake: true, nitro: false };
+  return { ...input, throttle: 0, nitro: false };
 }
 
 /**

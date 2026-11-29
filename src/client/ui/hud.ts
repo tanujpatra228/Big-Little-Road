@@ -187,7 +187,7 @@ export class Hud {
     const filled = s.quality === 'lost' ? 0 : Math.max(1, Math.ceil(s.strength * 4 - 1e-9));
     this.signalBars.forEach((b, i) => b.classList.toggle('on', i < filled));
     this.signalText.textContent =
-      s.quality === 'lost' ? 'NO SIGNAL: throttle cut. Reverse out, or bring a Relay closer' : s.quality === 'weak' ? `SIGNAL WEAK: controls lag ${Math.round(s.lag * 1000)} ms` : 'SIGNAL';
+      s.quality === 'lost' ? 'NO SIGNAL: the car cannot drive. Bring a Relay closer, or get towed by the Hauler' : s.quality === 'weak' ? `SIGNAL WEAK: controls lag ${Math.round(s.lag * 1000)} ms` : 'SIGNAL';
   }
 
   /** Shows a hint until the browser lets audio start, and a note when muted. */

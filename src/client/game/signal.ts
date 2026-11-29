@@ -35,8 +35,8 @@ export interface TeamLink {
 /**
  * The signal web in play. When the room's radio range is on, your car's signal comes from the base
  * station and from any Relay truck connected to it. Weak signal delays your steering and throttle;
- * no signal cuts the throttle (braking, with steering and reversing still working so you can back
- * out). Worked out here from positions that are already shared: no messages, no server.
+ * no signal means the car cannot drive at all (it brakes to a stop; steering and the handbrake still
+ * work). Worked out here from positions that are already shared: no messages, no server.
  */
 export class SignalController {
   private on = false;

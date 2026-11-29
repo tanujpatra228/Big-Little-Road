@@ -170,7 +170,7 @@ describe('lag and failsafe', () => {
   });
 });
 
-describe('the failsafe cuts the throttle but never traps you', () => {
+describe('the failsafe: no signal, no driving', () => {
   const held = (over: Partial<DriveInput>): DriveInput => ({ throttle: 0, steer: 0, handbrake: false, nitro: false, ...over });
 
   it('full throttle forward becomes braking while moving, and nothing once stopped', () => {
@@ -179,9 +179,22 @@ describe('the failsafe cuts the throttle but never traps you', () => {
     expect(failsafeInput(held({ throttle: 0 }), 5).throttle).toBe(-1);
   });
 
-  it('reversing still works, so there is always a way back', () => {
-    expect(failsafeInput(held({ throttle: -1 }), 0).throttle).toBe(-1);
-    expect(failsafeInput(held({ throttle: -0.5 }), -3).throttle).toBe(-0.5);
+  it('there is no reversing: a held reverse is cut to nothing, at any speed', () => {
+    expect(failsafeInput(held({ throttle: -1 }), 0).throttle).toBe(0);
+    expect(failsafeInput(held({ throttle: -0.5 }), 0.3).throttle).toBe(0);
+    expect(failsafeInput(held({ throttle: -1 }), -0.2).throttle).toBe(0);
+  });
+
+  it('a car already rolling backwards is stopped with the handbrake, and no throttle either way', () => {
+    for (const throttle of [-1, 0, 1]) {
+      const r = failsafeInput(held({ throttle }), -3);
+      expect(r.throttle).toBe(0);
+      expect(r.handbrake).toBe(true);
+    }
+  });
+
+  it('whatever is held, a stopped car gets no throttle at all', () => {
+    for (const throttle of [-1, -0.4, 0, 0.4, 1]) expect(failsafeInput(held({ throttle }), 0).throttle).toBe(0);
   });
 
   it('steering and the handbrake still work, and nitro is cut', () => {
