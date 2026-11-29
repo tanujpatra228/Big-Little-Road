@@ -10,6 +10,8 @@ export enum Surface {
   Tarmac = 7,
   /** Packed earth: between grass and gravel. Off-road race tracks are laid in it. */
   Dirt = 8,
+  /** Lunar dust: fine, loose, and it holds a tyre track. The ground of the Moon. */
+  Regolith = 9,
 }
 
 export const SURFACE_NAMES: Record<Surface, string> = {
@@ -22,6 +24,7 @@ export const SURFACE_NAMES: Record<Surface, string> = {
   [Surface.Gravel]: 'Gravel',
   [Surface.Tarmac]: 'Tarmac',
   [Surface.Dirt]: 'Dirt',
+  [Surface.Regolith]: 'Regolith',
 };
 
 export interface SurfaceProps {
@@ -47,6 +50,8 @@ export const SURFACE_PROPS: Record<Surface, SurfaceProps> = {
   [Surface.Tarmac]: { grip: 1.2, drag: 0.02, traction: 1.0 },
   // Packed dirt: a little less grip than grass, a little more drag, and it lets a tail swing (SLIDABLE_GRIP is 0.68).
   [Surface.Dirt]: { grip: 0.9, drag: 0.1, traction: 0.97 },
+  // Loose lunar dust: as much grip as dirt and as little drag as grass, so the rovers drive the same as anywhere.
+  [Surface.Regolith]: { grip: 0.9, drag: 0.1, traction: 0.97 },
 };
 
 /** Per-car multipliers on top of the surface table. 1 means no change. */

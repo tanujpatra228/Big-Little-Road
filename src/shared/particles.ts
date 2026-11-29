@@ -75,12 +75,13 @@ const surfaceFx = (s: Surface): { kind: FxKind; weight: number; scale: number } 
     case Surface.Patio: return { kind: 'dust', weight: 0.35, scale: 0.6 };
     case Surface.Tarmac: return { kind: 'dust', weight: 0.15, scale: 0.5 };
     case Surface.Dirt: return { kind: 'dust', weight: 1.2, scale: 1 };
+    case Surface.Regolith: return { kind: 'dust', weight: 1.5, scale: 1 };
     default: return { kind: 'dust', weight: 1, scale: 1 };
   }
 };
 
 /** Tyre smoke only comes off hard ground: sand, mud and water swallow it. */
-const smokes = (s: Surface): boolean => s === Surface.Patio || s === Surface.Tarmac || s === Surface.Dirt || s === Surface.Grass || s === Surface.Gravel || s === Surface.Rock;
+const smokes = (s: Surface): boolean => s === Surface.Patio || s === Surface.Tarmac || s === Surface.Dirt || s === Surface.Regolith || s === Surface.Grass || s === Surface.Gravel || s === Surface.Rock;
 
 /** What one wheel throws up this moment. Empty when it is slow, in the air, or parked. */
 export function wheelFx(i: WheelFxInput): FxEmit[] {
@@ -135,6 +136,8 @@ export class ParticlePool {
   readonly b: Float32Array;
   private readonly gravity: Float32Array;
   private readonly drag: Float32Array;
+  /** Scales every kind's gravity: 1 on Earth, a sixth on the Moon, where dust arcs six times as high and takes six times as long to fall. */
+  gravityScale = 1;
   count = 0;
   /** Particles that could not be born because the pool was full, since the last reset. */
   dropped = 0;
@@ -188,7 +191,7 @@ export class ParticlePool {
       this.size1[i] = s.size1 * scale;
       this.alpha[i] = s.alpha;
       this.r[i] = s.color[0]; this.g[i] = s.color[1]; this.b[i] = s.color[2];
-      this.gravity[i] = s.gravity;
+      this.gravity[i] = s.gravity * this.gravityScale;
       this.drag[i] = s.drag;
     }
   }
@@ -245,7 +248,7 @@ export class ParticlePool {
 
 /** Surfaces that keep a tyre mark. Water and rock do not. */
 export function markable(s: Surface): boolean {
-  return s === Surface.Patio || s === Surface.Tarmac || s === Surface.Dirt || s === Surface.Sand || s === Surface.Gravel || s === Surface.Mud || s === Surface.Grass;
+  return s === Surface.Patio || s === Surface.Tarmac || s === Surface.Dirt || s === Surface.Regolith || s === Surface.Sand || s === Surface.Gravel || s === Surface.Mud || s === Surface.Grass;
 }
 
 /** How dark a mark is on each surface, 0 to 1 (grass only scuffs). */
@@ -254,6 +257,7 @@ export function markStrength(s: Surface): number {
     case Surface.Patio: return 0.5;
     case Surface.Tarmac: return 0.6;
     case Surface.Dirt: return 0.45;
+    case Surface.Regolith: return 0.7; // lunar dust holds a track very well
     case Surface.Mud: return 0.55;
     case Surface.Sand: return 0.3;
     case Surface.Gravel: return 0.3;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARS, wheelRestY, type CarRole } from '../../shared/cars';
+import { CARS, wheelRestY, type CarRole, type CarSpec } from '../../shared/cars';
 import { dequantizePose } from '../../shared/net/pose';
 import type { PlayerInfo, PoseFrame } from '../../shared/net/protocol';
 import { SnapshotBuffer } from '../../shared/net/snapshot-buffer';
@@ -29,12 +29,12 @@ export class RemoteCar {
   private nitroOn = false;
   private nitroAmount = 0;
 
-  constructor(private readonly scene: THREE.Scene, private readonly pw: PhysicsWorld, info: PlayerInfo) {
+  constructor(private readonly scene: THREE.Scene, private readonly pw: PhysicsWorld, info: PlayerInfo, private readonly specs: Readonly<Record<CarRole, CarSpec>> = CARS) {
     this.name = info.name;
     this.role = info.role;
-    this.xform = new CarTransformer(scene, CARS[info.role]);
+    this.xform = new CarTransformer(scene, this.specs[info.role]);
     this.xform.onStart = () => this.onTransform?.();
-    this.body = new RemoteBody(pw, CARS[info.role]);
+    this.body = new RemoteBody(pw, this.specs[info.role]);
     this.xform.setVisible(false); // until the first pose arrives
     this.label = makeLabel(info.name);
     scene.add(this.label);
@@ -59,9 +59,9 @@ export class RemoteCar {
     const wasShown = this.shown;
     this.role = role;
     this.body.dispose();
-    this.body = new RemoteBody(this.pw, CARS[role]);
-    if (wasShown) this.xform.transformTo(CARS[role], { x: 0, z: 0 });
-    else this.xform.reset(CARS[role]);
+    this.body = new RemoteBody(this.pw, this.specs[role]);
+    if (wasShown) this.xform.transformTo(this.specs[role], { x: 0, z: 0 });
+    else this.xform.reset(this.specs[role]);
     this.xform.setVisible(wasShown);
   }
 
@@ -72,7 +72,7 @@ export class RemoteCar {
   update(now: number, dt: number): void {
     const s = this.buffer.sample(now);
     if (!s) return;
-    const spec = CARS[this.role];
+    const spec = this.specs[this.role];
     this.shown = true;
     this.xform.setVisible(true);
     this.xform.setPose({ x: s.x, y: s.y, z: s.z, qx: s.qx, qy: s.qy, qz: s.qz, qw: s.qw });

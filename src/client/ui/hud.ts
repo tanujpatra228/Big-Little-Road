@@ -29,7 +29,8 @@ export class Hud {
   private frames = 0;
   private acc = 0;
 
-  constructor(onPick: (role: CarRole) => void) {
+  /** `labels` names the cars when they are not the usual ones (the Moon's rovers). */
+  constructor(onPick: (role: CarRole) => void, labels?: Partial<Record<CarRole, string>>) {
     const css = document.createElement('style');
     css.textContent = `
       .hud{position:fixed;inset:0;pointer-events:none;font:14px/1.35 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a}
@@ -105,7 +106,7 @@ export class Hud {
     CAR_ORDER.forEach((role) => {
       const b = document.createElement('button');
       b.dataset.role = role;
-      b.textContent = `${CAR_KEY_LABEL[role]}  ${CARS[role].label}`;
+      b.textContent = `${CAR_KEY_LABEL[role]}  ${labels?.[role] ?? CARS[role].label}`;
       b.onclick = () => onPick(role);
       this.cars.appendChild(b);
     });

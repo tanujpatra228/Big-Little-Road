@@ -305,7 +305,7 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   const p = new Client(mc, 'Ola'); await p.hello(); await sleep(250);
   const q = new Client(mc, 'Pim'); await q.hello(); await sleep(250);
   check('a new room is on the backyard', p.of('welcome')[0]?.map === 'backyard');
-  p.send({ type: 'map', id: 'moon' }); await sleep(250);
+  p.send({ type: 'map', id: 'venus' }); await sleep(250);
   check('an unknown map is refused, to the sender only', p.of('map').some((m) => m.reason) && !q.of('map').length);
   q.send({ type: 'map', id: 'field' }); await sleep(300);
   check('anyone can change the map, and everyone is told who', p.of('map').some((m) => m.id === 'field' && m.by === 'p2') && q.of('map').some((m) => m.id === 'field' && m.by === 'p2'));

@@ -139,13 +139,14 @@ function makeMaterials(spec: CarSpec, color: number): CarMaterials {
     new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.22 });
   const glow = (c: number): THREE.MeshStandardMaterial =>
     new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 0, roughness: 0.4 });
+  const lunar = spec.skin === 'lunar';
   return {
-    paint: plastic(color),
-    accent: plastic(ACCENTS[spec.role] ?? 0xffffff),
+    paint: plastic(lunar ? 0xe9e9ec : color),
+    accent: plastic(lunar ? color : (ACCENTS[spec.role] ?? 0xffffff)),
     dark: new THREE.MeshStandardMaterial({ color: 0x2c2e35, roughness: 0.6 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x1c2733, roughness: 0.08, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }),
     metal: new THREE.MeshStandardMaterial({ color: 0xc2c6cf, metalness: 0.85, roughness: 0.32 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x1d1e22, roughness: 0.92 }),
+    rubber: lunar ? new THREE.MeshStandardMaterial({ color: 0x5a5d66, metalness: 0.7, roughness: 0.55 }) : new THREE.MeshStandardMaterial({ color: 0x1d1e22, roughness: 0.92 }),
     white: new THREE.MeshStandardMaterial({ color: 0xf3f1ea, roughness: 0.5 }),
     headlight: glow(0xfff1c9),
     taillight: glow(0xff3b30),
@@ -153,15 +154,15 @@ function makeMaterials(spec: CarSpec, color: number): CarMaterials {
   };
 }
 
-type TyreKind = 'paddle' | 'chunky' | 'trophy' | 'slick';
+type TyreKind = 'paddle' | 'chunky' | 'trophy' | 'slick' | 'mesh';
 const TYRES: Record<string, TyreKind> = { scout: 'paddle', hauler: 'chunky', relay: 'trophy', f1: 'slick' };
 
 /** One wheel, axis along X, outer face toward +X. Rubber and rim are merged into two meshes. */
 function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): THREE.Group {
-  const kind = TYRES[spec.role] ?? 'trophy';
+  const kind = spec.skin === 'lunar' ? 'mesh' : (TYRES[spec.role] ?? 'trophy');
   const R = spec.wheelRadius;
   const w = R * (kind === 'chunky' ? 0.82 : kind === 'slick' ? 1.05 : 0.78);
-  const lugH = R * (kind === 'chunky' ? 0.16 : kind === 'paddle' ? 0.12 : kind === 'slick' ? 0.02 : 0.1);
+  const lugH = R * (kind === 'chunky' ? 0.16 : kind === 'paddle' ? 0.12 : kind === 'slick' ? 0.02 : kind === 'mesh' ? 0.07 : 0.1);
   const Rt = R - lugH * 0.8;
   const ri = Rt * 0.6;
   const p = new Parts();
@@ -179,7 +180,7 @@ function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): 
   const lathe = new THREE.LatheGeometry(profile, 22);
   p.add(lathe, mats.rubber, 0, 0, 0, 0, 0, Math.PI / 2);
 
-  const lugs = kind === 'slick' ? 0 : kind === 'chunky' ? 12 : kind === 'paddle' ? 16 : 14;
+  const lugs = kind === 'slick' ? 0 : kind === 'mesh' ? 24 : kind === 'chunky' ? 12 : kind === 'paddle' ? 16 : 14;
   const lugT = ((2 * Math.PI * Rt) / lugs) * (kind === 'chunky' ? 0.58 : 0.46);
   for (let i = 0; i < lugs; i++) {
     const a = (i / lugs) * Math.PI * 2;
@@ -247,6 +248,11 @@ export function buildBody(spec: CarSpec, mats: CarMaterials, variant: CarVariant
   const { x: hx, y: hy, z: hz } = spec.half;
   const body = new Parts(spec.half);
   const rescue = variant === 'rescue';
+
+  if (spec.skin === 'lunar' && !rescue) {
+    lunarBody(body, spec, mats);
+    return body;
+  }
 
   if (spec.role === 'scout' || rescue) {
     // Desert buggy: low tub, open cage, empty seat (cars are the characters), rear engine, light bar.
@@ -345,6 +351,85 @@ export function buildBody(spec: CarSpec, mats: CarMaterials, variant: CarVariant
   }
 
   return body;
+}
+
+/**
+ * The rovers of the Moon: white painted frames with the role colour as the accent, no glass (there is no wind), antennas
+ * and solar cells instead. Each is built from the same five big boxes as the Earth cars, so a rover transforms and the
+ * parts tests hold for it too. A Lunar Buggy is an open frame with a dish, the Cargo Rover carries crates on a flat
+ * deck, the Comms Rover has the big dish and a beacon mast, the Sprint Rover is a low wedge with solar fins.
+ */
+function lunarBody(body: Parts, spec: CarSpec, mats: CarMaterials): void {
+  const { x: hx, y: hy, z: hz } = spec.half;
+  const panel = new THREE.MeshStandardMaterial({ color: 0x1b2a55, metalness: 0.5, roughness: 0.3, emissive: 0x0b1633, emissiveIntensity: 0.4 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: 0.9, roughness: 0.3 });
+  const dish = (x: number, y: number, z: number, r: number, tilt: number): void => {
+    const g = new THREE.SphereGeometry(r, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.4);
+    body.add(g, mats.metal, x, y, z, Math.PI + tilt, 0, 0);
+    body.tube([x, y - r * 0.1, z], [x, y - r * 0.9, z], 0.015, mats.dark);
+  };
+  if (spec.role === 'scout') {
+    body.frame('lower', hx * 1.8, hy * 0.9, hz * 1.7, 0.05, mats.paint, 0, -hy * 0.15, 0);
+    body.frame('hood', hx * 1.3, hy * 0.5, hz * 0.45, 0.05, mats.paint, 0, -hy * 0.1, hz * 0.8);
+    body.frame('under', hx * 1.5, hy * 0.4, hz * 1.5, 0.04, mats.dark, 0, -hy * 0.8, 0);
+    body.frame('tail', hx * 1.3, hy * 0.9, hz * 0.45, 0.05, mats.dark, 0, hy * 0.3, -hz * 0.7);
+    body.frame('cab', 0.3, 0.12, 0.3, 0.04, mats.accent, 0, hy * 0.55, -hz * 0.05);
+    for (const s of [1, -1]) {
+      body.tube([s * hx * 0.85, hy * 0.3, hz * 0.3], [s * hx * 0.85, hy + 0.5, hz * 0.05], 0.022, mats.metal);
+      body.tube([s * hx * 0.85, hy + 0.5, hz * 0.05], [s * hx * 0.85, hy * 0.3, -hz * 0.5], 0.022, mats.metal);
+    }
+    body.tube([hx * 0.85, hy + 0.5, hz * 0.05], [-hx * 0.85, hy + 0.5, hz * 0.05], 0.022, mats.metal);
+    dish(0, hy + 0.62, -hz * 0.45, 0.2, -0.5);
+    body.tube([hx * 0.3, hy * 0.6, -hz * 0.7], [hx * 0.3, hy + 0.9, -hz * 0.7], 0.012, mats.metal);
+  } else if (spec.role === 'hauler') {
+    body.frame('lower', hx * 1.96, hy * 1.2, hz * 1.9, 0.06, mats.paint, 0, -hy * 0.1, 0);
+    body.frame('cab', hx * 1.6, hy * 1.4, hz * 0.55, 0.07, mats.paint, 0, hy * 1.0, hz * 0.4);
+    body.frame('hood', hx * 1.5, hy * 0.5, hz * 0.4, 0.05, mats.paint, 0, hy * 0.3, hz * 0.85);
+    body.frame('under', hx * 1.6, hy * 0.5, hz * 1.7, 0.04, mats.dark, 0, -hy * 0.9, 0);
+    body.frame('tail', hx * 1.9, hy * 0.35, 0.1, 0.03, mats.dark, 0, -hy * 0.2, -hz - 0.06);
+    // The flat deck behind the cab with three crates strapped on.
+    body.box(hx * 1.8, 0.05, hz * 0.95, 0.02, mats.dark, 0, hy * 0.55, -hz * 0.45);
+    body.box(hx * 0.8, hy * 0.9, hz * 0.4, 0.03, mats.accent, hx * 0.45, hy * 1.05, -hz * 0.3);
+    body.box(hx * 0.8, hy * 0.7, hz * 0.4, 0.03, mats.metal, -hx * 0.45, hy * 0.95, -hz * 0.3);
+    body.box(hx * 1.2, hy * 0.6, hz * 0.3, 0.03, mats.accent, 0, hy * 0.9, -hz * 0.75);
+    // Floodlights on the cab and a bumper winch.
+    body.box(hx * 1.3, 0.05, 0.05, 0.02, mats.headlight, 0, hy * 1.85, hz * 0.62);
+    body.box(hx * 2.02, hy * 0.4, 0.12, 0.04, mats.dark, 0, -hy * 0.15, hz + 0.07);
+    body.cyl(0.06, 0.06, hx * 1.2, mats.metal, 0, -hy * 0.05, hz + 0.15, 0, 0, Math.PI / 2, 12);
+    dish(hx * 0.6, hy * 1.95, hz * 0.4, 0.12, -0.6);
+  } else if (spec.role === 'relay') {
+    body.frame('lower', hx * 1.9, hy * 1.2, hz * 1.85, 0.06, mats.paint, 0, -hy * 0.1, 0);
+    body.frame('hood', hx * 1.5, hy * 0.6, hz * 0.55, 0.06, mats.paint, 0, hy * 0.3, hz * 0.65);
+    body.frame('cab', hx * 1.5, hy * 1.2, hz * 0.6, 0.07, mats.paint, 0, hy * 0.95, -hz * 0.15);
+    body.frame('under', hx * 1.6, hy * 0.5, hz * 1.7, 0.04, mats.dark, 0, -hy * 0.9, 0);
+    body.frame('tail', hx * 1.5, hy * 0.5, hz * 0.55, 0.05, mats.dark, 0, hy * 0.3, -hz * 0.72);
+    // A mast with the big dish and a beacon on its tip.
+    body.tube([0, hy * 0.5, -hz * 0.55], [0, hy + 1.1, -hz * 0.55], 0.03, mats.metal);
+    dish(0, hy + 1.2, -hz * 0.55, 0.38, -0.7);
+    body.tube([0, hy + 1.05, -hz * 0.55], [0, hy + 1.62, -hz * 0.55], 0.012, mats.dark);
+    body.sphere(0.07, mats.beacon, 0, hy + 1.66, -hz * 0.55);
+    for (const s of [1, -1]) body.tube([s * hx * 0.7, hy * 0.5, -hz * 0.4], [s * hx * 0.1, hy + 0.8, -hz * 0.55], 0.012, mats.metal);
+    body.box(hx * 1.2, 0.05, 0.05, 0.02, mats.headlight, 0, hy * 1.5, hz * 0.17);
+  } else {
+    // Sprint Rover: a low wedge with a solar wing on each side and a small antenna.
+    body.frame('lower', hx * 1.7, hy * 1.2, hz * 1.4, 0.05, mats.paint, 0, -hy * 0.05, -hz * 0.1);
+    body.frame('hood', hx * 1.0, hy * 0.7, hz * 0.7, 0.06, mats.paint, 0, -hy * 0.15, hz * 0.8, 0.1);
+    body.frame('under', hx * 1.9, hy * 0.35, hz * 1.9, 0.03, mats.dark, 0, -hy * 0.95, 0);
+    body.frame('tail', hx * 1.1, hy * 1.0, hz * 0.55, 0.05, mats.paint, 0, hy * 0.2, -hz * 0.78);
+    body.frame('cab', hx * 0.5, hy * 0.6, hz * 0.34, 0.05, mats.accent, 0, hy * 0.7, -hz * 0.28);
+    for (const s of [1, -1]) {
+      body.box(hx * 0.9, 0.03, hz * 0.8, 0.01, panel, s * hx * 1.1, hy * 0.7, -hz * 0.25, 0, 0, -s * 0.12);
+      body.tube([s * hx * 0.5, hy * 0.45, -hz * 0.25], [s * hx * 0.9, hy * 0.62, -hz * 0.25], 0.014, mats.metal);
+    }
+    body.tube([hx * 0.3, hy * 0.8, -hz * 0.85], [hx * 0.3, hy + 0.8, -hz * 0.85], 0.011, mats.metal);
+    body.box(hx * 3.2, 0.03, hz * 0.18, 0.01, mats.accent, 0, -hy * 0.5, hz * 1.02);
+  }
+  // Gold foil on the underside, and lights, on every rover.
+  body.box(hx * 1.4, 0.02, hz * 1.2, 0.01, gold, 0, -hy * 0.72, 0);
+  body.box(0.14, 0.05, 0.03, 0.015, mats.headlight, hx * 0.4, hy * 0.1, hz * 1.04);
+  body.box(0.14, 0.05, 0.03, 0.015, mats.headlight, -hx * 0.4, hy * 0.1, hz * 1.04);
+  body.box(0.1, 0.05, 0.03, 0.015, mats.taillight, hx * 0.4, hy * 0.1, -hz * 1.02);
+  body.box(0.1, 0.05, 0.03, 0.015, mats.taillight, -hx * 0.4, hy * 0.1, -hz * 1.02);
 }
 
 /**

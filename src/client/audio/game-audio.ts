@@ -27,6 +27,10 @@ const VOLUME_KEY = 'blr-volumes';
  * Everything you hear, synthesized live with Web Audio: no audio files, nothing to download.
  * The rules live in shared/audio-model.ts; this file turns them into a node graph.
  */
+/** How much of the engine and the tyre noise is left on the Moon. */
+export const VACUUM_ENGINE = 0.16;
+export const VACUUM_TYRE = 0.4;
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -68,6 +72,8 @@ export class GameAudio {
   private rpm = IDLE_RPM;
   private lastImpactAt = -1;
   private birdTimer = 3;
+  /** On the Moon there is no air: the engine is only a faint hum felt through the chassis, and there is no wind, birds or breeze. */
+  private vacuum = false;
   private hornOn = false;
   private levelBuf = new Float32Array(1024);
 
@@ -92,6 +98,11 @@ export class GameAudio {
   unlock(): void {
     if (!this.ctx) this.build();
     void this.ctx?.resume();
+  }
+
+  setVacuum(on: boolean): void {
+    this.vacuum = on;
+    this.applyVolumes();
   }
 
   toggleMute(): boolean {
@@ -126,7 +137,7 @@ export class GameAudio {
     this.master.gain.setTargetAtTime(this.muted ? 0 : volumeToGain(this.volumes.master), t, 0.04);
     this.engineBus.gain.setTargetAtTime(volumeToGain(this.volumes.engine), t, 0.04);
     this.fxBus.gain.setTargetAtTime(volumeToGain(this.volumes.effects), t, 0.04);
-    this.ambienceBus.gain.setTargetAtTime(volumeToGain(this.volumes.ambience), t, 0.04);
+    this.ambienceBus.gain.setTargetAtTime(this.vacuum ? 0 : volumeToGain(this.volumes.ambience), t, 0.04);
   }
 
   /** Overall output level, 0..1 RMS. Used by tests and debugging. */
@@ -166,7 +177,7 @@ export class GameAudio {
     this.master.gain.value = this.muted ? 0 : volumeToGain(this.volumes.master); // no fade-in click on first start
     this.engineBus.gain.value = volumeToGain(this.volumes.engine);
     this.fxBus.gain.value = volumeToGain(this.volumes.effects);
-    this.ambienceBus.gain.value = volumeToGain(this.volumes.ambience);
+    this.ambienceBus.gain.value = this.vacuum ? 0 : volumeToGain(this.volumes.ambience);
 
     this.noise = this.makeNoise(ctx);
     this.crackle = this.makeCrackle(ctx);
@@ -366,21 +377,23 @@ export class GameAudio {
     this.oscC.frequency.setTargetAtTime(hz * 0.5, t, tc);
     this.wobble.gain.setTargetAtTime(hz * p.wobble * (1.4 - this.rpm), t, 0.1);
     this.engineLp.frequency.setTargetAtTime(p.cutLow + (p.cutHigh - p.cutLow) * (0.3 * this.rpm + 0.7 * load * this.rpm + 0.1), t, 0.08);
-    this.engineGain.gain.setTargetAtTime(p.gain * (0.55 + 0.45 * load) * (0.7 + 0.3 * this.rpm) * (1 + 0.25 * boost), t, 0.06);
+    // In a vacuum the engine is a faint hum through the chassis, not a roar through the air.
+    const air = this.vacuum ? VACUUM_ENGINE : 1;
+    this.engineGain.gain.setTargetAtTime(p.gain * air * (0.55 + 0.45 * load) * (0.7 + 0.3 * this.rpm) * (1 + 0.25 * boost), t, 0.06);
 
     const tyre = tyreSound(s.surface, s.speed, s.groundedWheels);
     this.tyreBp.frequency.setTargetAtTime(tyre.hz, t, 0.08);
     this.tyreBp.Q.setTargetAtTime(tyre.q, t, 0.08);
-    this.tyreGain.gain.setTargetAtTime(tyre.gain, t, 0.08);
+    this.tyreGain.gain.setTargetAtTime(tyre.gain * (this.vacuum ? VACUUM_TYRE : 1), t, 0.08);
     this.crackleGain.gain.setTargetAtTime(tyre.crackle, t, 0.08);
     this.crackleSrc.playbackRate.setTargetAtTime(tyre.crackleRate, t, 0.1);
-    this.windGainNode.gain.setTargetAtTime(windGain(s.speed), t, 0.12);
+    this.windGainNode.gain.setTargetAtTime(this.vacuum ? 0 : windGain(s.speed), t, 0.12);
     this.squealGainNode.gain.setTargetAtTime(squealGain(s.braking, s.speed, s.surface, s.slide ?? 0), t, 0.05);
 
     this.birdTimer -= dt;
     if (this.birdTimer <= 0) {
       this.birdTimer = 4 + Math.random() * 8;
-      this.chirp();
+      if (!this.vacuum) this.chirp(); // nothing sings on the Moon
     }
   }
 

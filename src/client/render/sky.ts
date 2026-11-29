@@ -29,6 +29,7 @@ const fragment = /* glsl */ `
   uniform vec3 uMid;
   uniform vec3 uZenith;
   uniform float uTime;
+  uniform float uLunar;
   varying vec3 vDir;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -46,6 +47,39 @@ const fragment = /* glsl */ `
 
   void main() {
     vec3 d = normalize(vDir);
+    if (uLunar > 0.5) {
+      // The Moon: no air, so a black sky with stars, the Earth, and a hard white sun.
+      vec3 col = vec3(0.0);
+      vec3 g = floor(d * 170.0);
+      float st = hash(g.xy * 1.37 + g.z * 7.31);
+      float star = step(0.9962, st);
+      col += vec3(0.85, 0.9, 1.0) * star * (0.4 + 0.6 * hash(g.zx + 3.0));
+      // The Earth, big and blue and half lit, hanging low over one horizon.
+      vec3 E = normalize(vec3(-0.46, 0.38, 0.8));
+      float R = 0.07;
+      float ce = dot(d, E);
+      if (ce > cos(R)) {
+        vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), E));
+        vec3 b = cross(E, t);
+        vec2 q = vec2(dot(d, t), dot(d, b)) / sin(R);
+        float rr = dot(q, q);
+        if (rr < 1.0) {
+          vec3 n = normalize(t * q.x + b * q.y + E * sqrt(1.0 - rr));
+          float lit = clamp(dot(n, uSunDir) * 1.3 + 0.25, 0.04, 1.0);
+          float cl = fbm(q * 3.2 + 4.0);
+          float land = fbm(q * 2.1 + 11.0);
+          vec3 surf = mix(vec3(0.06, 0.22, 0.6), vec3(0.3, 0.42, 0.2), smoothstep(0.52, 0.62, land));
+          surf = mix(surf, vec3(0.95), smoothstep(0.55, 0.78, cl) * 0.85);
+          col = surf * lit + vec3(0.25, 0.45, 1.0) * pow(rr, 7.0) * 0.6 * (0.3 + lit);
+        }
+      }
+      float sd = dot(d, uSunDir);
+      col += vec3(1.0, 0.98, 0.92) * smoothstep(0.9992, 0.9998, sd) * 9.0;
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      return;
+    }
     float h = clamp(d.y, 0.0, 1.0);
     vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.2, h));
     col = mix(col, uZenith, smoothstep(0.12, 0.9, h));
@@ -94,6 +128,7 @@ export function createSky(): Sky {
       uMid: { value: SKY_COLORS.mid },
       uZenith: { value: SKY_COLORS.zenith },
       uTime: { value: 0 },
+      uLunar: { value: 0 },
     },
   });
   const geo = new THREE.SphereGeometry(50, 32, 16);

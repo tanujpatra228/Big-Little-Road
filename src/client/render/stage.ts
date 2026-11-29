@@ -92,6 +92,8 @@ export interface Stage {
   resize(): void;
   /** Keep the shadow window centred on `target`, snapped to shadow texels so shadows do not shimmer. */
   followSun(target: THREE.Vector3): void;
+  /** The look of the place: Earth's warm sky and haze, or the Moon's black sky, white sun and no air to see through. */
+  setAtmosphere(kind: 'earth' | 'moon'): void;
   render(dt: number): void;
 }
 
@@ -122,7 +124,8 @@ export function createStage(params: URLSearchParams): Stage {
   scene.environmentIntensity = 0.55;
   pmrem.dispose();
 
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x8d7550, 0.5));
+  const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x8d7550, 0.5);
+  scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xffd6a0, 3.0);
   sun.castShadow = true;
@@ -236,6 +239,20 @@ export function createStage(params: URLSearchParams): Stage {
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);
       composer?.setSize(innerWidth, innerHeight);
+    },
+    setAtmosphere(kind) {
+      const moon = kind === 'moon';
+      sky.material.uniforms.uLunar!.value = moon ? 1 : 0;
+      scene.fog = moon ? null : new THREE.FogExp2(SKY_COLORS.fog, 0.0042); // no air to see through on the Moon
+      renderer.setClearColor(moon ? 0x000000 : SKY_COLORS.horizon);
+      // Earthshine and a hard white sun: the shadows are black and sharp.
+      hemi.color.set(moon ? 0x8fb4ff : 0xcfe0ff);
+      hemi.groundColor.set(moon ? 0x1c1c1e : 0x8d7550);
+      hemi.intensity = moon ? 0.07 : 0.5;
+      sun.color.set(moon ? 0xffffff : 0xffd6a0);
+      sun.intensity = moon ? 3.6 : 3.0;
+      sun.shadow.radius = moon ? 1 : 3;
+      scene.environmentIntensity = moon ? 0.03 : 0.55;
     },
     followSun(target) {
       const texel = (SHADOW_HALF * 2) / sun.shadow.mapSize.x;

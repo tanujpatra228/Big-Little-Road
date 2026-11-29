@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
+import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
 import { generateBoulders } from '../shared/boulders';
@@ -68,6 +69,8 @@ async function boot(): Promise<void> {
   const { scene, camera } = stage;
   // Which map this is. The room has the last word: joining a room on another map reloads into that map.
   const map: MapDef = mapById(parseMapId(params.get('map')))!;
+  const lunar = !!map.lunar;
+  stage.setAtmosphere(lunar ? 'moon' : 'earth');
   const SPAWN = map.spawn;
   const SPAWN_YAW = map.spawn.yaw ?? 0;
   const terrain = generateTerrain(map.seed, map);
@@ -101,15 +104,17 @@ async function boot(): Promise<void> {
 
   // Browsers only start audio after a gesture, so unlock on the first key, click or touch.
   const audio = new GameAudio();
+  audio.setVacuum(lunar);
   const audioPanel = new AudioPanel(audio);
   const unlock = (): void => audio.unlock();
   for (const ev of ['keydown', 'pointerdown', 'touchstart'] as const) addEventListener(ev, unlock, { passive: true });
 
   const specs: Record<CarRole, CarSpec> = {
-    scout: cloneSpec(CARS.scout),
-    hauler: cloneSpec(CARS.hauler),
-    relay: cloneSpec(CARS.relay),
-    f1: cloneSpec(CARS.f1),
+    // On the Moon the cars are the lunar rovers: the same four roles, tuned for a sixth of the gravity.
+    scout: cloneSpec((lunar ? LUNAR_CARS : CARS).scout),
+    hauler: cloneSpec((lunar ? LUNAR_CARS : CARS).hauler),
+    relay: cloneSpec((lunar ? LUNAR_CARS : CARS).relay),
+    f1: cloneSpec((lunar ? LUNAR_CARS : CARS).f1),
   };
   let role: CarRole = 'scout';
   let vehicle: Vehicle;
@@ -187,7 +192,7 @@ async function boot(): Promise<void> {
       )
     : null;
 
-  const hud = new Hud(switchCar);
+  const hud = new Hud(switchCar, lunar ? { scout: specs.scout.label, hauler: specs.hauler.label, relay: specs.relay.label, f1: specs.f1.label } : undefined);
 
   // ---- Multiplayer: every browser drives its own car; the room just relays poses.
   const remotes = new Map<string, RemoteCar>();
@@ -221,7 +226,7 @@ async function boot(): Promise<void> {
     const existing = remotes.get(p.id);
     if (existing) existing.setRole(p.role);
     else {
-      const rc = new RemoteCar(scene, pw, p);
+      const rc = new RemoteCar(scene, pw, p, specs);
       rc.onTransform = () => {
         const to = rc.position.clone().sub(camera.position);
         const d = to.length();

@@ -38,6 +38,8 @@ export class EffectsController {
   private scaleNow = 1;
 
   constructor(private readonly d: EffectsDeps) {
+    // Dust thrown up on the Moon arcs six times as high and hangs six times as long.
+    this.soft.gravityScale = this.glow.gravityScale = (d.terrain.gravity ?? 9.81) / 9.81;
     this.softLayer = new ParticleLayer(d.scene, SOFT_CAPACITY, false);
     this.glowLayer = new ParticleLayer(d.scene, GLOW_CAPACITY, true);
     this.markMesh = new SkidMarkMesh(d.scene, d.terrain, MARK_CAPACITY);

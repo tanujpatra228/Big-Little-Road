@@ -787,7 +787,7 @@ describe('the room map', () => {
   it('asking for the map it is already on says nothing; an unknown map is refused to the sender only', () => {
     const room = two();
     expect(room.message('c1', { type: 'map', id: 'backyard' }, 100).out).toEqual([]);
-    const r = room.message('c1', { type: 'map', id: 'moon' }, 100);
+    const r = room.message('c1', { type: 'map', id: 'venus' }, 100);
     expect(maps(r, 'c1')[0]).toMatchObject({ id: 'backyard', reason: expect.stringMatching(/no such map/i) });
     expect(maps(r, 'c2')).toHaveLength(0);
     expect(room.map).toBe('backyard');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CARS, CAR_ORDER, type CarRole } from '../src/shared/cars';
+import { LUNAR_CARS } from '../src/shared/lunar-cars';
 import { FRAME_IDS, REGION_IDS } from '../src/shared/transform-anim';
 import { buildCar } from '../src/client/render/car-builder';
 
@@ -62,5 +63,34 @@ describe.each(CAR_ORDER)('%s model parts', (role) => {
     expect(model.badges.length).toBe(2);
     expect(model.group.children).toContain(model.bodyGroup);
     expect(model.wheels.length).toBe(4);
+  });
+});
+
+describe.each(CAR_ORDER)('%s lunar rover model', (role) => {
+  const spec = LUNAR_CARS[role];
+  const model = buildCar(spec);
+
+  it('is a different model from the Earth car, painted white with the role colour as the accent', () => {
+    const earth = buildCar(CARS[role]);
+    const count = (m: typeof model): number => m.bodyGroup.children.reduce((n, c) => n + ((c as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).count, 0);
+    expect(count(model)).not.toBe(count(earth));
+    expect(model.materials.paint.color.getHex()).toBe(0xe9e9ec);
+    expect(model.materials.accent.color.getHex()).toBe(spec.color);
+  });
+
+  it('has all five big boxes, a top, a front and a rear, and four wheels', () => {
+    expect(model.parts.frames.size).toBe(FRAME_IDS.length);
+    for (const id of FRAME_IDS) for (const n of model.parts.frames.get(id)!.size) expect(n).toBeGreaterThan(0.01);
+    expect(model.parts.details.top.length).toBeGreaterThan(0);
+    expect(model.parts.details.front.length).toBeGreaterThan(0);
+    expect(model.parts.details.rear.length).toBeGreaterThan(0);
+    expect(model.wheels.length).toBe(4);
+  });
+
+  it('fits inside the car it replaces (so the wheels, the camera and the hit boxes stay right)', () => {
+    const box = new THREE.Box3().setFromObject(model.bodyGroup);
+    expect(box.max.x).toBeLessThan(spec.half.x * 1.9);
+    expect(box.min.z).toBeGreaterThan(-spec.half.z * 1.3);
+    expect(box.max.z).toBeLessThan(spec.half.z * 1.3);
   });
 });

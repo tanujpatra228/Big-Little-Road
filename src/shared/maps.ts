@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally';
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -35,6 +35,8 @@ export interface MapDef {
   /** Where cars start, and which way they face (0 faces +z). */
   spawn: { x: number; z: number; yaw?: number };
   features: MapFeatures;
+  /** The Moon: lunar gravity, the rover fleet, a black sky, no air to hear. */
+  lunar?: boolean;
   /** The race track laid on this map (an id from tracks.ts), if there is one. */
   track?: string;
 }
@@ -98,7 +100,19 @@ export const RALLY_MAP: MapDef = {
   track: 'rally',
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP];
+export const MOON_MAP: MapDef = {
+  id: 'moon',
+  name: 'The Moon',
+  blurb: 'Craters and grey dust under a black sky, at a sixth of Earth\'s gravity. You drive lunar rovers: they start slow, stop slowly and hang in the air.',
+  size: 450,
+  points: 513,
+  seed: 1969,
+  spawn: { x: 0, z: 0, yaw: 0 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  lunar: true,
+};
+
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;

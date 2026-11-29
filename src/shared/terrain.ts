@@ -1,4 +1,6 @@
 import { createNoise } from './noise';
+import { mulberry32 } from './rng';
+import { LUNAR_GRAVITY } from './lunar-cars';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
 import { FEATURE_REACH, TrackField, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
@@ -23,6 +25,8 @@ export interface Terrain {
   platforms?: ReadonlyArray<{ x: number; z: number; r: number; height: number }>;
   /** Where grass grows, when it is not the whole map: a circle. Big maps keep grass to where it is looked at. */
   grassRegion?: { x: number; z: number; r: number };
+  /** True for the Moon: no grass, no hedge, a black sky. */
+  lunar?: boolean;
   /** Gravity on this map, m/s squared. Earth's 9.81 if left out; the Moon is 1.62. */
   gravity?: number;
   /** The edge rises into a fence the physics also holds with an invisible wall, so even a very fast car cannot launch over it. */
@@ -75,8 +79,83 @@ const mask = (zone: Zone, x: number, z: number, feather: number): number => {
  */
 export function generateTerrain(seed: number, map?: MapDef): Terrain {
   if (map && map.id === 'field') return generateField(seed, map);
+  if (map && map.lunar) return generateMoon(seed, map);
   if (map && map.track) return generateTrackMap(seed, map);
   return generateBackyard(seed);
+}
+
+/** A crater: a bowl, a raised rim and a skirt of ejecta. Positions and sizes come from the seed. */
+export interface Crater {
+  x: number;
+  z: number;
+  r: number;
+  depth: number;
+  rim: number;
+}
+
+/** The craters of a lunar map, deterministic from its seed, none on the landing pad and none sitting on another. */
+export function moonCraters(seed: number, map: MapDef): Crater[] {
+  const rand = mulberry32(seed ^ 0x5bd1e995);
+  const half = map.size / 2 - 30;
+  const out: Crater[] = [];
+  for (let tries = 0; tries < 600 && out.length < 34; tries++) {
+    const r = 7 + 38 * Math.pow(rand(), 2.2); // many small, a few big
+    const x = (rand() * 2 - 1) * (half - r);
+    const z = (rand() * 2 - 1) * (half - r);
+    if (Math.hypot(x - map.spawn.x, z - map.spawn.z) < r + 48) continue; // the landing pad stays flat
+    if (out.some((c) => Math.hypot(c.x - x, c.z - z) < (c.r + r) * 0.9)) continue;
+    out.push({ x, z, r, depth: r * (0.16 + rand() * 0.06), rim: r * (0.05 + rand() * 0.03) });
+  }
+  return out;
+}
+
+/** Height a crater adds at distance d from its centre. */
+function craterHeight(c: Crater, d: number): number {
+  const u = d / c.r;
+  if (u >= 2.4) return 0;
+  const bowl = u < 1 ? -c.depth * (1 - u * u) * (1 - 0.25 * u * u) : 0;
+  const rim = c.rim * Math.exp(-(((u - 1.06) / 0.2) ** 2));
+  const ejecta = u > 1.1 ? c.rim * 0.35 * Math.exp(-(u - 1.1) / 0.55) : 0;
+  return bowl + rim + ejecta;
+}
+
+/**
+ * The Moon: a grey plain of dust with craters, a flat landing pad at the spawn, rocky crater rims, and a wall round
+ * the edge instead of a hedge. Lunar gravity is a property of the ground, so the physics world takes it from here.
+ */
+function generateMoon(seed: number, map: MapDef): Terrain {
+  const noise = createNoise(seed);
+  const craters = moonCraters(seed, map);
+  const half = map.size / 2;
+  const n = map.points;
+  const cell = map.size / (n - 1);
+  const heights = new Float32Array(n * n);
+  const surfaces = new Uint8Array(n * n);
+  const pad: Zone = { x: map.spawn.x, z: map.spawn.z, r: 40 };
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const x = -half + col * cell;
+      const z = -half + row * cell;
+      let h = noise(x * 0.008, z * 0.008, 3) * 2.4 + noise(x * 0.03, z * 0.03, 2) * 0.55 + noise(x * 0.12, z * 0.12, 2) * 0.08;
+      let rocky = 0;
+      for (const c of craters) {
+        const d = Math.hypot(x - c.x, z - c.z);
+        if (d > c.r * 2.4) continue;
+        h += craterHeight(c, d);
+        const u = d / c.r;
+        if (u > 0.92 && u < 1.25) rocky = Math.max(rocky, 1 - Math.abs(u - 1.08) / 0.17);
+      }
+      const p = mask(pad, x, z, 14);
+      h = h * (1 - p) + 0.3 * p;
+      const edge = Math.max(Math.abs(x), Math.abs(z));
+      h += smooth(half - 5.5, half - 2.5, edge) * 12;
+      heights[row * n + col] = h;
+      const rough = noise(x * 0.4, z * 0.4, 2);
+      surfaces[row * n + col] = rocky > 0.35 && rough > -0.1 && p < 0.1 ? Surface.Rock : Surface.Regolith;
+    }
+  }
+  const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], fenced: true, gravity: LUNAR_GRAVITY, lunar: true };
 }
 
 /** The proving ground: gently rolling grass, a paved apron where cars start, a sand patch and a mud patch. */
