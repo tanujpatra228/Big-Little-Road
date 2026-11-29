@@ -13,6 +13,22 @@ export interface TrackVertex {
   r: number;
 }
 
+/** Something built into the road, placed `at` metres after the start line. All of them are shaped in the ground itself. */
+export type TrackFeature =
+  /** A table jump: a ramp up, a flat top, a slope down. Across the road and a little beyond it. */
+  | { kind: 'jump'; at: number; up: number; top: number; down: number; height: number }
+  /** A dip full of mud: it slows everything, the Hauler least. Wide enough that going round on the grass costs as much. */
+  | { kind: 'mud'; at: number; length: number }
+  /** A ford: a dip below the waterline, so water on the road, and the slowest ground there is. */
+  | { kind: 'water'; at: number; length: number }
+  /**
+   * A gap jump across a ford. In the middle lane (`lane` metres wide) a ramp rises `height` over `up` metres
+   * and ends at a lip, then `pit` metres of water, then a bank back up to the road over `bank` metres. A car
+   * fast enough flies across; a slower one drops into the water. The rest of the road is the ford itself,
+   * the slow way round.
+   */
+  | { kind: 'gap'; at: number; up: number; height: number; pit: number; bank: number; lane: number };
+
 export interface TrackDef {
   id: string;
   name: string;
@@ -24,6 +40,54 @@ export interface TrackDef {
   start: { x: number; z: number };
   /** A pit box beside the road this far after the line, on the inside of the loop. */
   pit?: { ahead: number };
+  /** What the road is made of. Tarmac if left out. */
+  surface?: 'tarmac' | 'dirt';
+  /** Jumps, mud pits and fords. */
+  features?: readonly TrackFeature[];
+}
+
+const smoothstep = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** How far each feature reaches either side of the road's edge. A pit is wide so the grass beside it is no way round. */
+export const FEATURE_REACH = { jump: 5, mud: 13, water: 13, gap: 13 } as const;
+/** The lowest the floor of a ford goes, as a drop from the road: 0.4 m under the waterline (the road is at 0.2, the water at -1.2). */
+export const FORD_DROP = 1.8;
+export const MUD_DROP = 0.65;
+
+export function featureLength(f: TrackFeature): number {
+  if (f.kind === 'jump') return f.up + f.top + f.down;
+  if (f.kind === 'gap') return f.up + f.pit + f.bank;
+  return f.length;
+}
+
+/**
+ * The change a feature makes to the ground, `u` metres into it, as a height added to the road. Zero outside it.
+ * A jump's ramp is a straight slope with only its very foot softened, so it launches a car off its lip.
+ */
+export function featureHeight(f: TrackFeature, u: number, lateral = 0): number {
+  const len = featureLength(f);
+  if (u < 0 || u > len) return 0;
+  if (f.kind === 'gap') {
+    // Outside the lane the whole length is a ford; in the lane it is the ramp, the gap and the bank.
+    const ford = -FORD_DROP * smoothstep(0, 7, u) * (1 - smoothstep(len - 7, len, u));
+    const inLane = Math.abs(lateral) < f.lane / 2 + 1.5 ? 1 - smoothstep(f.lane / 2, f.lane / 2 + 1.5, Math.abs(lateral)) : 0;
+    let lane: number;
+    if (u < f.up) lane = f.height * (u / f.up) * smoothstep(0, 1.5, u);
+    else if (u < f.up + f.pit) lane = f.height + (-FORD_DROP - f.height) * smoothstep(f.up, f.up + 1.2, u);
+    else lane = -FORD_DROP * (1 - (u - f.up - f.pit) / f.bank);
+    return ford + (lane - ford) * inLane;
+  }
+  if (f.kind === 'jump') {
+    if (u < f.up) return f.height * (u / f.up) * smoothstep(0, 1.5, u);
+    if (u < f.up + f.top) return f.height;
+    return f.height * (1 - (u - f.up - f.top) / f.down);
+  }
+  const edge = 7;
+  const depth = f.kind === 'mud' ? MUD_DROP : FORD_DROP;
+  return -depth * smoothstep(0, edge, u) * (1 - smoothstep(f.length - edge, f.length, u));
 }
 
 export interface PathPoint {
@@ -296,7 +360,37 @@ export const SPEEDWAY: TrackDef = {
   ],
 };
 
-export const TRACKS: readonly TrackDef[] = [SPEEDWAY];
+
+/**
+ * The Dirt Circuit: a rougher loop of about 1.56 km on packed dirt, 12 m wide, with a mud pit and a jump on
+ * the start straight, a ford, a gap jump that only a boosted car clears, and a bigger table jump. See docs/features/dirt-circuit.md.
+ */
+export const DIRT_CIRCUIT: TrackDef = {
+  id: 'dirt',
+  name: 'Dirt Circuit',
+  width: 12,
+  start: { x: -100, z: -205 },
+  surface: 'dirt',
+  vertices: [
+    { x: -225, z: -205, r: 50 },
+    { x: 225, z: -205, r: 55 },
+    { x: 225, z: 60, r: 40 },
+    { x: 110, z: 130, r: 30 },
+    { x: 120, z: 215, r: 30 },
+    { x: -140, z: 215, r: 40 },
+    { x: -225, z: 20, r: 45 },
+  ],
+  features: [
+    { kind: 'mud', at: 60, length: 26 },
+    { kind: 'jump', at: 150, up: 8, top: 4, down: 10, height: 1.1 },
+    { kind: 'water', at: 400, length: 22 },
+    // The boost-only shortcut: a Scout at boost speed flies the 26 m gap, anything slower drops into the water.
+    { kind: 'gap', at: 915, up: 12, height: 1.6, pit: 26, bank: 10, lane: 5 },
+    { kind: 'jump', at: 1290, up: 12, top: 8, down: 14, height: 1.7 },
+  ],
+};
+
+export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT];
 
 export function trackById(id: string): TrackDef | undefined {
   return TRACKS.find((t) => t.id === id);

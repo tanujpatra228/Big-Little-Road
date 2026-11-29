@@ -33,9 +33,9 @@ const terrainAlbedo = /* glsl */ `
   float wig = (t_noise(p * 1.3) - 0.5) * 0.5 + (t_noise(p * 4.0) - 0.5) * 0.18;
   vec4 wa = smoothstep(0.4, 0.6, vW0 + wig);
   vec4 wb = smoothstep(0.4, 0.6, vW1 + wig);
-  float wc = smoothstep(0.4, 0.6, vW2 + wig); // Tarmac has a weight channel of its own: the eight above are full
-  float tot = dot(wa, vec4(1.0)) + dot(wb, vec4(1.0)) + wc;
-  if (tot < 0.05) { wa = vW0; wb = vW1; wc = vW2; tot = dot(wa, vec4(1.0)) + dot(wb, vec4(1.0)) + wc; } // never go black
+  vec2 wc = smoothstep(0.4, 0.6, vW2 + wig); // Tarmac and Dirt have weight channels of their own: the eight above are full
+  float tot = dot(wa, vec4(1.0)) + dot(wb, vec4(1.0)) + wc.x + wc.y;
+  if (tot < 0.05) { wa = vW0; wb = vW1; wc = vW2; tot = dot(wa, vec4(1.0)) + dot(wb, vec4(1.0)) + wc.x + wc.y; } // never go black
   wa /= max(tot, 1e-4); wb /= max(tot, 1e-4); wc /= max(tot, 1e-4);
 
   // Each pixel is almost always one surface, so only the patterns it actually has are worked out.
@@ -63,8 +63,16 @@ const terrainAlbedo = /* glsl */ `
 
   // Tarmac: dark asphalt, a fine grain, faint polished lines where the tyres run.
   vec3 tarmac = vec3(0.0);
-  if (wc > MIN_W) {
+  if (wc.x > MIN_W) {
     tarmac = uTarmac * (0.9 + (nHi - 0.5) * 0.2 + (t_noise(p * 14.0) - 0.5) * 0.12 + (nMid - 0.5) * 0.08);
+  }
+
+  // Dirt: packed earth with ruts along the way of travel, pale dust and stones.
+  vec3 dirt = vec3(0.0);
+  if (wc.y > MIN_W) {
+    float rut = sin(p.x * 0.9 + nLow * 6.0) * 0.5 + 0.5;
+    float stones = t_noise(p * 9.0) * 0.6 + t_noise(p * 21.0) * 0.4;
+    dirt = uDirt * (0.86 + nMid * 0.2 + stones * 0.14 - 0.06 * rut) * (0.95 + (nHi - 0.5) * 0.1);
   }
 
   // Sand: ripples and speckle.
@@ -111,7 +119,7 @@ const terrainAlbedo = /* glsl */ `
   }
 
   col = grass * wa.x + patio * wa.y + sand * wa.z + mud * wa.w
-      + rock * wb.x + bed * wb.y + gravel * wb.z + hedge * wb.w + tarmac * wc;
+      + rock * wb.x + bed * wb.y + gravel * wb.z + hedge * wb.w + tarmac * wc.x + dirt * wc.y;
   gloss = mudWet * wa.w;
 `;
 
@@ -140,11 +148,11 @@ const terrainBakedColor = /* glsl */ `
   gloss = vW0.w > 0.01 ? vW0.w * smoothstep(0.45, 0.65, t_noise(p * 0.32 + 7.0)) : 0.0;
 `;
 
-const surfaceUniforms = 'uniform vec3 uGrassA; uniform vec3 uGrassB; uniform vec3 uPatio; uniform vec3 uSand; uniform vec3 uMud; uniform vec3 uRock; uniform vec3 uGravel; uniform vec3 uTarmac;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying float vW2;\nvarying vec3 vWP;\n';
+const surfaceUniforms = 'uniform vec3 uGrassA; uniform vec3 uGrassB; uniform vec3 uPatio; uniform vec3 uSand; uniform vec3 uMud; uniform vec3 uRock; uniform vec3 uGravel; uniform vec3 uTarmac; uniform vec3 uDirt;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec2 vW2;\nvarying vec3 vWP;\n';
 
 const surfaceColours = (): Record<string, { value: THREE.Color }> => {
   const colour = (hex: number): { value: THREE.Color } => ({ value: new THREE.Color(hex) });
-  return { uGrassA: colour(0x5d9235), uGrassB: colour(0x86b648), uPatio: colour(0xcfc6b2), uSand: colour(0xe9cf8e), uMud: colour(0x5a3b24), uRock: colour(0xa3a39f), uGravel: colour(0xb8ae98), uTarmac: colour(0x3a3c41) };
+  return { uGrassA: colour(0x5d9235), uGrassB: colour(0x86b648), uPatio: colour(0xcfc6b2), uSand: colour(0xe9cf8e), uMud: colour(0x5a3b24), uRock: colour(0xa3a39f), uGravel: colour(0xb8ae98), uTarmac: colour(0x3a3c41), uDirt: colour(0x9a6e45) };
 };
 
 /** Whether the terrain colour is baked, and what the bake cost. Read and switched from the F3 panel. */
@@ -164,7 +172,7 @@ function makeTerrainMaterial(bake: THREE.Texture | null, half: number): { materi
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, surfaceColours(), { uBake: { value: bake }, uHalf: { value: half }, uBakeOn });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aW0;\nattribute vec4 aW1;\nattribute float aW2;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying float vW2;\nvarying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aW0;\nattribute vec4 aW1;\nattribute vec2 aW2;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec2 vW2;\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW0 = aW0; vW1 = aW1; vW2 = aW2; vWP = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uBake; uniform float uHalf; uniform float uBakeOn;\n' + surfaceUniforms + terrainHelpers)
@@ -206,7 +214,7 @@ function bakeTerrainColour(renderer: THREE.WebGLRenderer, geo: THREE.BufferGeome
     uniforms: surfaceColours(),
     side: THREE.DoubleSide,
     blending: THREE.NoBlending,
-    vertexShader: `attribute vec4 aW0; attribute vec4 aW1; attribute float aW2; varying vec4 vW0; varying vec4 vW1; varying float vW2; varying vec3 vWP;
+    vertexShader: `attribute vec4 aW0; attribute vec4 aW1; attribute vec2 aW2; varying vec4 vW0; varying vec4 vW1; varying vec2 vW2; varying vec3 vWP;
       void main() { vW0 = aW0; vW1 = aW1; vW2 = aW2; vWP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp float;
       ${surfaceUniforms.replace(/\\n/g, '\n')}
@@ -251,7 +259,7 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
   const colors = new Float32Array(n * n * 3);
   const w0 = new Float32Array(n * n * 4);
   const w1 = new Float32Array(n * n * 4);
-  const w2 = new Float32Array(n * n);
+  const w2 = new Float32Array(n * n * 2); // Tarmac, Dirt
   const rand = mulberry32(terrain.seed ^ 0x9e3779b9);
 
   const h = (row: number, col: number): number =>
@@ -267,9 +275,13 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
       positions[i * 3 + 2] = z;
 
       // One-hot surface weights; the hedge replaces whatever is at the fence.
-      const slot = Math.max(Math.abs(x), Math.abs(z)) > half - 7 ? HEDGE : (terrain.surfaces[i] ?? 0);
-      if (slot === Surface.Tarmac) w2[i] = 1; // its own channel: slot 7 of the other eight is the hedge
-      else (slot < 4 ? w0 : w1)[i * 4 + (slot % 4)] = 1;
+      const isHedge = Math.max(Math.abs(x), Math.abs(z)) > half - 7;
+      const surface = terrain.surfaces[i] ?? 0;
+      // Tarmac and Dirt have channels of their own (slot 7 of the other eight is the hedge, so they cannot share it).
+      if (isHedge) w1[i * 4 + (HEDGE % 4)] = 1;
+      else if (surface === Surface.Tarmac) w2[i * 2] = 1;
+      else if (surface === Surface.Dirt) w2[i * 2 + 1] = 1;
+      else (surface < 4 ? w0 : w1)[i * 4 + (surface % 4)] = 1;
 
       // Baked occlusion: dips are darker, bumps a little brighter.
       const avg = (h(row - 1, col) + h(row + 1, col) + h(row, col - 1) + h(row, col + 1)) / 4;
@@ -295,7 +307,7 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('aW0', new THREE.BufferAttribute(w0, 4));
   geo.setAttribute('aW1', new THREE.BufferAttribute(w1, 4));
-  geo.setAttribute('aW2', new THREE.BufferAttribute(w2, 1));
+  geo.setAttribute('aW2', new THREE.BufferAttribute(w2, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 

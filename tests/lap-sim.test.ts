@@ -3,7 +3,7 @@ import { initRapier } from '../src/client/physics/world';
 import { Surface } from '../src/shared/surfaces';
 import { flatTerrain } from './flat-world';
 import { closedPath, lineArcLine, runLap, speedProfile, straightZones, type SimTrack } from './lap-sim';
-import { BOOST_MIN_STRAIGHT, cornerZones, provingLoop, referenceCircuit, speedwayTrack } from './lap-tracks';
+import { BOOST_MIN_STRAIGHT, cornerZones, dirtTrack, provingLoop, referenceCircuit, speedwayTrack } from './lap-tracks';
 import { raceById } from '../src/shared/races';
 
 beforeAll(initRapier);
@@ -132,4 +132,17 @@ describe('the par times of the Speedway', () => {
     expect(gain).toBeGreaterThan(0.03);
     expect(gain).toBeLessThan(0.08);
   }, 120000);
+});
+
+describe('the par times of the Dirt Circuit', () => {
+  const ALAT = { scout: 15.8, relay: 12.5, hauler: 9.0 } as const;
+  const def = raceById('dirt')!;
+  for (const role of ['scout', 'relay', 'hauler'] as const) {
+    it(`the ${role}'s plain standing lap is within 2% of its recorded par`, () => {
+      const r = runLap(dirtTrack(role), role, { policy: 'plain', aLat: ALAT[role], maxSeconds: 400 });
+      expect(r.time).not.toBeNull();
+      expect(r.flipped).toBe(false);
+      expect(Math.abs(r.time! - def.lapPar[role]) / def.lapPar[role]).toBeLessThan(0.02);
+    }, 180000);
+  }
 });

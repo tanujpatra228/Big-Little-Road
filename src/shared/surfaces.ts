@@ -8,6 +8,8 @@ export enum Surface {
   Gravel = 6,
   /** Racing asphalt: the grippiest ground. Race tracks are laid in it. */
   Tarmac = 7,
+  /** Packed earth: between grass and gravel. Off-road race tracks are laid in it. */
+  Dirt = 8,
 }
 
 export const SURFACE_NAMES: Record<Surface, string> = {
@@ -19,6 +21,7 @@ export const SURFACE_NAMES: Record<Surface, string> = {
   [Surface.Water]: 'Water',
   [Surface.Gravel]: 'Gravel',
   [Surface.Tarmac]: 'Tarmac',
+  [Surface.Dirt]: 'Dirt',
 };
 
 export interface SurfaceProps {
@@ -42,6 +45,8 @@ export const SURFACE_PROPS: Record<Surface, SurfaceProps> = {
   [Surface.Gravel]: { grip: 0.75, drag: 0.4, traction: 0.85 },
   // Race asphalt: a little more grip than the patio's pavers, and as free-rolling.
   [Surface.Tarmac]: { grip: 1.2, drag: 0.02, traction: 1.0 },
+  // Packed dirt: a little less grip than grass, a little more drag, and it lets a tail swing (SLIDABLE_GRIP is 0.68).
+  [Surface.Dirt]: { grip: 0.9, drag: 0.1, traction: 0.97 },
 };
 
 /** Per-car multipliers on top of the surface table. 1 means no change. */

@@ -21,6 +21,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Baked terrain colour](terrain-bake.md): the ground's colour is drawn once into a texture instead of per pixel per frame; switchable in F3 to compare.
 - [Maps](maps.md): the game can have more than one place; the backyard plus a big Proving Ground, chosen in the panel and held by the room.
 - [Races](races.md): the race runtime on the Proving Ground: countdown, gates, 3 laps, positions, results, personal nitro tanks, class and mixed races.
+- [The Dirt Circuit](dirt-circuit.md): the off-road track: a mud pit, two jumps, a ford and a boost-only gap jump, on a new Dirt surface; plus the fix that lets cars keep their speed flying over water.
 - [The Speedway](speedway.md): the first built track, 1.56 km of tarmac with five boost straights, kerbs, a start line, a pit box, par laps from the simulator.
 - [The lap simulator](lap-simulator.md): a scripted driver on the real physics: par lap times per car, what boost buys, and the finding that drifting is never faster than gripping here.
 - [Signal web](signal-web.md): radio range from the base and Relay trucks, lag, failsafe, the room switch, and the hibernation bug it found.

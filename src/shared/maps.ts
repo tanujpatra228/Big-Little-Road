@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway';
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -74,7 +74,19 @@ export const SPEEDWAY_MAP: MapDef = {
   track: 'speedway',
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP];
+export const DIRT_MAP: MapDef = {
+  id: 'dirt',
+  name: 'Dirt Circuit',
+  blurb: 'A rough dirt loop of about 1.5 km with mud pits, a ford and jumps. The Hauler is at home here.',
+  size: 560,
+  points: 513,
+  seed: 16180,
+  spawn: { x: -110, z: -205, yaw: Math.PI / 2 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  track: 'dirt',
+};
+
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;

@@ -1,6 +1,6 @@
 import type { CarRole } from './cars';
 import type { MapId } from './maps';
-import { SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
+import { DIRT_CIRCUIT, SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
 
 /**
  * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
@@ -102,7 +102,21 @@ const SPEEDWAY_RACE: RaceDef = {
   pit: pitBox(SPEEDWAY) ?? undefined,
 };
 
-export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE];
+/** The Dirt Circuit: mud, jumps, a ford and a boost-only gap, all in one lap. */
+const DIRT_PATH = startPath(DIRT_CIRCUIT, 2);
+const DIRT_START = DIRT_PATH.pts[0]!;
+const DIRT_RACE: RaceDef = {
+  id: 'dirt',
+  name: 'Dirt Circuit',
+  blurb: 'Three laps of mud, jumps and a ford. A boosted Scout can fly the gap; everyone else takes the water.',
+  map: 'dirt',
+  laps: 3,
+  startYaw: Math.atan2(DIRT_START.hx, DIRT_START.hz),
+  lapPar: { scout: 82.9, relay: 91.9, hauler: 140.5 },
+  gates: gatesAlong(DIRT_PATH, 50, 12),
+};
+
+export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE];
 
 export function raceById(id: string): RaceDef | undefined {
   return RACES.find((r) => r.id === id);

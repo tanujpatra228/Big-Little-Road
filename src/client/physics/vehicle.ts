@@ -13,6 +13,9 @@ import type { PhysicsWorld } from './world';
 const WHEELS = 4;
 export const FLIP_RESET_SECONDS = 10;
 const FIXED_STEP = 1 / 60;
+/** The most a wheel in the air is slowed by, per second: air, not the ground below. */
+const AIR_DRAG = 0.15;
+
 /** After switching car, over-speed drag is a quarter strength for this many seconds. */
 export const MOMENTUM_GRACE_SECONDS = 1.5;
 const MOMENTUM_GRACE_DRAG = 0.25;
@@ -195,7 +198,9 @@ export class Vehicle {
       const props = resolveSurface(s, spec.surfaces);
       grip += props.grip / WHEELS;
       rawGrip += SURFACE_PROPS[s].grip / WHEELS;
-      drag += props.drag / WHEELS;
+      // A wheel in the air feels only a little drag, whatever is under it: a car flying over a pond keeps its speed
+      // (it used to be slowed by the water below it). Grass, paving, dirt and rock are at or below the cap, so they are as they were.
+      drag += (p && this.ctrl.wheelIsInContact(i) ? props.drag : Math.min(props.drag, AIR_DRAG)) / WHEELS;
       traction += props.traction / WHEELS;
       speedFrac += spec.surfaceSpeed[s] / WHEELS;
     }

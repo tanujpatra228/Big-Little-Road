@@ -1,7 +1,7 @@
 import { createNoise } from './noise';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
-import { TrackField, trackById, trackPath } from './tracks';
+import { FEATURE_REACH, TrackField, featureHeight, featureLength, startPath, trackById } from './tracks';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -125,7 +125,9 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
   const def = trackById(map.track ?? '');
   if (!def) throw new Error(`map ${map.id} names a track that does not exist: ${map.track}`);
   const noise = createNoise(seed);
-  const field = new TrackField(trackPath(def, 2));
+  const field = new TrackField(startPath(def, 2)); // distances count from the start line, where the track's features are placed
+  const roadSurface = def.surface === 'dirt' ? Surface.Dirt : Surface.Tarmac;
+  const features = def.features ?? [];
   const half = map.size / 2;
   const n = map.points;
   const cell = map.size / (n - 1);
@@ -143,10 +145,28 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
       const roll = noise(x * 0.012, z * 0.012, 3) * 3 + noise(x * 0.045, z * 0.045, 2) * 0.6;
       const away = smooth(road + 4, road + 30, d);
       let h = ROAD_LEVEL + (roll - ROAD_LEVEL) * away;
+      // Jumps, mud pits and fords are shaped into the ground along the road.
+      let hazard: 'mud' | 'water' | null = null;
+      if (near) {
+        const lat = Math.abs(near.side);
+        for (const f of features) {
+          const reach = road + FEATURE_REACH[f.kind];
+          if (lat > reach) continue;
+          const u = near.s - f.at;
+          if (u < 0 || u > featureLength(f)) continue;
+          const taper = 1 - smooth(f.kind === 'jump' ? road + 1 : reach - 5, reach, lat);
+          const dh = featureHeight(f, u, lat) * taper;
+          h += dh;
+          if (f.kind === 'mud' && dh < -0.3) hazard = 'mud';
+        }
+      }
       const edge = Math.max(Math.abs(x), Math.abs(z));
       h += smooth(half - 5.5, half - 2.5, edge) * 12;
       heights[row * n + col] = h;
-      surfaces[row * n + col] = d <= road ? Surface.Tarmac : Surface.Grass;
+      let surf: Surface = d <= road ? roadSurface : Surface.Grass;
+      if (hazard === 'mud') surf = Surface.Mud;
+      if (features.length && h < WATER_LEVEL + 0.15 && d < road + 30) surf = Surface.Water;
+      surfaces[row * n + col] = surf;
     }
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);

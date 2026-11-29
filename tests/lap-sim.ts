@@ -171,6 +171,27 @@ export interface LapOptions {
   driftStyle?: 'slip' | 'full' | 'tap';
   /** Steering gain used while drifting (1 follows the path as in the grip lap). */
   driftSteer?: number;
+  /** Begin this far along the path (m) instead of at its start, and stop at `endS` (m). For experiments on one stretch. */
+  startS?: number;
+  endS?: number;
+  /** Hold this speed (m/s) with the throttle instead of following the speed profile. */
+  holdSpeed?: number;
+  /** Called every physics step with what the car is doing. */
+  onStep?: (info: StepInfo) => void;
+}
+
+export interface StepInfo {
+  /** Path distance, metres. */
+  s: number;
+  x: number;
+  y: number;
+  z: number;
+  speed: number;
+  /** How far the car's up is from the world's up, degrees (0 upright, 180 upside down). */
+  tilt: number;
+  /** Wheels touching the ground. */
+  wheels: number;
+  time: number;
 }
 
 export interface LapResult {
@@ -218,17 +239,22 @@ export function runLap(track: SimTrack, role: CarRole, o: LapOptions): LapResult
   const p0 = path.pts[0]!;
   const p1 = path.pts[1]!;
   const yaw0 = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-  const car = new Vehicle(pw, spec, p0.x, p0.z, yaw0);
+  const startIdx = Math.max(0, Math.min(path.pts.length - 2, Math.round((o.startS ?? 0) / path.spacing)));
+  const ps = path.pts[startIdx]!;
+  const ps1 = path.pts[(startIdx + 1) % path.pts.length]!;
+  const yawS = Math.atan2(ps1.x - ps.x, ps1.z - ps.z);
+  const car = new Vehicle(pw, spec, ps.x, ps.z, yawS);
   const profile = speedProfile(path, spec.topSpeed * 1.5, o.aLat, o.aBrake ?? 9);
   const n = path.pts.length;
-  const total = path.length * laps - (path.closed ? 0 : path.spacing * 2);
+  const total = o.endS !== undefined ? o.endS - (o.startS ?? 0) : path.length * laps - (path.closed ? 0 : path.spacing * 2);
   const maxT = o.maxSeconds ?? 400;
   const Wb = 2 * spec.wheelBaseHalf;
 
   if (o.startSpeed) {
-    car.body.setLinvel({ x: Math.sin(yaw0) * o.startSpeed, y: 0, z: Math.cos(yaw0) * o.startSpeed }, true);
+    car.body.setLinvel({ x: Math.sin(yawS) * o.startSpeed, y: 0, z: Math.cos(yawS) * o.startSpeed }, true);
   }
-  let idx = 0;
+  void yaw0;
+  let idx = startIdx;
   let travelled = 0;
   let maxOff = 0;
   let driftT = 0;
@@ -288,6 +314,7 @@ export function runLap(track: SimTrack, role: CarRole, o: LapOptions): LapResult
     // Speed: the planned profile a little ahead.
     const ahead = path.closed ? (idx + Math.round((0.4 * Math.abs(v)) / path.spacing)) % n : Math.min(n - 1, idx + Math.round((0.4 * Math.abs(v)) / path.spacing));
     let want = profile[ahead]!;
+    if (o.holdSpeed !== undefined) want = o.holdSpeed;
     let throttle = clamp((want - v) * 0.7, -1, 1);
     if (step < settle) throttle = 0;
 
@@ -320,6 +347,12 @@ export function runLap(track: SimTrack, role: CarRole, o: LapOptions): LapResult
     if (car.driftOut.intensity > 0.05) driftT += FIXED_DT;
     if (car.nitro.active) boostT += FIXED_DT;
     time += FIXED_DT;
+    if (o.onStep) {
+      const t2 = car.body.translation();
+      const q2 = car.body.rotation();
+      const uy = 1 - 2 * (q2.x * q2.x + q2.z * q2.z);
+      o.onStep({ s: path.pts[idx]!.s, x: t2.x, y: t2.y, z: t2.z, speed: car.forwardSpeed(), tilt: (Math.acos(Math.min(1, Math.max(-1, uy))) * 180) / Math.PI, wheels: car.grounded, time });
+    }
   }
   const lv = car.body.linvel();
   const result: LapResult = {

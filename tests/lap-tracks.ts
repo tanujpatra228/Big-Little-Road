@@ -2,7 +2,7 @@ import { Surface } from '../src/shared/surfaces';
 import { generateTerrain } from '../src/shared/terrain';
 import { mapById } from '../src/shared/maps';
 import { raceById } from '../src/shared/races';
-import { SPEEDWAY, corners, startPath, straights } from '../src/shared/tracks';
+import { DIRT_CIRCUIT, SPEEDWAY, corners, startPath, straights, type TrackDef } from '../src/shared/tracks';
 import { flatTerrain } from './flat-world';
 import { closedPath, straightZones, type Path, type SimTrack } from './lap-sim';
 import type { CarRole } from '../src/shared/cars';
@@ -64,16 +64,19 @@ export function provingLoop(role: CarRole): SimTrack {
   };
 }
 
-/** The Speedway on its real terrain, from the start line, with the boost straights and corners the track data defines. */
-export function speedwayTrack(role: CarRole): SimTrack {
-  const map = mapById('speedway')!;
-  const path = startPath(SPEEDWAY, 2);
+/** A built track on its real terrain, from the start line, with the boost straights and corners the track data defines. */
+function builtTrack(def: TrackDef, mapId: string, name: string, role: CarRole): SimTrack {
+  const map = mapById(mapId)!;
+  const path = startPath(def, 2);
   return {
-    name: 'Speedway',
+    name,
     terrain: generateTerrain(map.seed, map),
     path,
-    halfWidth: SPEEDWAY.width / 2,
+    halfWidth: def.width / 2,
     boostZones: straights(path, BOOST_MIN_STRAIGHT[role]),
     driftZones: corners(path),
   };
 }
+
+export const speedwayTrack = (role: CarRole): SimTrack => builtTrack(SPEEDWAY, 'speedway', 'Speedway', role);
+export const dirtTrack = (role: CarRole): SimTrack => builtTrack(DIRT_CIRCUIT, 'dirt', 'Dirt Circuit', role);
