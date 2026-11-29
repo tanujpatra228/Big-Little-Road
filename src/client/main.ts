@@ -16,6 +16,7 @@ import { MissionController } from './game/missions';
 import { RaceController } from './game/race';
 import { RacePanel } from './ui/race-panel';
 import { RaceGates } from './render/race-gates';
+import { TeamMarkers } from './ui/team-markers';
 import { racesOn, raceById } from '../shared/races';
 import { NO_INPUT } from '../shared/driving';
 import { MissionPanel } from './ui/mission-panel';
@@ -463,6 +464,7 @@ async function boot(): Promise<void> {
     onLost: () => missions.reportReset(),
   });
   const missionPanel = new MissionPanel();
+  const teamMarkers = new TeamMarkers();
   const racePanel = new RacePanel(() => raceCtl.abort());
   const raceGates = new RaceGates(scene, terrain);
   const racePositions = (): Record<string, { x: number; z: number }> => {
@@ -644,6 +646,7 @@ async function boot(): Promise<void> {
     rescue.update(frame);
     missions.update(performance.now());
     raceCtl.update(performance.now());
+    teamMarkers.update(remotes, camera, { x: vehicle.body.translation().x, z: vehicle.body.translation().z });
     {
       const def = raceCtl.def;
       raceGates.set(def ?? null);
