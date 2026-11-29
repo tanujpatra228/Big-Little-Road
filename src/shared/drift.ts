@@ -27,14 +27,26 @@ export interface DriftTuning {
   dragRelief: number;
   /** Fraction of the nitro tank charged per second of a full drift. */
   charge: number;
+  /** NFS-style turn: the fastest the car's direction of travel swings in an established drift at full steer (rad/s)... */
+  turnRate: number;
+  /** How firmly steering holds the slide angle it asks for (rad/s squared per radian of error). */
+  slideHold: number;
+  /** ...but never tighter an arc than this radius (m): the turn rate is at most speed over this. */
+  minRadius: number;
 }
 
 /** The Scout slides easily and far, the Relay is in between, the Hauler is heavy: short slides, a tight cap. */
 export const DRIFT: Readonly<Record<CarRole, DriftTuning>> = {
-  scout: { enterSlip: 0.17, exitSlip: 0.1, maxSlip: 0.7, rearGripMin: 0.34, handbrakeGrip: 0.45, assistGain: 0.9, dragRelief: 0.5, charge: 0.1 },
-  relay: { enterSlip: 0.2, exitSlip: 0.12, maxSlip: 0.6, rearGripMin: 0.42, handbrakeGrip: 0.38, assistGain: 1.0, dragRelief: 0.4, charge: 0.08 },
-  hauler: { enterSlip: 0.24, exitSlip: 0.14, maxSlip: 0.45, rearGripMin: 0.55, handbrakeGrip: 0.25, assistGain: 1.1, dragRelief: 0.3, charge: 0.06 },
+  scout: { enterSlip: 0.17, exitSlip: 0.1, maxSlip: 0.7, rearGripMin: 0.45, handbrakeGrip: 0.3, assistGain: 0.9, dragRelief: 0.5, charge: 0.1, turnRate: 2.2, minRadius: 10, slideHold: 18 },
+  relay: { enterSlip: 0.2, exitSlip: 0.12, maxSlip: 0.6, rearGripMin: 0.5, handbrakeGrip: 0.28, assistGain: 1.0, dragRelief: 0.65, charge: 0.08, turnRate: 1.9, minRadius: 11, slideHold: 16 },
+  hauler: { enterSlip: 0.24, exitSlip: 0.14, maxSlip: 0.45, rearGripMin: 0.55, handbrakeGrip: 0.2, assistGain: 1.1, dragRelief: 0.3, charge: 0.06, turnRate: 1.5, minRadius: 12, slideHold: 10 },
 };
+
+/** The share of the slip cap that full steer asks for. */
+export const HOLD_FRACTION = 0.6;
+
+/** Steering at least this far keeps an established drift going (NFS: hold the wheel to hold the slide). */
+export const STEER_HOLDS_DRIFT = 0.25;
 
 /** A drift needs at least this ground speed to start (m/s), and ends below EXIT_SPEED. */
 export const MIN_DRIFT_SPEED = 5;
@@ -100,9 +112,11 @@ export interface DriftOutput {
   yawDamp: number;
   /** Extra turn (rad/s squared, positive counter-clockwise from above) that brings the nose back toward the velocity past the cap. */
   yawAccel: number;
+  /** NFS-style turning: how fast to swing the car and its direction of travel together (rad/s, positive counter-clockwise from above). 0 outside a drift. */
+  turn: number;
 }
 
-export const NO_DRIFT: Readonly<DriftOutput> = { rearGrip: 1, assist: 0, steerScale: 1, dragScale: 1, intensity: 0, yawDamp: 0, yawAccel: 0 };
+export const NO_DRIFT: Readonly<DriftOutput> = { rearGrip: 1, assist: 0, steerScale: 1, dragScale: 1, intensity: 0, yawDamp: 0, yawAccel: 0, turn: 0 };
 
 export class DriftState {
   active = false;
@@ -128,7 +142,8 @@ export class DriftState {
     }
     this.since += dt;
     const lost = !i.forward || aSlip > MAX_DRIFT_SLIP || !slidable || i.speed < EXIT_SPEED || this.airborne > 0.3;
-    const settled = this.since > MIN_DRIFT_TIME && aSlip < t.exitSlip && !i.handbrake;
+    // The slide ends when it has straightened and the driver has let go of the handbrake and the wheel: holding the wheel keeps it going.
+    const settled = this.since > MIN_DRIFT_TIME && aSlip < t.exitSlip && !i.handbrake && Math.abs(i.steer) < STEER_HOLDS_DRIFT;
     if (lost || settled) {
       this.active = false;
       // On mud and water the handbrake only brakes: it does not loosen the tail either.
@@ -140,6 +155,9 @@ export class DriftState {
     const letGo = smooth(0.0, 0.35, depth);
     const regrip = smooth(0.8, 1.05, depth);
     let rearGrip = 1 - (1 - t.rearGripMin) * letGo * (1 - regrip);
+    // Holding the wheel keeps the tail loose, so the slide angle the steering asks for can be held.
+    // Near the slip cap the hold lets go, so the tyres still bring the car back before it spins.
+    if (Math.abs(i.steer) > STEER_HOLDS_DRIFT) rearGrip = Math.min(rearGrip, (t.rearGripMin + 0.2) + (1 - (t.rearGripMin + 0.2)) * smooth(0.7, 1.0, depth));
     // The handbrake kicks the tail out, but is let off as the slide nears its cap, so holding it never spins the car.
     if (i.handbrake) rearGrip = Math.min(rearGrip, t.handbrakeGrip + (1 - t.handbrakeGrip) * smooth(0.5, 0.9, depth));
     const strength = clamp(aSlip / (t.enterSlip * 1.5), 0, 1);
@@ -151,7 +169,13 @@ export class DriftState {
       dragScale: 1 - t.dragRelief * strength,
       intensity: strength,
       yawDamp: YAW_DAMP * smooth(0.5, 1.0, depth),
-      yawAccel: -Math.sign(i.slip) * YAW_PULL * smooth(0.8, 1.2, depth),
+      // Past the cap the nose is pulled back toward the velocity; inside it, steering sets the slide angle (NFS style):
+      // hold the wheel to hold the slide, let go and it straightens.
+      yawAccel: -Math.sign(i.slip) * YAW_PULL * smooth(0.8, 1.2, depth) + t.slideHold * (-clamp(i.steer, -1, 1) * t.maxSlip * HOLD_FRACTION - i.slip) * smooth(0.15, 0.4, Math.abs(i.steer)) * (1 - smooth(0.85, 1.1, depth)),
+      // In a drift the steering sets how fast the whole car swings round, the way arcade racers do it: a tight, steady arc
+      // whose radius belongs to the car (turnRate and minRadius) and not to what the tyres can hold. Positive steer is right,
+      // which is clockwise from above, so negative.
+      turn: -clamp(i.steer, -1, 1) * Math.min(t.turnRate, i.speed / t.minRadius) * (0.35 + 0.65 * strength),
     };
   }
 

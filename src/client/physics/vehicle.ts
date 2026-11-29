@@ -13,6 +13,9 @@ import type { PhysicsWorld } from './world';
 const WHEELS = 4;
 export const FLIP_RESET_SECONDS = 10;
 const FIXED_STEP = 1 / 60;
+/** How fast the front wheels swing toward where the driver points (rad/s): quicker means a sharper turn-in. */
+const STEER_RATE = 5;
+
 /** The most a wheel in the air is slowed by, per second: air, not the ground below. */
 const AIR_DRAG = 0.15;
 
@@ -207,7 +210,7 @@ export class Vehicle {
 
     const gear = gearFactors(spec.role, this.gear);
     const target = steerAngle(input.steer, fwdSpeed, spec.maxSteer * gear.steer, spec.steerFalloffSpeed);
-    this.steerCmd = approach(this.steerCmd, target, 3.2, dt);
+    this.steerCmd = approach(this.steerCmd, target, STEER_RATE, dt);
     // Nitro: held key plus throttle, drawn from the personal tank.
     const wantBoost = !!input.nitro && input.throttle > 0.02 && fwdSpeed > -0.5;
     const boost = boostFactor(this.nitro.update(wantBoost, dt, this.nitroSource?.() ?? null), this.nitro.active, spec.nitroForce, spec.nitroTop);
@@ -247,6 +250,7 @@ export class Vehicle {
       const w = this.body.angvel();
       this.body.setAngvel({ x: w.x, y: w.y * Math.exp(-dr.yawDamp * dt) + dr.yawAccel * dt, z: w.z }, true);
     }
+    if (dr.turn !== 0) this.swing(dr.turn * dt);
     drag *= dr.dragScale;
     // Alone, a good drift charges the personal nitro tank (in a room the team battery is the room's).
     if (this.drift.active && !this.nitroSource?.()) this.nitro.charge(dt * DRIFT[spec.role].charge * dr.intensity);
@@ -275,6 +279,23 @@ export class Vehicle {
     else if (this.grounded === 0) this.levelInAir(dt);
 
     this.updateGrounded(dt);
+  }
+
+  /**
+   * Swings the whole car, nose and direction of travel together, by `angle` radians about the vertical (positive is
+   * counter-clockwise from above). The slide angle stays as it was and the car moves on a tighter arc.
+   */
+  private swing(angle: number): void {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const v = this.body.linvel();
+    this.body.setLinvel({ x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }, true);
+    const q = this.body.rotation();
+    const h = angle / 2;
+    const sy = Math.sin(h);
+    const cy = Math.cos(h);
+    // q' = rotation about y by `angle`, applied on the world side of q.
+    this.body.setRotation({ x: cy * q.x + sy * q.z, y: cy * q.y + sy * q.w, z: cy * q.z - sy * q.x, w: cy * q.w - sy * q.y }, true);
   }
 
   /** Flip between high and low range. Returns the gear now in use. */

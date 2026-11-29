@@ -371,11 +371,11 @@ export function runLap(track: SimTrack, role: CarRole, o: LapOptions): LapResult
 }
 
 /** The braver the driver, the faster the lap until the car runs wide: finds the best planned cornering grip that stays on the track. */
-export function bestLap(track: SimTrack, role: CarRole, o: Omit<LapOptions, 'aLat'>, lo = 2, hi = 16): LapResult {
+export function bestLap(track: SimTrack, role: CarRole, o: Omit<LapOptions, 'aLat'>, lo = 2, hi = 34): LapResult {
   let best: LapResult | null = null;
   let a = lo;
   let b = hi;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     const mid = (a + b) / 2;
     const r = runLap(track, role, { ...o, aLat: mid });
     const ok = r.time !== null && !r.flipped && r.maxOff <= track.halfWidth;

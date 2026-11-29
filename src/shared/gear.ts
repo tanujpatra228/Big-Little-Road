@@ -16,7 +16,7 @@ export interface GearFactors {
 }
 
 export const HIGH_GEAR: Readonly<GearFactors> = { power: 1, top: 1, steer: 1 };
-export const LOW_GEAR: Readonly<GearFactors> = { power: 1.6, top: 0.42, steer: 1.25 };
+export const LOW_GEAR: Readonly<GearFactors> = { power: 1.6, top: 0.42, steer: 1.8 };
 
 export function hasLowRange(role: CarRole): boolean {
   return role === 'hauler' || role === 'relay';
