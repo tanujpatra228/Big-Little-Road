@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Surface } from '../../shared/surfaces';
 import { mulberry32 } from '../../shared/rng';
 import { WATER_LEVEL, type Terrain } from '../../shared/terrain';
+import { BAKE_SIZE, bakeBytes, bakeSizeFor, metresPerPixel } from '../../shared/terrain-bake';
 import type { Boulder } from '../../shared/boulders';
 
 /**
@@ -23,8 +24,7 @@ const terrainHelpers = /* glsl */ `
 
 `;
 
-const terrainFragmentColor = /* glsl */ `
-  vec2 p = vWP.xz;
+const terrainAlbedo = /* glsl */ `
   float nLow = t_fbm(p * 0.09);
   float nMid = t_fbm(p * 0.45);
   float nHi = t_noise(p * 5.0);
@@ -53,9 +53,11 @@ const terrainFragmentColor = /* glsl */ `
   if (wa.y > MIN_W) {
     vec2 cellId = floor(p / 1.5);
     vec2 g = fract(p / 1.5);
-    float grout = 1.0 - smoothstep(0.0, 0.035, min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)));
     patio = uPatio * (0.94 + t_hash(cellId) * 0.1 + (nHi - 0.5) * 0.06);
+#ifndef BAKE
+    float grout = 1.0 - smoothstep(0.0, 0.035, min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)));
     patio = mix(patio, patio * 0.62, grout);
+#endif
   }
 
   // Sand: ripples and speckle.
@@ -101,39 +103,140 @@ const terrainFragmentColor = /* glsl */ `
     hedge = mix(uGrassA * 0.55, uGrassB * 0.9, leaf) * (1.0 - 0.25 * height);
   }
 
-  vec3 col = grass * wa.x + patio * wa.y + sand * wa.z + mud * wa.w
-           + rock * wb.x + bed * wb.y + gravel * wb.z + hedge * wb.w;
-  diffuseColor.rgb = col * vColor.rgb;
+  col = grass * wa.x + patio * wa.y + sand * wa.z + mud * wa.w
+      + rock * wb.x + bed * wb.y + gravel * wb.z + hedge * wb.w;
+  gloss = mudWet * wa.w;
 `;
 
-function makeTerrainMaterial(): THREE.MeshStandardMaterial {
+
+/** What the terrain does each frame once the colour is baked: one texture read, a little fine grain up close, the patio grout and the hedge. */
+const terrainBakedColor = /* glsl */ `
+  vec2 buv = vec2((p.x + uHalf) / (2.0 * uHalf), (uHalf - p.y) / (2.0 * uHalf));
+  vec4 bk = texture2D(uBake, buv);
+  col = pow(bk.rgb, vec3(2.2));
+  // A fine grain that fades with distance, so it never shimmers.
+  col *= 1.0 + (t_noise(p * 12.0) - 0.5) * 0.1 * (1.0 - smoothstep(8.0, 35.0, length(vViewPosition)));
+  // The pavers' grout is too fine for the picture, so it is drawn live, only on the patio.
+  if (bk.a > 0.02) {
+    vec2 g = fract(p / 1.5);
+    float grout = 1.0 - smoothstep(0.0, 0.035, min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)));
+    col = mix(col, col * 0.62, grout * bk.a);
+  }
+  // The hedge climbs the fence, which a picture from above cannot hold, so it stays live.
+  float hedgeW = smoothstep(0.35, 0.65, vW1.w);
+  if (hedgeW > 0.01) {
+    vec2 wall = vec2(vWP.x + vWP.z, vWP.y * 1.3);
+    float leaf = t_noise(wall * 2.2) * 0.6 + t_noise(wall * 7.0) * 0.4;
+    float height = clamp(vWP.y / 9.0, 0.0, 1.0);
+    col = mix(col, mix(uGrassA * 0.55, uGrassB * 0.9, leaf) * (1.0 - 0.25 * height), hedgeW);
+  }
+  gloss = vW0.w > 0.01 ? vW0.w * smoothstep(0.45, 0.65, t_noise(p * 0.32 + 7.0)) : 0.0;
+`;
+
+const surfaceUniforms = 'uniform vec3 uGrassA; uniform vec3 uGrassB; uniform vec3 uPatio; uniform vec3 uSand; uniform vec3 uMud; uniform vec3 uRock; uniform vec3 uGravel;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec3 vWP;\n';
+
+const surfaceColours = (): Record<string, { value: THREE.Color }> => {
+  const colour = (hex: number): { value: THREE.Color } => ({ value: new THREE.Color(hex) });
+  return { uGrassA: colour(0x5d9235), uGrassB: colour(0x86b648), uPatio: colour(0xcfc6b2), uSand: colour(0xe9cf8e), uMud: colour(0x5a3b24), uRock: colour(0xa3a39f), uGravel: colour(0xb8ae98) };
+};
+
+/** Whether the terrain colour is baked, and what the bake cost. Read and switched from the F3 panel. */
+export interface TerrainBake {
+  enabled: boolean;
+  setEnabled(on: boolean): void;
+  /** Pixels along one side of the picture, and its memory in bytes. */
+  size: number;
+  bytes: number;
+  /** Metres of yard per pixel. */
+  metresPerPixel: number;
+}
+
+function makeTerrainMaterial(bake: THREE.Texture | null, half: number): { material: THREE.MeshStandardMaterial; uniforms: { uBakeOn: { value: number } } } {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  const colour = (hex: number): THREE.Color => new THREE.Color(hex);
+  const uBakeOn = { value: bake ? 1 : 0 };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      uGrassA: { value: colour(0x5d9235) },
-      uGrassB: { value: colour(0x86b648) },
-      uPatio: { value: colour(0xcfc6b2) },
-      uSand: { value: colour(0xe9cf8e) },
-      uMud: { value: colour(0x5a3b24) },
-      uRock: { value: colour(0xa3a39f) },
-      uGravel: { value: colour(0xb8ae98) },
-    });
+    Object.assign(shader.uniforms, surfaceColours(), { uBake: { value: bake }, uHalf: { value: half }, uBakeOn });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW0;\nattribute vec4 aW1;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW0 = aW0; vW1 = aW1; vWP = position;');
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uBake; uniform float uHalf; uniform float uBakeOn;\n' + surfaceUniforms + terrainHelpers)
       .replace(
-        '#include <common>',
-        '#include <common>\nuniform vec3 uGrassA; uniform vec3 uGrassB; uniform vec3 uPatio; uniform vec3 uSand; uniform vec3 uMud; uniform vec3 uRock; uniform vec3 uGravel;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec3 vWP;\n' + terrainHelpers,
+        '#include <color_fragment>',
+        `vec2 p = vWP.xz;
+  vec3 col = vec3(0.0);
+  float gloss = 0.0;
+  if (uBakeOn > 0.5) {
+  ${terrainBakedColor}
+  } else {
+  ${terrainAlbedo}
+  }
+  diffuseColor.rgb = col * vColor.rgb;`,
       )
-      .replace('#include <color_fragment>', terrainFragmentColor)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, mudWet * wa.w);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.62, gloss);');
   };
-  return material;
+  return { material, uniforms: { uBakeOn } };
 }
 
-export function buildTerrainMesh(terrain: Terrain): THREE.Group {
+/**
+ * Renders the terrain's colour once, from straight above, into a texture. It draws the very same mesh with the
+ * very same colour code as the live shader, so the baked picture is what the live shader would have drawn.
+ */
+function bakeTerrainColour(renderer: THREE.WebGLRenderer, geo: THREE.BufferGeometry, terrain: Terrain): THREE.WebGLRenderTarget {
+  const size = bakeSizeFor(renderer.capabilities.maxTextureSize, BAKE_SIZE);
+  const half = terrain.size / 2;
+  const rt = new THREE.WebGLRenderTarget(size, size, {
+    type: THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+    generateMipmaps: true,
+    depthBuffer: true,
+  });
+  rt.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const material = new THREE.ShaderMaterial({
+    defines: { BAKE: '' },
+    uniforms: surfaceColours(),
+    side: THREE.DoubleSide,
+    blending: THREE.NoBlending,
+    vertexShader: `attribute vec4 aW0; attribute vec4 aW1; varying vec4 vW0; varying vec4 vW1; varying vec3 vWP;
+      void main() { vW0 = aW0; vW1 = aW1; vWP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `precision highp float;
+      ${surfaceUniforms.replace(/\\n/g, '\n')}
+      ${terrainHelpers}
+      void main() {
+        vec2 p = vWP.xz;
+        vec3 col = vec3(0.0);
+        float gloss = 0.0;
+        ${terrainAlbedo}
+        gl_FragColor = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), wa.y);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  // Looking straight down, up toward -z: screen-right is +x and the top of the picture is the far edge (see shared/terrain-bake.ts).
+  const cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 600);
+  cam.position.set(0, 300, 0);
+  cam.up.set(0, 0, -1);
+  cam.lookAt(0, 0, 0);
+  const prevTarget = renderer.getRenderTarget();
+  const prevColor = renderer.getClearColor(new THREE.Color());
+  const prevAlpha = renderer.getClearAlpha();
+  const prevAuto = renderer.autoClear;
+  renderer.autoClear = true;
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, cam);
+  renderer.setRenderTarget(prevTarget);
+  renderer.setClearColor(prevColor, prevAlpha);
+  renderer.autoClear = prevAuto;
+  material.dispose();
+  return rt;
+}
+
+export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRenderer, bakeOn = true): THREE.Group {
   const n = terrain.points;
   const half = terrain.size / 2;
   const cell = terrain.size / (n - 1);
@@ -186,8 +289,23 @@ export function buildTerrainMesh(terrain: Terrain): THREE.Group {
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  const mesh = new THREE.Mesh(geo, makeTerrainMaterial());
+  // Bake the colour once, unless there is no renderer to do it with or it was asked not to (?terrain=live).
+  const rt = renderer && bakeOn ? bakeTerrainColour(renderer, geo, terrain) : null;
+  const { material, uniforms } = makeTerrainMaterial(rt ? rt.texture : null, terrain.size / 2);
+  const mesh = new THREE.Mesh(geo, material);
   mesh.receiveShadow = true;
+  const px = rt ? rt.width : 0;
+  const bake: TerrainBake = {
+    enabled: !!rt,
+    size: px,
+    bytes: rt ? bakeBytes(px) : 0,
+    metresPerPixel: rt ? metresPerPixel(terrain.size, px) : 0,
+    setEnabled(on) {
+      if (!rt) return;
+      bake.enabled = on;
+      uniforms.uBakeOn.value = on ? 1 : 0;
+    },
+  };
 
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(terrain.size, terrain.size).rotateX(-Math.PI / 2),
@@ -197,6 +315,7 @@ export function buildTerrainMesh(terrain: Terrain): THREE.Group {
 
   const group = new THREE.Group();
   group.add(mesh, water, buildScatter(terrain));
+  group.userData.bake = bake;
   return group;
 }
 

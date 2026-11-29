@@ -60,7 +60,8 @@ async function boot(): Promise<void> {
   const terrain = generateTerrain(SEED);
   const boulders = generateBoulders(terrain);
   const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders);
-  scene.add(buildTerrainMesh(terrain), buildBoulderMesh(boulders));
+  const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
+  scene.add(terrainGroup, buildBoulderMesh(boulders));
   const grass = buildGrass(terrain);
   scene.add(grass.group);
   const terrace = buildTerrace();
@@ -339,6 +340,7 @@ async function boot(): Promise<void> {
   });
   autoQ.attachFx(effects);
   perf.attachFx(effects);
+  perf.attachTerrain(terrainGroup.userData.bake);
   const winchCtl: WinchController = new WinchController({
     scene,
     net: () => net,
@@ -484,6 +486,7 @@ async function boot(): Promise<void> {
     rescue,
     missions,
     crawl,
+    terrainBake: terrainGroup.userData.bake,
     effects,
     winch: winchCtl,
     mud,

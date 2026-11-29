@@ -22,6 +22,7 @@ export class PerfPanel {
   private shown = false;
   private autoBox: HTMLInputElement | null = null;
   private fx: { enabled: boolean; setEnabled(on: boolean): void; stats(): string } | null = null;
+  private terrain: { enabled: boolean; setEnabled(on: boolean): void; size: number; bytes: number } | null = null;
   /** Pulls each control back in line with the real settings, so Auto's changes show on the panel. */
   private sync: Array<() => void> = [];
 
@@ -153,6 +154,30 @@ export class PerfPanel {
     if (show) this.toggle();
   }
 
+  /** Adds the baked terrain colour: a switch between the baked picture and the live shader, so the cost of each can be read off fps. */
+  attachTerrain(t: { enabled: boolean; setEnabled(on: boolean): void; size: number; bytes: number }): void {
+    if (t.size === 0) return; // no bake was made (?terrain=live): nothing to switch
+    this.terrain = t;
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.checked = t.enabled;
+    c.onchange = () => {
+      if (this.auto.enabled) {
+        this.auto.setEnabled(false);
+        if (this.autoBox) this.autoBox.checked = false;
+      }
+      t.setEnabled(c.checked);
+    };
+    this.sync.push(() => {
+      if (document.activeElement !== c) c.checked = t.enabled;
+    });
+    const l = document.createElement('label');
+    const span = document.createElement('span');
+    span.textContent = 'Baked terrain colour';
+    l.append(span, c);
+    this.root.insertBefore(l, this.root.querySelector('.hint'));
+  }
+
   /** Adds the dust and tyre marks to the panel: a switch for them and a count. */
   attachFx(fx: { enabled: boolean; setEnabled(on: boolean): void; stats(): string }): void {
     this.fx = fx;
@@ -207,6 +232,7 @@ export class PerfPanel {
         `grass    ${String(Math.round(g.tufts / 1000)).padStart(4)} k tufts`,
         `pixels   ${px.toFixed(2)}x  ${Math.round(innerWidth * px)}x${Math.round(innerHeight * px)}`,
         `tier     ${this.stage.quality()}${this.stage.post() ? ' + effects' : ''}`,
+        `terrain  ${this.terrain ? (this.terrain.enabled ? `baked ${this.terrain.size}px, ${Math.round(this.terrain.bytes / 1048576)} MB` : 'live shader') : 'live shader'}`,
         `fx       ${this.fx ? (this.fx.enabled ? this.fx.stats() : 'off') : ''}`,
         `auto     ${this.auto.enabled ? `level ${this.auto.level}/${MAX_LEVEL}  grass ${Math.round(LADDER[this.auto.level]!.density * 100)}%` : 'off'}`,
       ].join('\n');

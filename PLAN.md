@@ -30,9 +30,9 @@ This is the order to build in. Each step lists what it depends on (so it can sta
 | 4 | **Dead Signal:** droppable beacons, the Relay topping up battery, the mission turning radio range on, teammates' link status, coverage display | steps 1 and 3, signal web, shared battery (built) | the radio system finally has a job; fixes the parked-Relay problem at 2 players | 2 (Relay plus any) |
 | 5 | **Winch and the mud trap:** a real stuck state in deep mud, winch with anchors (roots, stakes, teammate), car trains, spends the shared battery; **Mud Bog Rescue** | steps 1 and 3, the plank's leash code, shared battery | the battery matters; the rescue fantasy | 2 (a player's car is stuck) |
 | 6 | **Particles (G4), then drift:** instanced particles keyed to surface (dust, mud spray, splash, tyre marks, hop dust, nitro trail), then the handbrake drift with counter-steer assist that charges nitro | ability framework (built) | feel and feedback for every car; re-measure performance after | any |
-| 7 | **Performance headroom:** from the F3 numbers: terrain colour bake, cheaper terrain lighting, fewer blades, smaller shadow window | the owner's F3 numbers, step 6 (particles add cost) | room in the budget for step 8 | any |
+| 7 | **Performance headroom (first change built: baked terrain colour, `docs/features/terrain-bake.md`; waits on the owner's F3 numbers for the next):** from the F3 numbers: terrain colour bake, cheaper terrain lighting, fewer blades, smaller shadow window | the owner's F3 numbers, step 6 (particles add cost) | room in the budget for step 8 | any |
 | 8 | **Big content:** owned-object sync for NPC cars; the **RC Car Rescue** generator; more missions (Plank Bridge, Egg Delivery, Lawnmower Escape with room-clock hazards, Night Run, the Summit Run expedition); Free Roam (garage-door ready-up, secrets, stunt spots, collectibles); local save and cosmetics | steps 1 to 7 | the Phase 4 gate, adapted to 2 players | 2 to 4 |
-| 9 | **Race** (cuttable): Signal Relay and Classic on two tracks | mission runtime, signal, tracks | nothing else depends on it | 2 to 8 |
+| 9 | **Race and tracks** (requested by the owner, so promoted ahead of step 8; see section 0c): a maps system, a race runtime (laps, gates, countdown, results), then three tracks: the Speedway (normal paved), the Dirt Circuit (off-road with jumps and pits) and Rally Cross (paved plus off-road), with a time trial and ghost | step 7 (the terrain bake), mission runtime (pattern), signal and battery rules | a second kind of play for the same cars; the maps system also serves Free Roam later | 1 to 4 |
 | 10 | **Hardening and launch:** budget guard ("Co-op is busy"), load and 4-player budget tests, WebRTC for poses, mobile decision, remaining audio and music, domain and trademark check, 5-group playtests, top 10 fixes | everything above | launch | all |
 
 **Parked until their trigger (do not build earlier)**
@@ -44,6 +44,67 @@ This is the order to build in. Each step lists what it depends on (so it can sta
 - Mobile touch controls: designed in step 10, after the core loop is proven.
 
 **Rules for every step:** pure logic first with tests, then wired in; a real two-browser run; a feature doc with its Cloudflare budget note; deploy; the next step does not start until the previous one is verified.
+
+## 0c. Race and tracks plan
+
+**What was asked:** more tracks: an off-road race track with jumps and pits, a normal (paved) race track, and a track that mixes off-road and paved. This is a plan, not built. Nothing here starts until you say so.
+
+**The three tracks**
+
+| Track | Surface | Features | Feel |
+|---|---|---|---|
+| **Speedway** (normal) | paved all the way | a fast oval with a chicane and a hairpin, kerbs, tyre-wall barriers, a start grid, an optional pit lane | grip, drifting into corners, slipstream-free racing line |
+| **Dirt Circuit** (off-road) | dirt, sand, gravel, mud | big and small **jumps**, **pits** (mud pits, a water splash, a ditch you must cross or go round), a rock section, a shortcut with a risk | air, landings, picking the line, the Hauler comes into its own |
+| **Rally Cross** (mixed) | starts paved, goes off-road, comes back | a paved straight into a dirt section with a jump and a pit, a paved finish | tyre-grip change at the transitions, which car is best where |
+
+**"Pits" is ambiguous, so the plan covers both**
+- **Pits as hazards** (dips full of mud or water, ditches): in the Dirt Circuit. They reuse the mud rules (slowing, and the mud trap in the deep ones).
+- **A pit lane** (a stop to refill): on the Speedway and Rally Cross. Stopping in the pit box for about 2 s refills your nitro tank. That gives a race a strategic choice, and it echoes the Relay's charge.
+Tell me if you only meant one of them.
+
+**Decision 1: separate race maps, not tracks inside the backyard.** Recommended, for four reasons.
+1. A track has to reshape the ground (flat tarmac, ramps, pits). In the backyard that would change every mission, the radio coverage and the rock-field line for everyone, forever.
+2. Race maps can be smaller and bare (little grass), which helps frame rate.
+3. A track of 450 to 700 m does not fit between the backyard's zones without bulldozing them.
+4. The same maps system later serves other places (Free Roam variants, a night map).
+The cost: the game assumes one yard in many places (`SPAWN`, `ZONES`, `ROCK`, the radio base, the goals, the boulders). Step 9a moves those into a per-map definition. This is the biggest piece of work in the plan.
+
+**Decision 2: races use personal nitro tanks.** In a room the nitro bar is the shared team battery, which is wrong for racers who compete. A race sets a room rule so each driver has their own tank (missions already set rules and put them back).
+
+**Architecture**
+- **`MapDef`** (data): id, size, seed, zones, spawn, grass density, boulders, a list of track features, and which modes it allows. The backyard becomes `MapDef 'backyard'`. The room stores the chosen map (persisted, in the welcome); a client builds the world for it. Switching map reloads the world with `?map=` while keeping the room.
+- **Track data** (pure `shared/tracks.ts`): control points, width and surface per segment, jump and pit features, kerbs and barriers, the pit lane, and the start grid. A generator turns it into the centreline, the gates, the terrain shaping (flatten along the ribbon, ramps, pits) and the surface weights. Everything is deterministic from the data, so every browser builds the same track, and the terrain bake paints it for free.
+- **New surfaces**: `Tarmac` (grip above paving, tyre marks, no dust) and `Dirt` (between grass and gravel). Kerbs are a thin rumble strip. Barriers are instanced tyre walls with colliders.
+- **Race runtime** (pure `shared/race-logic.ts`, like the mission runtime): lobby, countdown (3, 2, 1, go on the room clock), racing, finished. Laps and gates in order; the room checks each gate report is the next one and is not impossibly fast. Positions from laps, gates and distance to the next gate. Results with each lap time. A car sent back to its last gate costs a time penalty. Time travels as `elapsedMs`, like missions, with no clock agreement between browsers.
+- **Net**: a few rare messages (ready, gate, finish). Poses are as today. The room cap stays 4 for racing at first: 4 cars at 10 poses a second is about 2 free-plan requests a second, so a 5 minute race is about 600 requests. 8 cars doubles that and waits for the budget guard (step 10).
+- **Modes**: **Classic** (first to finish N laps, 2 to 4 players), **Time Trial** (solo or together, with your **ghost** of your best lap, which is a local recording and costs nothing on the network). **Signal Relay** (teams of 2 with the radio rule) stays a later option.
+- **Opponents for one or two players**: the ghost first. AI cars wait for the NPC work in step 8.
+
+**Physics risks, and how they are checked**
+- Jumps: tests launch every car off each ramp at several speeds and require a landing on the wheels (no flips), the same way the drift and braking tests work. Ramps are tuned from those results, not by eye.
+- Lap times per car on each track are simulated, so one car is not hopeless: the Hauler is slow on tarmac but should win a mud pit; the Scout is the opposite. A track note lists the expected order.
+- The ramp and pit shapes are heightfield bumps and dips, so the physics collider needs no new object type.
+
+**Steps and size** (S is one sitting, M is two or three, L is four to six; for scale the toolbox was an M)
+
+| Step | What | Size | Needs |
+|---|---|---|---|
+| 9a | **Maps system**: `MapDef`, the backyard as the first map, room-held map choice, world built per map, a map picker in the panel | L | terrain bake (done) |
+| 9b | **Race runtime**: pure state machine, room integration and persistence, countdown, lap and gate HUD, positions, results, personal nitro rule, reset to last gate | M to L | 9a for map choice, mission runtime as the pattern |
+| 9c | **Track generator and the Speedway**: tracks data, terrain shaping, Tarmac, kerbs, barriers, start grid, pit lane (refill), a two-browser race | M | 9a, 9b |
+| 9d | **Dirt Circuit**: jump ramps and the landing tests, mud and water pits, a rock section, a shortcut, Dirt surface | M | 9c |
+| 9e | **Rally Cross**: the mixed track built from 9c and 9d parts, surface transitions | S | 9c, 9d |
+| 9f | **Time Trial and ghost**: record the best lap, replay it as a ghost car, a local best-times list | S | 9b |
+| 9g | **Polish**: a minimap, start lights and race sounds, late joiners and spectating, a rematch button | S to M | all |
+
+**Where it goes in the roadmap.** Race was the last item and the first cut. Since you asked for it, it moves ahead of step 8: step 7 (performance, waiting on your numbers), then 9a to 9g, then step 8 (big content), then step 10. The cut order in section 6 keeps race first, but only after you decide.
+
+**Open questions for you** (none block 9a)
+1. Pits: hazards, a pit lane, or both?
+2. Lap length: short (about 40 s, more laps) or long (about 90 s, three laps)?
+3. Should each car class race separately (a Hauler only against Haulers), or everyone together with the tracks balanced?
+4. Is racing 2 to 4 enough for now, with 8 later?
+5. Do you want a track editor eventually (draw a track, share the code)? The data format is built so it could be added, but it is not in this plan.
 
 ## 1. Stack and repo layout
 
@@ -169,7 +230,7 @@ Feedback: driving feels good, graphics need to be good. The original plan had on
 
 ## 6. Pre-decided cuts (in this order)
 
-1. Race mode (whole Phase 5).
+1. Race mode (whole Phase 5, now section 0c). Requested by the owner, so it is built before the other big content; if the schedule slips it is still the first thing to cut.
 2. Cosmetics and ability side-grades.
 3. Two of the seven zones and the matching missions.
 4. WebRTC; stay on adaptive relay with rooms capped at 4 and a smaller launch.
@@ -188,5 +249,6 @@ Follow section 0b. Right now:
 5. **Step 4:** built and verified in two browsers (`docs/features/dead-signal.md`): Dead Signal, beacons as radio sources, the Relay's charge.
 6. **Step 5:** built and verified in two browsers (`docs/features/winch-and-mud.md`): the winch, the mud trap, Mud Bog Rescue.
 7. **Step 6a:** built and verified in a browser (`docs/features/effects.md`): particles (G4). **Step 6b:** the handbrake drift, built and verified (`docs/features/drift.md`): physics tests for every car and surface, wiring checked in a browser; the feel is yours to judge.
-8. **Step 7:** performance headroom from your F3 numbers (waiting on them).
+8. **Step 7:** performance headroom. First change built: the baked terrain colour (`docs/features/terrain-bake.md`), switchable in F3. Waiting on your F3 numbers with it on and off, and with effects and shadows off.
+9. **Step 9 (race and tracks):** planned in section 0c. Starts with 9a (the maps system) when you say go.
 3. Check the Big Little Road domain and trademark conflicts before any public asset ships (human, step 10 at the latest).
