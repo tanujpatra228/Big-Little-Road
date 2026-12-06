@@ -42,7 +42,8 @@ export function addMenuStyle(): void {
     .mcard:hover,.mcard:focus-visible{border-color:#ffd23f;outline:none;transform:translateY(-2px);background:#ffffff1a}
     .mcard.on{border-color:#ffd23f;background:#ffd23f1f}
     .mcard.dim{opacity:.75}
-    .mcard canvas{display:block;width:100%;height:auto;aspect-ratio:5/3}
+    .mcard canvas,.mcard img{display:block;width:100%;height:auto;aspect-ratio:5/3;object-fit:cover;background:#ffffff0d}
+    .mcard.dim img{filter:saturate(.75)}
     .mcard .in{padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px}
     .mcard b{font-size:17px}
     .mcard .ln{font-size:13px;opacity:.8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

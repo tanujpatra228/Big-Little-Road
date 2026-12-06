@@ -43,6 +43,17 @@ interface Pick {
  * car; every road ends in a page load into the game (the world is built once per load), so a reload or a shared link
  * lands in the same place.
  */
+/** A shot from the game for each mode (rendered by scripts/capture-mode-art.mjs, not drawn). */
+function modePicture(id: PlayMode | 'missions', name: string): HTMLImageElement {
+  const img = document.createElement('img');
+  img.src = `${import.meta.env.BASE_URL}modes/${id}.jpg`;
+  img.alt = name;
+  img.width = 800;
+  img.height = 480;
+  img.decoding = 'async';
+  return img;
+}
+
 export class TitleScreen {
   private readonly root = document.createElement('div');
   private readonly col = document.createElement('div');
@@ -232,7 +243,7 @@ export class TitleScreen {
     return h;
   }
 
-  private card(title: string, line: string, onPick: () => void, extra: HTMLElement[] = [], picture?: HTMLCanvasElement): HTMLButtonElement {
+  private card(title: string, line: string, onPick: () => void, extra: HTMLElement[] = [], picture?: HTMLElement): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'mcard';
@@ -276,7 +287,7 @@ export class TitleScreen {
         }
         this.mode = m.id;
         this.show('maps');
-      }, [this.tags(solo ? [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : 'Every map'] : ['Needs a friend: opens a room'])]);
+      }, [this.tags(solo ? [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : 'Every map'] : ['Needs a friend: opens a room'])], modePicture(m.id, m.name));
       if (!solo) c.classList.add('dim');
       if (m.id === this.mode) c.classList.add('on');
       grid.appendChild(c);

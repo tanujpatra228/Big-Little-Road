@@ -52,7 +52,7 @@ Five zones and nothing else:
 
 Play walks through three screens over the live scene. Esc or Back goes one step back.
 
-1. **Mode:** Free drive (every map), Time trial (the maps with a course, and your own track), Missions (they need a friend, so this opens Play with friends on the backyard).
+1. **Mode:** Free drive (every map), Time trial (the maps with a course, and your own track), Missions (they need a friend, so this opens Play with friends on the backyard). Each card has a shot from the game: a Scout in the air off the patio, the F1 under the start gantry, the Hauler at the terrace with the plank. They are rendered by the game, not drawn: `scripts/capture-mode-art.mjs` makes `public/modes/*.jpg` (about 50 KB each) and is run again when the look changes.
 2. **Map:** a card per map with a top-down picture drawn from the map's own data (no terrain is built): the yard's zones, the field's patches, the Moon's craters, the road of a track in its surfaces with the start line. Tags say Earth or Moon, the lap length and what the map has. Your drawn track is a card too when it makes a road.
 3. **Car:** the four cars (the rovers on a Moon map) with bars for speed, off-road and weight and what each is for. The scene's camera swings round to the car you pick, from outside the line-up so no other car is in the way. Click a car to choose it, click it again (or Drive, or Enter) to go.
 
