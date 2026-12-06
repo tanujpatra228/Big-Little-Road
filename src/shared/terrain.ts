@@ -134,6 +134,7 @@ function generateMoon(seed: number, map: MapDef): Terrain {
   const noise = createNoise(seed);
   const craters = moonCraters(seed, map);
   const def = map.track ? trackById(map.track) : undefined;
+  const moonRoad = def ? { ...def, surface: def.surface ?? ('regolith' as const) } : undefined; // a Moon road with no surface named is regolith
   const field = def ? new TrackField(startPath(def, 2)) : null;
   const road = def ? def.width / 2 : 0;
   const features = def?.features ?? [];
@@ -178,7 +179,7 @@ function generateMoon(seed: number, map: MapDef): Terrain {
             h += featureHeight(f, u, lat) * taper;
           }
         }
-        if (d <= road) surf = roadTile(roadSurfaceAt(def, near!.s));
+        if (d <= road) surf = roadTile(roadSurfaceAt(moonRoad!, near!.s));
       }
       const edge = Math.max(Math.abs(x), Math.abs(z));
       h += smooth(half - 5.5, half - 2.5, edge) * 12;
