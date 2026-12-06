@@ -63,17 +63,30 @@ import { TOOL_KEYS, TOOL_KEY_LABELS } from '../shared/toolbox';
 import { nextPoseDelay } from '../shared/net/pose';
 import { ROOM_CODE, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
+import { LAST_KEY, routeOf, type LastPlayed } from './app-route';
+import { runTitleScene } from './game/title-scene';
+import { TitleScreen } from './ui/title-screen';
+import { LoadingScreen } from './ui/loading-screen';
+import { PauseMenu } from './ui/pause-menu';
 
 const params = new URLSearchParams(location.search);
 
 async function boot(): Promise<void> {
+  const route = routeOf(params);
+  // The front door: the live scene and the menu. Every choice there is a page load into the game.
+  if (route === 'title') {
+    const stage = createStage(params);
+    runTitleScene(stage);
+    new TitleScreen((query) => location.assign(`${location.pathname}${query}`));
+    return;
+  }
   // The track editor is a page of its own: it needs neither the physics nor the 3D world.
-  if (params.has('editor')) {
+  if (route === 'editor') {
     new TrackEditor().open();
     return;
   }
   // A link to a track: keep the track for this tab and open it as the map.
-  if (params.has('track')) {
+  if (route === 'track') {
     const url = new URL(location.href);
     const ok = keepSharedTrack(params.get('track') ?? '');
     url.searchParams.delete('track');
@@ -84,12 +97,15 @@ async function boot(): Promise<void> {
     location.replace(url);
     return;
   }
-  await initRapier();
-  const stage = createStage(params);
-  if (params.has('showcase')) {
-    runShowcase(stage, params);
+  if (route === 'showcase') {
+    await initRapier();
+    runShowcase(createStage(params), params);
     return;
   }
+  const loading = new LoadingScreen();
+  await loading.progress('Starting the physics', 0.08);
+  await initRapier();
+  const stage = createStage(params);
   const { scene, camera } = stage;
   // Which map this is. The room has the last word: joining a room on another map reloads into that map.
   let map: MapDef;
@@ -116,6 +132,14 @@ async function boot(): Promise<void> {
   /** The player's own drawing as a track others can drive too, if there is one (so the room can be offered it). */
   const ownDrawing = params.get('src') === 'shared' || !custom ? loadDrawing() : null;
   const own = custom && !ownDrawing && params.get('src') !== 'shared' ? { ok: true as const, code: custom.code } : ownDrawing ? prepareShare(ownDrawing) : null;
+  loading.setMap(map.name);
+  try {
+    const last: LastPlayed = { map: map.id, name: map.name, ...(custom && params.get('src') === 'shared' ? { src: 'shared' as const } : {}) };
+    localStorage.setItem(LAST_KEY, JSON.stringify(last));
+  } catch {
+    /* a private window: no Continue next time */
+  }
+  await loading.progress('Shaping the ground', 0.25);
   const lunar = !!map.lunar;
   stage.setAtmosphere(lunar ? 'moon' : 'earth');
   const SPAWN = map.spawn;
@@ -139,11 +163,13 @@ async function boot(): Promise<void> {
     window.setTimeout(() => loadMap('custom', 'shared'), who ? 600 : 0);
     return true;
   };
+  await loading.progress('Building the world', 0.5);
   const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders);
   const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
   scene.add(terrainGroup, buildBoulderMesh(boulders));
   const trackDef = map.track ? trackById(map.track) : undefined;
   if (trackDef) scene.add(buildTrackDecor(trackDef, terrain)); // the paint: edge lines, kerbs, the start line, the pit box
+  await loading.progress('Growing the grass', 0.8);
   const grass = buildGrass(terrain);
   scene.add(grass.group);
   const terrace = buildTerrace();
@@ -333,6 +359,7 @@ async function boot(): Promise<void> {
         if (Math.hypot(t.x - SPAWN.x, t.z - SPAWN.z) < 6) spawn(role, SPAWN.x - Math.cos(SPAWN_YAW) * (slot - 2.5) * 3, SPAWN.z + Math.sin(SPAWN_YAW) * (slot - 2.5) * 3, SPAWN_YAW);
         const url = new URL(location.href);
         url.searchParams.set('room', code);
+        url.searchParams.delete('host');
         history.replaceState(null, '', url);
         refreshPanel();
       },
@@ -560,12 +587,13 @@ async function boot(): Promise<void> {
   // A drawn track can be driven round on your own: your own track as the test run that proves it, a friend's as a time trial.
   const ownTrack = !!custom && params.get('src') !== 'shared';
   const testRun = customDef ? new TestRun(customDef) : null;
-  const testPanel = new TestRunPanel(() => {
+  const restartTrial = (): void => {
     if (!testRun || !customDef) return;
     testRun.reset();
     const g = gridSlot(customDef, 0);
     spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
-  });
+  };
+  const testPanel = new TestRunPanel(restartTrial);
   let trackBest = custom ? bestTime(custom.code) : null;
   const stepTestRun = (now: number): void => {
     if (!testRun || !custom) return;
@@ -632,14 +660,15 @@ async function boot(): Promise<void> {
     isDown: (c) => input.isDown(c),
     wasPressed: (c) => input.wasPressed(c),
   });
+  const startRoom = async (): Promise<void> => {
+    try {
+      net.connect(await net.create());
+    } catch {
+      panel.render({ status: 'failed', code: '', max: 4, players: [] });
+    }
+  };
   const panel: CoopPanel = new CoopPanel({
-    async start() {
-      try {
-        net.connect(await net.create());
-      } catch {
-        panel.render({ status: 'failed', code: '', max: 4, players: [] });
-      }
-    },
+    start: startRoom,
     startMission(id) {
       missions.start(id);
     },
@@ -694,14 +723,66 @@ async function boot(): Promise<void> {
   const joinCode = params.get('room')?.toUpperCase() ?? '';
   spawn('scout', SPAWN.x, SPAWN.z, SPAWN_YAW); // after the net setup: spawn() tells the room about car changes
   if (ROOM_CODE.test(joinCode)) net.connect(joinCode);
+  else if (params.has('host')) {
+    // "Play with friends: Create a room" from the Title. Drop the flag at once so a reload does not make a second room.
+    const url = new URL(location.href);
+    url.searchParams.delete('host');
+    history.replaceState(null, '', url);
+    void startRoom();
+  }
   refreshPanel(); // so the map picker and this map's options are there before any room is joined
 
-  addEventListener('resize', () => stage.resize());
+  /** Alone, the pause menu stops the world; this is when it stopped, so a test run's clock can skip the pause. */
+  let frozenAt: number | null = null;
+  let redraw = true;
+  const pause = new PauseMenu({
+    online: () => net.status === 'on',
+    roomCode: () => net.code,
+    restart: testRun ? restartTrial : null,
+    invite() {
+      if (net.status !== 'on') {
+        void startRoom();
+        return;
+      }
+      const link = `${location.origin}${location.pathname}?room=${net.code}`;
+      void navigator.clipboard?.writeText(link).then(
+        () => hud.toast('Link copied', `Send it to a friend. Room ${net.code}`, 3000),
+        () => hud.toast(`Room ${net.code}`, link, 6000),
+      );
+    },
+    muted: () => audio.isMuted,
+    toggleMute() {
+      audio.toggleMute();
+      audioPanel.sync();
+    },
+    leave() {
+      net.leave();
+      location.assign(location.pathname);
+    },
+    onChange(open) {
+      input.suspended = open;
+      const now = performance.now();
+      if (open && net.status !== 'on') {
+        frozenAt = now;
+        audio.setPaused(true);
+      } else if (!open && frozenAt !== null) {
+        if (testRun?.startedAt != null && !testRun.finished) testRun.startedAt += now - frozenAt;
+        frozenAt = null;
+        audio.setPaused(false);
+      }
+    },
+  });
+
+  addEventListener('resize', () => {
+    stage.resize();
+    redraw = true;
+  });
 
   // Test hook for automated runs.
   (window as unknown as { __blr: unknown }).__blr = {
     get vehicle() { return vehicle; },
     get testRun() { return testRun; },
+    pause,
     get role() { return role; },
     switchCar,
     get xform() { return xform; },
@@ -738,7 +819,16 @@ async function boot(): Promise<void> {
 
   let last = performance.now();
   let acc = 0;
+  let firstFrame = true;
   stage.renderer.setAnimationLoop((now) => {
+    if (frozenAt !== null) {
+      // Paused alone: nothing moves. Draw only when the window changed size.
+      last = now;
+      acc = 0;
+      if (redraw) stage.render(0);
+      redraw = false;
+      return;
+    }
     const rawDt = (now - last) / 1000;
     const frame = Math.min(0.1, rawDt);
     last = now;
@@ -912,6 +1002,10 @@ async function boot(): Promise<void> {
     stage.render(frame);
     perf.frame(rawDt, submitStart - cpuStart, performance.now() - submitStart);
     autoQ.frame(rawDt);
+    if (firstFrame) {
+      firstFrame = false;
+      loading.hide();
+    }
   });
 }
 

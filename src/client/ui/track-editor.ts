@@ -141,7 +141,7 @@ export class TrackEditor {
     link.title = 'A link that opens this track for anyone';
     link.addEventListener('click', () => this.copyLink());
     const back = document.createElement('button');
-    back.textContent = 'Back to the game';
+    back.textContent = 'Main menu';
     back.addEventListener('click', () => location.assign(location.pathname));
 
     this.info.className = 'stat';

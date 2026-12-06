@@ -97,7 +97,17 @@ export class GameAudio {
   /** Browsers only allow audio after a gesture. Call from a key or pointer event. */
   unlock(): void {
     if (!this.ctx) this.build();
-    void this.ctx?.resume();
+    if (!this.paused) void this.ctx?.resume();
+  }
+
+  private paused = false;
+
+  /** The game is stopped (the pause menu, alone): every sound holds where it is until it goes on. */
+  setPaused(on: boolean): void {
+    this.paused = on;
+    if (!this.ctx) return;
+    if (on) void this.ctx.suspend();
+    else if (!document.hidden) void this.ctx.resume();
   }
 
   setVacuum(on: boolean): void {
@@ -190,7 +200,7 @@ export class GameAudio {
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void ctx.suspend();
-      else void ctx.resume();
+      else if (!this.paused) void ctx.resume();
     });
   }
 

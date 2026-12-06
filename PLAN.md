@@ -215,7 +215,7 @@ The page opens straight into the backyard with every control on screen. The plan
 
 | Step | What | Size |
 |---|---|---|
-| U1 | App shell, Title, Loading, Pause (Esc), Leave. Deep links keep working. | M |
+| U1 | App shell, Title, Loading, Pause (Esc), Leave. Deep links keep working. **Built, `docs/features/menus.md`.** | M |
 | U2 | HUD cleanup: five zones, contextual hints, room chip, car icon; remove the clutter | M |
 | U3 | Solo setup: Mode, Map cards with pictures, Car select, Continue | M |
 | U4 | Settings and Controls screens | M |

@@ -5,16 +5,29 @@ export class InputDevices {
   private keys = new Set<string>();
   private steerSmooth = 0;
   private pressed = new Set<string>();
+  private held = false;
 
   constructor() {
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || this.held) return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+  }
+
+  /** While a menu is open: every key is let go and nothing new is read, so the car coasts and no key fires twice. */
+  set suspended(on: boolean) {
+    this.held = on;
+    this.keys.clear();
+    this.pressed.clear();
+    this.steerSmooth = 0;
+  }
+
+  get suspended(): boolean {
+    return this.held;
   }
 
   isDown(code: string): boolean {
@@ -27,6 +40,7 @@ export class InputDevices {
   }
 
   private pad(): Gamepad | null {
+    if (this.held) return null;
     const pads = navigator.getGamepads?.() ?? [];
     for (const p of pads) if (p?.connected) return p;
     return null;
