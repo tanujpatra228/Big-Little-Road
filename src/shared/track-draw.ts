@@ -56,6 +56,12 @@ export interface DrawnTrack {
   length: number;
   /** The way the first point faces, radians, 0 faces +z (like `startYaw` of a race). */
   startYaw: number;
+  /**
+   * Metres of straight road laid behind the pen-down point of an open road, so the cars have road to stand on. The start
+   * line is that far along: distances still count from the first point, which is now the beginning of the lead-in. 0 or
+   * missing for a circuit, which has the closing stretch behind its line. Added by track-build.ts, not by the compiler.
+   */
+  runup?: number;
   crossings: Crossing[];
   /** The tightest bend, as a radius in metres (Infinity for a dead straight road). */
   minRadius: number;

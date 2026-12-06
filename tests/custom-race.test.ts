@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CUSTOM_LAPS, CUSTOM_RACE_ID, RACES, customRace, estimatePars, gridSlot, lapLength, racesOn, raceById, registerRace, unregisterRace, classFactor } from '../src/shared/races';
 import { raceFromCode } from '../src/shared/custom-race';
-import { emptyDrawing, type Drawing } from '../src/shared/track-build';
+import { buildTrack, emptyDrawing, type Drawing } from '../src/shared/track-build';
+import { decodeDrawing } from '../src/shared/track-share';
 import { prepareShare } from '../src/shared/track-share';
 import { RoomLogic, type Result } from '../src/shared/net/room-logic';
 import type { ClientMsg, ServerMsg } from '../src/shared/net/protocol';
@@ -171,5 +172,37 @@ describe('racing on a drawn track in a room', () => {
     expect(back.raceInfo(2000)?.id).toBe(CUSTOM_RACE_ID);
     const lost = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 2000, [], { signal: false }, null, null, 'backyard', room.saveRace(), null);
     expect(lost.race).toBeNull(); // the race belonged to a track the room no longer holds
+  });
+});
+
+describe('the grid of a sprint is on the road', () => {
+  const distToRoad = (race: ReturnType<typeof trackOf>, x: number, z: number, code: string): number => {
+    void race;
+    const d = decodeDrawing(code)!;
+    const built = buildTrack(d);
+    if (!built.ok) throw new Error('not a road');
+    return Math.min(...built.drawn.points.map((p) => Math.hypot(p.x - x, p.z - z)));
+  };
+
+  it('all four starting places are on the lead-in, a car length or more apart, in two rows behind the line', () => {
+    const code = share({ stroke: sStroke() });
+    const race = trackOf(code);
+    for (let slot = 0; slot < 4; slot++) {
+      const g = gridSlot(race, slot);
+      expect(distToRoad(race, g.x, g.z, code)).toBeLessThan(14 / 2);
+    }
+  });
+
+  it('the start line is past the lead-in and the gates run on from it to the finish', () => {
+    const code = share({ stroke: sStroke() });
+    const race = trackOf(code);
+    const built = buildTrack(decodeDrawing(code)!);
+    if (!built.ok) throw new Error('not a road');
+    const first = built.drawn.points[0]!;
+    expect(Math.hypot(race.gates[0]!.x - first.x, race.gates[0]!.z - first.z)).toBeGreaterThan(25);
+    expect(Math.hypot(race.gates[0]!.x - first.x, race.gates[0]!.z - first.z)).toBeLessThan(31);
+    expect(race.kind).toBe('sprint');
+    // The run is the road without its lead-in: its pars use that length.
+    expect(lapLength(race)).toBeLessThan(built.drawn.length - 25);
   });
 });

@@ -9,7 +9,7 @@
  *
  * Pure numbers: tested in node, and the same on every client.
  */
-import { compileStroke, DRAW_DEFAULTS, type DrawFailure, type DrawnTrack } from './track-draw';
+import { compileStroke, DRAW_DEFAULTS, type DrawFailure, type DrawnPoint, type DrawnTrack } from './track-draw';
 import { FEATURE_REACH, featureLength, type RoadSurface, type TrackDef, type TrackFeature } from './tracks';
 
 export type Theme = 'field' | 'moon';
@@ -84,7 +84,7 @@ export function placementProblem(track: DrawnTrack, theme: Theme, others: readon
   if (!info.features.includes(mark.feature)) return `A ${mark.feature} is not for this theme.`;
   const f = featureFor(theme, mark.feature, mark.at);
   const len = featureLength(f);
-  if (mark.at < 40 || mark.at + len > track.length - 40) return 'Too close to the start or the finish.';
+  if (mark.at < (track.runup ?? 0) + 40 || mark.at + len > track.length - 40) return 'Too close to the start or the finish.';
   for (const p of track.points) {
     if (p.s >= mark.at && p.s <= mark.at + len && p.k > 0.008) return 'Put it on a straight: this part of the road bends.';
   }
@@ -110,6 +110,43 @@ export function placementProblem(track: DrawnTrack, theme: Theme, others: readon
   return null;
 }
 
+/** Straight road behind the start of an open road, metres: room for a grid of four cars in two rows. */
+export const RUNUP = 30;
+
+/**
+ * An open road with a straight lead-in laid behind its first point, as long as it can be: all of RUNUP if it stays on
+ * the map and clear of the rest of the road, less if not. The distances all count from the start of the lead-in, so
+ * `runup` is where the start line is. A circuit is returned as it is.
+ */
+export function withRunup(drawn: DrawnTrack, bounds: number, roadWidth: number): DrawnTrack {
+  if (drawn.closed) return drawn;
+  const first = drawn.points[0]!;
+  const sp = drawn.spacing;
+  const clear = (n: number): boolean => {
+    for (let j = 1; j <= n; j++) {
+      const x = first.x - first.hx * sp * j;
+      const z = first.z - first.hz * sp * j;
+      if (Math.abs(x) > bounds - 6 || Math.abs(z) > bounds - 6) return false;
+      // Not into another part of the road: the lead-in is behind the start, so anything that near beyond it is the road coming back.
+      for (const q of drawn.points) if (q.s > 40 && Math.hypot(q.x - x, q.z - z) < roadWidth * 1.5) return false;
+    }
+    return true;
+  };
+  let n = Math.floor(RUNUP / sp);
+  while (n > 0 && !clear(n)) n--;
+  if (n === 0) return drawn;
+  const lead: DrawnPoint[] = [];
+  for (let j = n; j >= 1; j--) lead.push({ x: first.x - first.hx * sp * j, z: first.z - first.hz * sp * j, s: (n - j) * sp, k: 0, hx: first.hx, hz: first.hz });
+  const shift = n * sp;
+  return {
+    ...drawn,
+    points: [...lead, ...drawn.points.map((p) => ({ ...p, s: p.s + shift }))],
+    length: drawn.length + shift,
+    crossings: drawn.crossings.map((c) => ({ ...c, s1: c.s1 + shift, s2: c.s2 + shift })),
+    runup: shift,
+  };
+}
+
 export type BuildResult =
   | { ok: true; track: TrackDef; drawn: DrawnTrack; warnings: string[] }
   | { ok: false; reason: DrawFailure; message: string };
@@ -122,7 +159,7 @@ export function buildTrack(doc: Drawing, id = 'custom'): BuildResult {
     { width: info.width, minRadius: info.minRadius, bounds: CUSTOM_MAP_SIZE / 2, maxLength: DRAW_DEFAULTS.maxLength },
   );
   if (!r.ok) return r;
-  const drawn = r.track;
+  const drawn = withRunup(r.track, CUSTOM_MAP_SIZE / 2, info.width);
   const warnings: string[] = [];
 
   // Surface stickers, later ones over earlier ones, on the 2 m grid of the road.
@@ -175,7 +212,7 @@ export function buildTrack(doc: Drawing, id = 'custom'): BuildResult {
     surface: info.base,
     ...(surfaces.length ? { surfaces } : {}),
     ...(features.length ? { features } : {}),
-    drawn: { points: drawn.points.map((p) => ({ x: p.x, z: p.z })), closed: drawn.closed },
+    drawn: { points: drawn.points.map((p) => ({ x: p.x, z: p.z })), closed: drawn.closed, ...(drawn.runup ? { runup: drawn.runup } : {}) },
   };
   return { ok: true, track, drawn, warnings };
 }

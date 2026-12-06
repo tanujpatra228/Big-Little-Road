@@ -86,7 +86,7 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
       }
     }
   };
-  chequer(path.pts[0]!, 1);
+  chequer(path.pts[Math.min(n - 1, Math.round((def.drawn?.runup ?? 0) / path.spacing))]!, 1); // an open drawn road has a lead-in before its line
   if (!path.closed) chequer(path.pts[n - 1]!, -1);
 
   // The pit box: a yellow outline on the verge with a darker fill, so it reads as a place to stop.

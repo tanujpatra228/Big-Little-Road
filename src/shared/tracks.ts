@@ -56,7 +56,7 @@ export interface TrackDef {
    * A road drawn with the pen (track-draw.ts), in driving order: the points are the road, the distance counts from the
    * first of them, and `vertices` and `start` are ignored. An open one has a start line and a separate finish.
    */
-  drawn?: { points: ReadonlyArray<{ x: number; z: number }>; closed: boolean };
+  drawn?: { points: ReadonlyArray<{ x: number; z: number }>; closed: boolean; /** Metres of lead-in before the start line of an open road (see DrawnTrack). */ runup?: number };
 }
 
 const smoothstep = (a: number, b: number, x: number): number => {

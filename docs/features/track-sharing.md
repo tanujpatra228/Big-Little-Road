@@ -26,18 +26,21 @@ A drawn track is shared as a short piece of text, its **code**. The room holds t
 - **Joining a room on a drawn track** (from the room link): the game keeps the room's code in this tab (`sessionStorage`, so it never overwrites your own drawing) and reloads into `?map=custom&src=shared`. Two players' tracks are both "custom", so they are told apart by their code.
 - **Links**: the editor's "Copy link" gives `/?track=CODE`. Opening it keeps the track for the tab and loads it. From there you can start a room and it goes in the room.
 
+## Edit a copy
+
+On a track from a link or a room, the map row has an **Edit copy** button. It puts a copy (named "Copy of ...") in the editor as your drawing, after asking if you already have a drawing there, since the editor keeps one. The copy is the shared form of the track (thinned to half-metres), so it will need its own test run before it can be shared again.
+
 ## Racing on a drawn track (E5a)
 
 - A room on a drawn track offers one race, with the track's name: three laps of a circuit, or one run of an open road (a sprint). Gates are every 50 m, as on the built courses, with a radius of 0.9 times the road width.
 - The race is made from the code (`raceFromCode`, `customRace` in `races.ts`), the same in the room and in every browser, so they agree on the gates. The room builds its own per track and never registers it globally (several rooms share one Worker); a browser registers the one race it loaded (`registerRace`).
 - A mixed race is scored against pars per class. Until the pace is measured (E5b) the pars are an **estimate** from the length (`estimatePars`: the average speed each class managed on the built courses). It can be a tenth or two off on a road of different bends or surfaces. A class race is not affected.
-- The grid is behind the start line. On an open road that is the verge behind where the pen went down.
+- The grid is behind the start line, on the road: a circuit has the closing stretch there and an open road has the lead-in (see `track-editor.md`).
 - A race belongs to its track: a new track or map ends it, and a room that wakes without its track has no race.
 
 ## Not yet
 
 - No measured pars: E5b. The validation run is in `test-run.md`.
-- A track from a link cannot be opened in the editor to edit a copy. Worth adding.
 - Nothing stops a room's track from being replaced by anyone in it, like a map change: that is fine for friends.
 - Links are not signed or listed anywhere. A public gallery would need moderation and verified runs.
 

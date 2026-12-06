@@ -96,6 +96,19 @@ export function gatesAlong(path: TrackPath, spacing: number, r: number): Gate[] 
   return gates;
 }
 
+/** Gates every `spacing` metres along an open road from `startS` (metres along it, where the start line is) to its end. Gate 0 is the line, the last is the finish. */
+export function gatesFrom(path: TrackPath, startS: number, spacing: number, r: number): Gate[] {
+  const run = Math.max(spacing, path.length - startS);
+  const count = Math.max(1, Math.round(run / spacing));
+  const gates: Gate[] = [];
+  for (let i = 0; i <= count; i++) {
+    const s = startS + (i * run) / count;
+    const p = path.pts[Math.min(path.pts.length - 1, Math.round(s / path.spacing))]!;
+    gates.push({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r });
+  }
+  return gates;
+}
+
 /** The Speedway, from the track's own data: the start line is on the bottom straight. */
 const SPEEDWAY_PATH = startPath(SPEEDWAY, 2);
 const SPEEDWAY_START = SPEEDWAY_PATH.pts[0]!;
@@ -202,8 +215,10 @@ export const CUSTOM_LAPS = 3;
  */
 export function customRace(track: TrackDef, moon: boolean, pars?: Record<CarRole, number>): RaceDef {
   const path = startPath(track, 2);
-  const start = path.pts[0]!;
   const sprint = !path.closed;
+  // An open road has a lead-in behind its start line (see DrawnTrack.runup): the line is that far along.
+  const runup = sprint ? track.drawn?.runup ?? 0 : 0;
+  const start = path.pts[Math.min(path.pts.length - 1, Math.round(runup / path.spacing))]!;
   return {
     id: CUSTOM_RACE_ID,
     name: track.name,
@@ -212,8 +227,8 @@ export function customRace(track: TrackDef, moon: boolean, pars?: Record<CarRole
     laps: sprint ? 1 : CUSTOM_LAPS,
     ...(sprint ? { kind: 'sprint' as const } : {}),
     startYaw: Math.atan2(start.hx, start.hz),
-    lapPar: pars ?? estimatePars(path.length, moon),
-    gates: gatesAlong(path, 50, track.width * 0.9),
+    lapPar: pars ?? estimatePars(path.length - runup, moon),
+    gates: runup > 0 ? gatesFrom(path, runup, 50, track.width * 0.9) : gatesAlong(path, 50, track.width * 0.9),
   };
 }
 

@@ -14,10 +14,13 @@ Draw a road with a pen, lay stickers on it, and drive it. Open it with the blue 
 - **Drive it.** Saves the drawing and loads `?map=custom`. The drawing lives in `localStorage` (`blr-track`) and is built by `src/shared/track-build.ts`. It is driven in its shared form (see `track-sharing.md`), so you drive the road your friends get.
 - **Copy link.** Puts a link on the clipboard that opens the track for anyone.
 
+## The lead-in
+
+An open road gets up to 30 m of straight road laid behind the point where the pen went down, so the cars stand on tarmac, not grass. The start line is that far along (the editor's green Start flag, the chequered line in the game, gate 0 of the race). Distances along the road, and so the sticker positions, count from the start of the lead-in, and a feature needs 40 m of road after the line. The lead-in is shorter, or absent, if it would leave the map or run into another part of the road. A circuit has none: the road behind its line is the closing stretch. The length shown is the run, without the lead-in. (`withRunup` in `track-build.ts`; the same on every client and in the room, because it is built from the code.)
+
 ## What it does not do yet
 
 - **No live 3D preview.** The editor is a 2D map; "Drive it" is the preview. Planned as a later polish step.
-- **No run-up on open roads.** The grid sits on the verge behind the pen-down point.
 - **Pars are an estimate.** A race on a drawn track works (see `track-sharing.md`), but its mixed-race pars come from the length, not a measurement. Sharing needs a finished test run (`test-run.md`).
 - **No mud or water on the Moon.** The Moon generator has no such surfaces, so those stickers are hidden there.
 

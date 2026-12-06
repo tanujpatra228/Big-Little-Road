@@ -3,8 +3,9 @@ import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from
 import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
-import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
-import { prepareShare } from '../shared/track-share';
+import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, saveDrawing, type CustomMap } from './game/custom-track';
+import { decodeDrawing, prepareShare } from '../shared/track-share';
+import { NAME_MAX } from '../shared/track-build';
 import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
@@ -270,7 +271,7 @@ async function boot(): Promise<void> {
       players,
       lag: net.lagMs,
       signal: signalRule,
-      map: { list: [...MAPS.map((m) => ({ id: m.id, name: m.name })), ...(custom ? [{ id: 'custom', name: map.name }] : [])], current: map.id, ownTrack: !!own?.ok && own.code !== custom?.code },
+      map: { list: [...MAPS.map((m) => ({ id: m.id, name: m.name })), ...(custom ? [{ id: 'custom', name: map.name }] : [])], current: map.id, ownTrack: !!own?.ok && own.code !== custom?.code, copyable: !!custom && !ownTrack },
       races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })), on: raceCtl.active } : undefined,
       missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })), running: missions.running ? missions.info!.id : null },
     });
@@ -646,6 +647,15 @@ async function boot(): Promise<void> {
       if (id === map.id) return;
       if (net.status === 'on') net.sendMap(id);
       else loadMap(id);
+    },
+    editCopy() {
+      const d = custom ? decodeDrawing(custom.code) : null;
+      if (!d) return;
+      // The editor holds one drawing. Do not throw away the player's own without asking.
+      const mine = loadDrawing();
+      if (mine && mine.stroke.length >= 2 && !confirm('Open a copy of this track in the editor? It replaces the drawing you have there.')) return;
+      saveDrawing({ ...d, name: `Copy of ${d.name || 'a track'}`.slice(0, NAME_MAX) });
+      location.assign(`${location.pathname}?editor`);
     },
     shareTrack() {
       if (!own?.ok || own.code === custom?.code) return;

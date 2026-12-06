@@ -33,6 +33,12 @@ interface GateMarks {
  * tall light over the gate you are to drive through next, and the one after it brighter than the rest.
  * Everything is procedural and built from the course data, so every browser draws the same course.
  */
+/**
+ * The turn (about the plane's own axis, applied before it is laid flat) that puts a line's width across the road, for a
+ * road heading (dx, dz). Laid flat by a quarter turn about X, a plane's width follows (cos t, 0, -sin t).
+ */
+export const lineTurn = (dx: number, dz: number): number => Math.atan2(dx, dz);
+
 export class RaceGates {
   readonly group = new THREE.Group();
   private marks: GateMarks[] = [];
@@ -128,7 +134,7 @@ export class RaceGates {
       lineMat.map!.repeat.set(at.r * 0.9, 1);
       const line = new THREE.Mesh(new THREE.PlaneGeometry((at.r - 2) * 2, 2.4), lineMat);
       line.rotation.x = -Math.PI / 2;
-      line.rotation.z = -Math.atan2(-ldz / ll, ldx / ll) - Math.PI / 2 + Math.PI;
+      line.rotation.z = lineTurn(ldx / ll, ldz / ll);
       line.position.set(at.x, this.terrain.heightAt(at.x, at.z) + 0.06, at.z);
       this.group.add(line);
       return line;

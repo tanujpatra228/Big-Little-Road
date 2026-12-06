@@ -64,7 +64,8 @@ function mapOf(code: string): CustomMap | null {
   registerTrack(built.track);
   // The car starts on the road a little past the start line, facing along it.
   const pts = built.drawn.points;
-  const p = pts[Math.min(pts.length - 1, 4)]!;
+  // (An open road has a lead-in: its start line is `runup` metres along.)
+  const p = pts[Math.min(pts.length - 1, Math.round((built.track.drawn?.runup ?? 0) / built.drawn.spacing) + 4)]!;
   const map: MapDef = { ...CUSTOM_MAP, name: built.track.name, lunar: d.theme === 'moon', spawn: { x: p.x, z: p.z, yaw: Math.atan2(p.hx, p.hz) } };
   return { map, track: built.track, code };
 }

@@ -226,3 +226,58 @@ describe('saving and loading a drawing', () => {
     expect(tar.kind === 'surface' && tar.length).toBe(400);
   });
 });
+
+describe('the lead-in behind the start of an open road', () => {
+  it('an open road gets 30 m of straight road behind its first point, and the start line is that far along', () => {
+    const r = must(buildTrack(doc()));
+    expect(r.drawn.closed).toBe(false);
+    expect(r.drawn.runup).toBe(30);
+    expect(r.track.drawn!.runup).toBe(30);
+    const pts = r.drawn.points;
+    expect(pts[0]!.s).toBe(0);
+    // Straight, in line with the road: the heading never changes over the lead-in, and the points are in order.
+    for (let i = 0; i < 15; i++) {
+      expect(pts[i]!.k).toBe(0);
+      expect(pts[i]!.hx).toBeCloseTo(pts[15]!.hx, 6);
+      expect(Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.z - pts[i]!.z)).toBeCloseTo(2, 5);
+    }
+    // The raw road starts where the lead-in ends.
+    const raw = must(buildTrack(doc({ stroke: sStroke() })));
+    expect(raw.drawn.length).toBeGreaterThan(500);
+    expect(pts[15]!.s).toBeCloseTo(30, 5);
+  });
+
+  it('the road is longer by the lead-in, crossings move with it, and the sticker rule counts from the start line', () => {
+    const plain = compileStrokeLength();
+    const r = must(buildTrack(doc()));
+    expect(r.drawn.length).toBeCloseTo(plain + 30, 1);
+    const early: FeatureMark = { kind: 'feature', feature: 'jump', at: 60 };
+    expect(placementProblem(r.drawn, 'field', [], early)).toMatch(/start/); // 30 m past the line is too close: the rule is 40 m after it
+    expect(placementProblem(r.drawn, 'field', [], { kind: 'feature', feature: 'jump', at: 90 })).toBeNull();
+  });
+
+  it('a circuit has none: the closing stretch is behind its line', () => {
+    const r = must(buildTrack(doc({ stroke: stadium() })));
+    expect(r.drawn.closed).toBe(true);
+    expect(r.drawn.runup).toBeUndefined();
+    expect(r.track.drawn!.runup).toBeUndefined();
+  });
+
+  it('is shorter, or absent, where the road would leave the map, and never changes the road itself', () => {
+    // Start 25 m inside the edge of the 560 m map, heading outward behind it: only part of a lead-in fits.
+    const near: Array<[number, number]> = Array.from({ length: 140 }, (_, i) => [-255 + i * 3, 0] as [number, number]);
+    const r = must(buildTrack(doc({ stroke: near })));
+    expect(r.drawn.runup ?? 0).toBeLessThan(30);
+    for (const p of r.drawn.points) expect(Math.abs(p.x)).toBeLessThanOrEqual(CUSTOM_MAP_SIZE / 2);
+  });
+
+  it('is the same every time', () => {
+    expect(must(buildTrack(doc())).track).toEqual(must(buildTrack(doc())).track);
+  });
+});
+
+function compileStrokeLength(): number {
+  // The same road without the lead-in: its length is the compiled stroke's.
+  const r = must(buildTrack(doc()));
+  return r.drawn.length - (r.drawn.runup ?? 0);
+}

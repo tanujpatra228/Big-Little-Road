@@ -490,7 +490,7 @@ export class TrackEditor {
       line(this.built.message, 'err');
     } else {
       const t = this.built.drawn;
-      line(`${t.closed ? 'Circuit' : 'Sprint: start to finish'}, ${(t.length / 1000).toFixed(2)} km`);
+      line(`${t.closed ? 'Circuit' : 'Sprint: start to finish'}, ${((t.length - (t.runup ?? 0)) / 1000).toFixed(2)} km`);
       line(`Tightest bend ${Number.isFinite(t.minRadius) ? `${Math.round(t.minRadius)} m` : 'none'}${t.crossings.length ? `, ${t.crossings.length} crossing${t.crossings.length === 1 ? '' : 's'}` : ''}`);
       line(`${this.doc.stickers.length} sticker${this.doc.stickers.length === 1 ? '' : 's'}`);
       for (const w of this.built.warnings) line(w, 'warn');
@@ -620,7 +620,7 @@ export class TrackEditor {
       g.stroke();
     }
     // Start and finish.
-    const first = pts[0]!;
+    const first = pts[Math.min(pts.length - 1, Math.round((t.runup ?? 0) / t.spacing))]!; // the start line: past the lead-in of an open road
     const end = pts[pts.length - 1]!;
     this.flag(first.x, first.z, '#4cd964', t.closed ? 'S/F' : 'Start');
     if (!t.closed) this.flag(end.x, end.z, '#ffffff', 'Finish');
