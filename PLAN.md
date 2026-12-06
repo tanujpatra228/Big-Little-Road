@@ -209,6 +209,20 @@ What it means: tyre grip and acceleration scale with weight, so everything is sl
 | E4 | Custom map held by the room, tracks shared by link. **Built, `docs/features/track-sharing.md`.** | M |
 | E5 | Race on drawn tracks (**built**, E5a), validation run and time trial (**built**, E5c, `docs/features/test-run.md`), simulator pars (E5b, not yet: the pars are an estimate from the length) | M |
 
+## 0g. Game flow and screens (UI)
+
+The page opens straight into the backyard with every control on screen. The plan is a front door (Title), setup screens (mode, map, car, friends), a clean in-game HUD in five zones with contextual hints, a Pause menu, a room Lobby with a host, Results, Settings and Controls, and a library of your drawn tracks. Full design, screen by screen: `docs/ui-flow.md`.
+
+| Step | What | Size |
+|---|---|---|
+| U1 | App shell, Title, Loading, Pause (Esc), Leave. Deep links keep working. | M |
+| U2 | HUD cleanup: five zones, contextual hints, room chip, car icon; remove the clutter | M |
+| U3 | Solo setup: Mode, Map cards with pictures, Car select, Continue | M |
+| U4 | Settings and Controls screens | M |
+| U5 | Friends: Create or Join, Lobby with host, ready and Start, Results back to the Lobby | L |
+| U6 | Create: My tracks library, Shared with me, the editor's top bar | M |
+| U7 | Gamepad menus, transitions and sounds, phone layout | M |
+
 ## 1. Stack and repo layout
 
 Three.js, TypeScript, Vite, Rapier (`@dimforge/rapier3d-compat`), plain DOM menus, Vitest, Playwright, Wrangler. Cloudflare Workers static assets plus one SQLite-backed Durable Object per room.
