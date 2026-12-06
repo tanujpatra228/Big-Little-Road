@@ -108,7 +108,7 @@ export type ClientMsg =
   | { type: 'track'; code: string }
   /** A Relay truck tops up the team battery (cooldown, Relay only). x, z (cm) is where it is, so the lost car can tell it is close. */
   | { type: 'charge'; x: number; z: number }
-  /** The Hauler's winch: hook a car (p1..p4), a stake (o1..) or Mud Bog Rescue's bot ('bot') and reel, which spends the team battery; or stop. */
+  /** The Hauler's winch: hook a car (p1..p4) or a stake (o1..) and reel, which spends the team battery; or stop. */
   | { type: 'winch'; op: 'start'; target: string }
   | { type: 'winch'; op: 'stop' }
   | { type: 'ping'; kind: PingKind; x: number; z: number }
@@ -234,7 +234,7 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
     }
     case 'winch':
       if (m.op === 'stop') return { type: 'winch', op: 'stop' };
-      if (m.op === 'start' && typeof m.target === 'string' && /^(p[1-4]|o[0-9]{1,6}|bot)$/.test(m.target)) return { type: 'winch', op: 'start', target: m.target };
+      if (m.op === 'start' && typeof m.target === 'string' && /^(p[1-4]|o[0-9]{1,6})$/.test(m.target)) return { type: 'winch', op: 'start', target: m.target };
       return null;
     case 'map':
       return typeof m.id === 'string' && MAP_ID.test(m.id) ? { type: 'map', id: m.id } : null;

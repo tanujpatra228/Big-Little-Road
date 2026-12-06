@@ -4,12 +4,11 @@ Roadmap Step 1. A mission is data, not code: stages made of objectives, a par ti
 
 ## How it plays
 
-- The co-op panel (Tab) lists missions. **Start** needs the mission's minimum players. The Tutorial and Dead Signal take 1 or 2; Mud Bog Rescue still needs 2.
-- **Solo versions.** A mission may carry `solo: { blurb, stages }`. The room picks it when the crew is one player at the start (`MissionState.solo`), and everyone reads the stages through `stagesOf(def, run)`. A player joining mid-run does not switch it.
-- **The Tutorial** (it replaces The Terrace mission): first try every control (drive off the patio, jump, nitro, a handbrake drift), then the plank. A crew hooks both ends; alone, you hook one end and drag it. Par 300 s.
+- The co-op panel (Tab) lists missions. Every mission is for **two players**: with one player in the room, Start reads "needs 2 players" and is disabled. Single player is coming as a career mode.
+- **The Tutorial** (it replaces The Terrace mission): first try every control (drive off the patio, jump, nitro, a handbrake drift), then the plank with both ends hooked, set down as a ramp, then climb. Par 300 s.
 - **Rock Crawl was removed**: it was not fun enough. Its rock field stays as scenery.
 - Starting resets the props, shows a checklist (current, todo, done) and a clock for everyone, and toasts who started it.
-- Objectives complete when the cars do the thing. The Tutorial: four `learn-*` flags, then hook the plank (both ends held, or `plank-hooked` alone), set it down against the wall as a ramp, then reach the terrace.
+- Objectives complete when the cars do the thing. The Tutorial: four `learn-*` flags, then hook the plank (both ends held, `plank-held`), set it down against the wall as a ramp, then reach the terrace.
 - Finish and you get a results card: time, resets, stars. Stars: finish, finish under par (the mission's `parSeconds`), and finish with no resets.
 - "End the mission" aborts it for everyone. When the last player leaves, the mission is cleared.
 - A mission may switch room rules while it runs (for example the signal web) and they are restored afterwards.

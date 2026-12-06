@@ -9,8 +9,6 @@ export interface PhysicsWorld {
   rapier: typeof RAPIER;
   world: RAPIER.World;
   terrain: Terrain;
-  /** The heightfield, so a mission's scenario can swap it after digging the terrain. */
-  ground: RAPIER.Collider;
 }
 
 let initPromise: Promise<void> | null = null;
@@ -46,7 +44,14 @@ function shapeRotation(s: Shape): { x: number; y: number; z: number; w: number }
 export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[] = [], scenery: readonly Shape[] = []): PhysicsWorld {
   const world = new RAPIER.World({ x: 0, y: -(terrain.gravity ?? 9.81), z: 0 });
   world.timestep = FIXED_DT;
-  const ground = world.createCollider(groundDesc(terrain));
+  const n = terrain.points;
+  const desc = RAPIER.ColliderDesc.heightfield(
+    n - 1,
+    n - 1,
+    heightfieldMatrix(terrain),
+    { x: terrain.size, y: 1, z: terrain.size },
+  ).setFriction(1);
+  world.createCollider(desc);
   // An invisible wall just inside the fence, where its slope starts to rise. The slope alone is a ramp: a very fast car
   // (the F1) would launch up it and over. The wall stops it at the foot instead.
   if (terrain.fenced) {
@@ -97,28 +102,5 @@ export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[
       : RAPIER.ColliderDesc.ball(s.r);
     world.createCollider(desc.setTranslation(s.x, s.y, s.z).setRotation(shapeRotation(s)).setFriction(s.friction).setRestitution(s.restitution));
   }
-  return { rapier: RAPIER, world, terrain, ground };
-}
-
-function groundDesc(terrain: Terrain): RAPIER.ColliderDesc {
-  const n = terrain.points;
-  return RAPIER.ColliderDesc.heightfield(n - 1, n - 1, heightfieldMatrix(terrain), { x: terrain.size, y: 1, z: terrain.size }).setFriction(1);
-}
-
-/** The terrain's heights changed in place: give the physics the new ground. */
-export function replaceGround(pw: PhysicsWorld): void {
-  pw.world.removeCollider(pw.ground, true);
-  pw.ground = pw.world.createCollider(groundDesc(pw.terrain));
-}
-
-/** Adds static colliders (a scenario's bridges and bales) and returns them, so they can be taken away again. */
-export function addShapes(pw: PhysicsWorld, shapes: readonly Shape[]): RAPIER.Collider[] {
-  return shapes.map((s) => {
-    const desc =
-      s.t === 'box' ? RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz)
-      : s.t === 'cyl' ? RAPIER.ColliderDesc.cylinder(s.hh, s.r)
-      : s.t === 'capsule' ? RAPIER.ColliderDesc.capsule(s.hh, s.r)
-      : RAPIER.ColliderDesc.ball(s.r);
-    return pw.world.createCollider(desc.setTranslation(s.x, s.y, s.z).setRotation(shapeRotation(s)).setFriction(s.friction).setRestitution(s.restitution));
-  });
+  return { rapier: RAPIER, world, terrain };
 }

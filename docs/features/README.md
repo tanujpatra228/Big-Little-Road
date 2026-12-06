@@ -11,7 +11,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Multiplayer](multiplayer.md): rooms on Durable Objects, join by link, smoothed remote cars, message budget, tests.
 - [Car abilities](car-abilities.md): plan for drift, jump and nitro on all cars, with per-car tuning, guard rails, controls and order of work.
 - [Rescue, not reset](rescue.md): a flipped car pings the team, and a teammate who drives up rolls it back over; why plain pushing was not enough.
-- [Mission runtime](missions.md): data-driven missions run by the room, persisted, with a shared checklist, clock and stars; solo versions for one player; the Tutorial (the Terrace) comes first.
+- [Mission runtime](missions.md): data-driven missions run by the room, persisted, with a shared checklist, clock and stars; every mission is for two players; the Tutorial (the Terrace) comes first.
 - [The crew toolbox](toolbox.md): a shared six-slot box and things to put down in the yard and pick up again; beacons and stakes get their jobs in the next steps.
 - [Dead Signal, beacons and the Relay's charge](dead-signal.md): a lost car out past the radio; beacons carry the signal, the Relay tops up the team battery and wakes the car.
 - [The winch, the mud trap and Mud Bog Rescue](winch-and-mud.md): the middle of the bog sinks cars, the Hauler's winch pulls them out and spends the team battery.
@@ -41,4 +41,4 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Ping wheel](ping-wheel.md): hold Q, flick to Go here, Wait, Tow me, Low battery or Look; markers, edge arrows, cooldown, budget.
 - [Cameras](camera.md): the chase camera and the orbit camera (V, drag to look, wheel to zoom).
 - [Switching cars](car-transform.md): momentum carried across a switch, the transformation animation and sound, how to preview it.
-- [The Terrace puzzle](terrace-puzzle.md): the end of the Tutorial, a walled platform reachable only by carrying the plank over as a ramp (two cars, or one dragging it).
+- [The Terrace puzzle](terrace-puzzle.md): the end of the Tutorial, a walled platform reachable only by carrying the plank over as a ramp.

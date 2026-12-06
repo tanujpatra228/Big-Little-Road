@@ -342,10 +342,13 @@ describe('missions in the room', () => {
 
   it('is refused, to the asker only, when the mission does not exist, one is running, or the crew is too small', () => {
     const room = crew(1);
-    let r = room.message('c1', { type: 'mission', op: 'start', id: 'mudbog' }, 0);
-    expect(r.out).toHaveLength(1);
-    expect(r.out[0]!.to).toEqual({ conn: 'c1' });
-    expect(missionMsgs(r, 'c1')[0]).toMatchObject({ event: 'refused', reason: 'Mud Bog Rescue needs 2 players.' });
+    for (const [id, name] of [['tutorial', 'Tutorial: The Terrace'], ['deadsignal', 'Dead Signal'], ['mudbog', 'Mud Bog Rescue']] as const) {
+      const r = room.message('c1', { type: 'mission', op: 'start', id }, 0);
+      expect(r.out).toHaveLength(1);
+      expect(r.out[0]!.to).toEqual({ conn: 'c1' });
+      expect(missionMsgs(r, 'c1')[0]).toMatchObject({ event: 'refused', reason: `${name} needs 2 players.` });
+    }
+    let r;
     expect(room.mission).toBeNull();
 
     const two = crew();
@@ -449,19 +452,6 @@ describe('missions in the room', () => {
     room.message('c1', { type: 'mission', op: 'start', id: 'tutorial' }, 0);
     const woke = RoomLogic.restore('ABCD', room.save(), [], 99999, room.saveProps(), room.saveRules(), room.saveMission());
     expect(woke.mission).toBeNull();
-  });
-
-  it('one player alone gets the solo version; two get the crew version', () => {
-    const solo = crew(1);
-    const r = solo.message('c1', { type: 'mission', op: 'start', id: 'tutorial' }, 0);
-    expect(missionMsgs(r, 'c1')[0]!.mission).toMatchObject({ id: 'tutorial', solo: true });
-    learn(solo, 'c1', 10);
-    expect(solo.message('c1', { type: 'mission', op: 'flag', obj: 'plank-held' }, 20).out).toHaveLength(0); // not a solo objective
-    expect(missionMsgs(solo.message('c1', { type: 'mission', op: 'flag', obj: 'plank-hooked' }, 30), 'c1')[0]!.mission).toMatchObject({ stage: 2 });
-
-    const duo = crew(2);
-    const d = duo.message('c1', { type: 'mission', op: 'start', id: 'tutorial' }, 0);
-    expect(missionMsgs(d, 'c1')[0]!.mission?.solo).toBeUndefined();
   });
 
   it('the last player leaving ends it; others leaving does not', () => {

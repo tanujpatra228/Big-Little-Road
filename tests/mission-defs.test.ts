@@ -40,6 +40,12 @@ import { DEAD_CAR, REVIVE_REACH } from '../src/shared/goals';
 import { BASE, BASE_RANGE, BEACON_RANGE, RELAY_RANGE, signalAt } from '../src/shared/signal';
 import { TERRAIN_SIZE } from '../src/shared/terrain';
 
+describe('every mission', () => {
+  it('is for two players: a single player gets career mode, not missions', () => {
+    for (const m of MISSIONS) expect(m.minPlayers, m.id).toBe(2);
+  });
+});
+
 describe('Dead Signal', () => {
   const m = missionById('deadsignal')!;
   const toward = (d: number) => {
@@ -48,17 +54,10 @@ describe('Dead Signal', () => {
   };
   const dist = Math.hypot(DEAD_CAR.x - BASE.x, DEAD_CAR.z - BASE.z);
 
-  it('can be played alone or as a crew, and turns the radio range on by itself', () => {
-    expect(m.minPlayers).toBe(1);
+  it('needs two players and turns the radio range on by itself', () => {
+    expect(m.minPlayers).toBe(2);
     expect(m.rules).toEqual({ signal: true });
     expect(m.stages.map((s) => s.id)).toEqual(['link', 'reach', 'revive']);
-    expect(m.solo?.stages.map((s) => s.id)).toEqual(['link', 'reach', 'revive']);
-  });
-
-  it('alone, two beacons and the base can reach the lost car', () => {
-    const a = toward(BASE_RANGE - 2);
-    const b = toward(BASE_RANGE - 2 + BEACON_RANGE - 2);
-    expect(signalAt(DEAD_CAR, [{ id: 'beacon:o1', ...a, range: BEACON_RANGE }, { id: 'beacon:o2', ...b, range: BEACON_RANGE }])).toBeGreaterThan(0);
   });
 
   it('the lost car is inside the yard, on the lawn, and well past the base radio', () => {

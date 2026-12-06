@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addReset, stagesOf, elapsedMs, objectiveDone, playerLeft, report, starsFor, startMission, toInfo, type MissionDef } from '../src/shared/mission-logic';
+import { addReset, elapsedMs, objectiveDone, playerLeft, report, starsFor, startMission, toInfo, type MissionDef } from '../src/shared/mission-logic';
 import { MISSIONS, missionById } from '../src/shared/missions';
 import { goalById } from '../src/shared/goals';
 
@@ -224,20 +224,5 @@ describe('the real missions', () => {
     const r = report(def, s, 'p1', 'reach-terrace', 'reach', PLAYERS, 150000);
     expect(r.state.status).toBe('complete');
     expect(toInfo(def, r.state, 200000, PLAYERS).stars).toBe(3);
-  });
-});
-
-describe('solo versions', () => {
-  const def = missionById('tutorial')!;
-  it('a solo run follows the solo stages; a crew run, the crew stages', () => {
-    expect(stagesOf(def, null)).toBe(def.stages);
-    expect(stagesOf(def, { solo: true })).toBe(def.solo!.stages);
-    expect(startMission(def, 0, 'p1', null, true).solo).toBe(true);
-    expect(startMission(def, 0, 'p1', null, false).solo).toBeUndefined();
-  });
-  it('a mission with no solo version never starts solo', () => {
-    const plain = MISSIONS.find((m) => !m.solo)!;
-    expect(startMission(plain, 0, 'p1', null, true).solo).toBeUndefined();
-    expect(stagesOf(plain, { solo: true })).toBe(plain.stages);
   });
 });

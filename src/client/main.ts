@@ -617,7 +617,6 @@ async function boot(): Promise<void> {
       'far-linked': () => signal.strengthAt(DEAD_CAR.x, DEAD_CAR.z) >= 0.25,
       'car-revived': () => deadSignal.isRevived,
       'plank-held': () => tether.plank.state.holders.every(Boolean),
-      'plank-hooked': () => tether.plank.state.holders.some(Boolean),
       // The tutorial's first lessons: each is remembered once seen while the tutorial runs.
       'learn-drive': () => learned.drive,
       'learn-hop': () => learned.hop,

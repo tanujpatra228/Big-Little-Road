@@ -10,16 +10,16 @@ W A S D drive, Space jump, Shift nitro, **C handbrake**, V orbit camera, 1 2 3 4
 
 ## 1. Missions in general (2 players)
 
-1. Open the co-op panel (Tab). Alone, the Tutorial and Dead Signal can start (the toast says "solo"); Mud Bog Rescue should say it needs 2 players and be greyed out.
+1. Open the co-op panel (Tab). Alone, every mission button should say it needs 2 players and be greyed out.
 2. With two players, start any mission. **Both** screens should show the same checklist, the same clock, and a toast saying who started it.
 3. Finish one. Both should get a results card with stars (finish, under the par time, no resets) and the clock should stop. The card goes away by itself after about 14 s.
 4. Press "End the mission" part way. Both should be told it ended. Start another straight away.
 
-## 2. Tutorial: The Terrace (solo or 2 players)
+## 2. Tutorial: The Terrace (2 players)
 
 Start **Tutorial: The Terrace**. First tick off the controls: drive off the patio, jump (Space), nitro (Shift), drift (hold C in a turn). Then the plank: with two, hook one end each (F), carry it to the raised platform's wall and set it down (F, both). Alone, hook one end and drag it, plank pointing at the wall, and let go. Drive up. Reset costs a star: press R while flipped (with `&debug`) and check "no resets" is lost.
 
-- ★ Does the controls stage teach without nagging? Is dragging the plank alone fiddly?
+- ★ Does the controls stage teach without nagging?
 
 ## 3. The toolbox (solo or 2 players)
 
@@ -28,7 +28,7 @@ Start **Tutorial: The Terrace**. First tick off the controls: drive off the pati
 - Reload one browser: the box and the items should still be there. Leave the room empty for a minute and come back: it should be fresh.
 - ★ Do the models read clearly (teal pole, wooden stake, orange cone)? Are the keys easy to hit while driving?
 
-## 4. Dead Signal (solo or 2 players)
+## 4. Dead Signal (2 players)
 
 Start **Dead Signal**. It turns the radio range on by itself.
 

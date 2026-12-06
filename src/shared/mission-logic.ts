@@ -28,8 +28,6 @@ export interface MissionDef {
   blurb: string;
   /** In a room, the mission cannot start with fewer players than this. */
   minPlayers: number;
-  /** The version played alone: its own stages (and blurb). Without it, one player plays `stages`. */
-  solo?: { blurb: string; stages: Stage[] };
   /** Rules the mission needs while it runs (restored afterwards), for example radio range. */
   rules?: Partial<RoomRules>;
   /** Finish within this many seconds for the time star. */
@@ -54,10 +52,6 @@ export interface MissionState {
   /** Times a player had to reset a car (the "no resets" star). */
   resets: number;
   startedBy: string;
-  /** Started by one player alone: the solo stages are played, whoever joins later. */
-  solo?: boolean;
-  /** Picked by the room at the start: every player builds this run's scenario (scenario.ts) from it. */
-  seed?: number;
   /** The room rules before the mission changed them, to put back afterwards. */
   rulesBefore: RoomRules | null;
 }
@@ -75,15 +69,6 @@ export interface MissionInfo {
   resets: number;
   /** 0 while running; 1 to 3 once complete. */
   stars: number;
-  /** The solo version is being played. */
-  solo?: boolean;
-  /** This run's scenario seed. */
-  seed?: number;
-}
-
-/** The stages this run plays: the solo ones when it was started alone and the mission has them. */
-export function stagesOf(def: MissionDef, run: { solo?: boolean } | null | undefined): Stage[] {
-  return run?.solo && def.solo ? def.solo.stages : def.stages;
 }
 
 export type MissionEvent = 'stage' | 'complete';
@@ -104,8 +89,8 @@ export function starsFor(def: MissionDef, elapsedMs: number, resets: number): St
   return { complete: true, time, clean, count: 1 + (time ? 1 : 0) + (clean ? 1 : 0) };
 }
 
-export function startMission(def: MissionDef, now: number, by: string, rulesBefore: RoomRules | null = null, solo = false, seed?: number): MissionState {
-  return { id: def.id, status: 'running', stage: 0, progress: {}, startedAt: now, finishedAt: null, resets: 0, startedBy: by, rulesBefore, ...(solo && def.solo ? { solo: true } : {}), ...(seed !== undefined ? { seed } : {}) };
+export function startMission(def: MissionDef, now: number, by: string, rulesBefore: RoomRules | null = null): MissionState {
+  return { id: def.id, status: 'running', stage: 0, progress: {}, startedAt: now, finishedAt: null, resets: 0, startedBy: by, rulesBefore };
 }
 
 export function elapsedMs(state: MissionState, now: number): number {
@@ -133,7 +118,7 @@ const unchanged = (state: MissionState): Outcome => ({ state, changed: false, ev
 function settle(def: MissionDef, state: MissionState, players: readonly string[], now: number): Outcome {
   let s = state;
   const events: MissionEvent[] = [];
-  const stages = stagesOf(def, state);
+  const stages = def.stages;
   while (s.status === 'running') {
     const stage = stages[s.stage];
     if (!stage || !stage.objectives.every((o) => objectiveDone(o, s, players))) break;
@@ -163,7 +148,7 @@ export function report(
   role?: CarRole,
 ): Outcome {
   if (state.status !== 'running') return unchanged(state);
-  const obj = stagesOf(def, state)[state.stage]?.objectives.find((o) => o.id === objId);
+  const obj = def.stages[state.stage]?.objectives.find((o) => o.id === objId);
   if (!obj || obj.kind !== kind) return unchanged(state);
   if (obj.kind === 'reach' && obj.role && role !== obj.role) return unchanged(state);
   const who = state.progress[objId] ?? [];
@@ -190,10 +175,10 @@ export function addReset(state: MissionState): MissionState {
 
 export function toInfo(def: MissionDef, state: MissionState, now: number, players: readonly string[] = []): MissionInfo {
   const elapsed = elapsedMs(state, now);
-  const stage = stagesOf(def, state)[state.stage];
+  const stage = def.stages[state.stage];
   const live = state.status === 'running' && stage;
   const done = live ? stage.objectives.filter((o) => objectiveDone(o, state, players)).map((o) => o.id) : [];
   const counts: Record<string, number> = {};
   if (live) for (const o of stage.objectives) counts[o.id] = (state.progress[o.id] ?? []).length;
-  return { id: state.id, status: state.status, stage: state.stage, done, counts, elapsedMs: elapsed, resets: state.resets, stars: state.status === 'complete' ? starsFor(def, elapsed, state.resets).count : 0, ...(state.solo ? { solo: true } : {}), ...(state.seed !== undefined ? { seed: state.seed } : {}) };
+  return { id: state.id, status: state.status, stage: state.stage, done, counts, elapsedMs: elapsed, resets: state.resets, stars: state.status === 'complete' ? starsFor(def, elapsed, state.resets).count : 0 };
 }
