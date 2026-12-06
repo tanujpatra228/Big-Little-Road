@@ -70,7 +70,11 @@ export class TrackEditor {
     document.title = 'Big Little Road: track editor';
     const css = document.createElement('style');
     css.textContent = `
-      .ted{position:fixed;inset:0;display:flex;background:#10151c;color:#fff;font:14px/1.4 system-ui,sans-serif;z-index:50}
+      .ted{position:fixed;inset:0;display:flex;flex-direction:column;background:#10151c;color:#fff;font:14px/1.4 system-ui,sans-serif;z-index:50}
+      .ted .bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#161d27;border-bottom:1px solid #fff2;flex:none}
+      .ted .bar input{flex:1;min-width:120px;max-width:360px;font-weight:700}
+      .ted .bar .sp{flex:1}
+      .ted .main{flex:1;min-height:0;display:flex}
       .ted .side{width:264px;flex:none;padding:14px;box-sizing:border-box;overflow:auto;background:#161d27;border-right:1px solid #fff2;display:flex;flex-direction:column;gap:10px}
       .ted h1{margin:0;font-size:18px}
       .ted .sub{opacity:.7;font-size:12px}
@@ -87,7 +91,7 @@ export class TrackEditor {
       .ted .err{color:#ff8a8a;font-size:13px}
       .ted .area{flex:1;min-width:0;position:relative;touch-action:none}
       .ted canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
-      @media (max-width:700px){.ted{flex-direction:column}.ted .side{width:auto;max-height:46%;border-right:0;border-bottom:1px solid #fff2}}
+      @media (max-width:700px){.ted .main{flex-direction:column}.ted .bar .sp{display:none}.ted .side{width:auto;max-height:46%;border-right:0;border-bottom:1px solid #fff2}}
     `;
     document.head.appendChild(css);
     this.root.className = 'ted';
@@ -137,12 +141,13 @@ export class TrackEditor {
     go.textContent = 'Drive it';
     go.addEventListener('click', () => this.drive());
     const link = document.createElement('button');
-    link.textContent = 'Copy link';
-    link.title = 'A link that opens this track for anyone';
+    link.textContent = 'Share';
+    link.title = 'Copy a link that opens this track for anyone';
     link.addEventListener('click', () => this.copyLink());
     const back = document.createElement('button');
-    back.textContent = 'Main menu';
-    back.addEventListener('click', () => location.assign(location.pathname));
+    back.textContent = '\u2190 My tracks';
+    back.title = 'All your tracks (this one is saved as you draw)';
+    back.addEventListener('click', () => location.assign(`${location.pathname}?editor`));
 
     this.info.className = 'stat';
     this.note.className = 'sub';
@@ -150,11 +155,20 @@ export class TrackEditor {
     tools.className = 'grp';
     tools.append(this.undoBtn, clear);
 
-    side.append(title, hint, this.nameInput, this.themeSelect, tools, this.palette, this.lengthLabel, this.lengthInput, this.info, this.note, go, link, back);
+    // The top bar: back to the library, the track's name, and the two things to do with it.
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const sp = document.createElement('div');
+    sp.className = 'sp';
+    bar.append(back, this.nameInput, sp, go, link);
+    side.append(title, hint, this.themeSelect, tools, this.palette, this.lengthLabel, this.lengthInput, this.info, this.note);
     const area = document.createElement('div');
     area.className = 'area';
     area.appendChild(this.canvas);
-    this.root.append(side, area);
+    const main = document.createElement('div');
+    main.className = 'main';
+    main.append(side, area);
+    this.root.append(bar, main);
     document.body.appendChild(this.root);
 
     this.renderPalette();

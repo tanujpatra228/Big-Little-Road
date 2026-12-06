@@ -28,7 +28,7 @@ A drawn track is shared as a short piece of text, its **code**. The room holds t
 
 ## Edit a copy
 
-On a track from a link or a room, the map row has an **Edit copy** button. It puts a copy (named "Copy of ...") in the editor as your drawing, after asking if you already have a drawing there, since the editor keeps one. The copy is the shared form of the track (thinned to half-metres), so it will need its own test run before it can be shared again.
+On a track from a link or a room, the map row has an **Edit copy** button. It adds a copy (named "Copy of ...") to My tracks and opens it in the editor; your own tracks are untouched. Tracks from links and rooms are also listed under Create, Shared with me. The copy is the shared form of the track (thinned to half-metres), so it will need its own test run before it can be shared again.
 
 ## Racing on a drawn track (E5a)
 

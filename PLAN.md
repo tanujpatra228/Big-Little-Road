@@ -220,7 +220,7 @@ The page opens straight into the backyard with every control on screen. The plan
 | U3 | Solo setup: Mode, Map cards with pictures, Car select, Continue. **Built, `docs/features/menus.md`**, with a solo time trial on the built-in tracks. | M |
 | U4 | Settings and Controls screens. **Built, `docs/features/menus.md`**; key rebinding, invert orbit and colour-blind gates are left for later. | M |
 | U5 | Friends: Create or Join, Lobby with host, ready and Start, Results back to the Lobby. **Built, `docs/features/menus.md`.** | L |
-| U6 | Create: My tracks library, Shared with me, the editor's top bar | M |
+| U6 | Create: My tracks library, Shared with me, the editor's top bar. **Built, `docs/features/menus.md`.** | M |
 | U7 | Gamepad menus, transitions and sounds, phone layout | M |
 
 ## 1. Stack and repo layout

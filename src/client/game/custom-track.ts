@@ -1,28 +1,19 @@
 import { CUSTOM_MAP, type MapDef } from '../../shared/maps';
-import { buildTrack, parseDrawing, serializeDrawing, type Drawing } from '../../shared/track-build';
+import { buildTrack, type Drawing } from '../../shared/track-build';
 import { decodeDrawing, prepareShare } from '../../shared/track-share';
 import { registerTrack, type TrackDef } from '../../shared/tracks';
+import { openDrawing, rememberShared, saveOpen } from './track-library';
 
-/** The drawing the player is working on, kept in the browser. */
-const KEY = 'blr-track';
 /** The code of the track a room or a link gave this tab. Per tab: it is somebody else's track, not the player's own. */
 const SHARED_KEY = 'blr-shared-track';
 
+/** The drawing open in the editor (one track of the player's library, see track-library.ts). */
 export function loadDrawing(): Drawing | null {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? parseDrawing(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
+  return openDrawing();
 }
 
 export function saveDrawing(d: Drawing): void {
-  try {
-    localStorage.setItem(KEY, serializeDrawing(d));
-  } catch {
-    // Private windows and full storage: the editor still works, it just cannot keep the drawing.
-  }
+  saveOpen(d);
 }
 
 export function sharedTrackCode(): string | null {
@@ -37,6 +28,7 @@ export function sharedTrackCode(): string | null {
 export function keepSharedTrack(code: string): boolean {
   const d = decodeDrawing(code);
   if (!d || !buildTrack(d).ok) return false;
+  rememberShared(code); // "Shared with me" in Create
   try {
     sessionStorage.setItem(SHARED_KEY, code);
     return true;

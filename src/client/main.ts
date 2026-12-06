@@ -3,9 +3,8 @@ import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from
 import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
-import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, saveDrawing, type CustomMap } from './game/custom-track';
+import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
 import { decodeDrawing, prepareShare } from '../shared/track-share';
-import { NAME_MAX } from '../shared/track-build';
 import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
@@ -69,6 +68,8 @@ import { TitleScreen } from './ui/title-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PauseMenu } from './ui/pause-menu';
 import { KeyHints } from './ui/key-hints';
+import { CreateScreen } from './ui/create-screen';
+import { addTrack, copyName } from './game/track-library';
 import { CAM_DISTANCE, applyPageSettings, onSettings, settings as appSettings } from './settings';
 
 const params = new URLSearchParams(location.search);
@@ -83,9 +84,14 @@ async function boot(): Promise<void> {
     new TitleScreen((query) => location.assign(`${location.pathname}${query}`), titleScene);
     return;
   }
-  // The track editor is a page of its own: it needs neither the physics nor the 3D world.
+  // Create: the player's tracks over the title scene (?editor), and the editor itself (?editor&edit), a page of its
+  // own that needs neither the physics nor the 3D world.
   if (route === 'editor') {
-    new TrackEditor().open();
+    if (params.has('edit')) new TrackEditor().open();
+    else {
+      runTitleScene(createStage(params));
+      new CreateScreen((query) => location.assign(`${location.pathname}${query}`)).focus();
+    }
     return;
   }
   // A link to a track: keep the track for this tab and open it as the map.
@@ -747,11 +753,9 @@ async function boot(): Promise<void> {
     editCopy() {
       const d = custom ? decodeDrawing(custom.code) : null;
       if (!d) return;
-      // The editor holds one drawing. Do not throw away the player's own without asking.
-      const mine = loadDrawing();
-      if (mine && mine.stroke.length >= 2 && !confirm('Open a copy of this track in the editor? It replaces the drawing you have there.')) return;
-      saveDrawing({ ...d, name: `Copy of ${d.name || 'a track'}`.slice(0, NAME_MAX) });
-      location.assign(`${location.pathname}?editor`);
+      // A new track in the player's library: their own tracks are untouched.
+      addTrack({ ...d, name: copyName(d.name) });
+      location.assign(`${location.pathname}?editor&edit`);
     },
     shareTrack() {
       if (!own?.ok || own.code === custom?.code) return;
@@ -763,7 +767,7 @@ async function boot(): Promise<void> {
       else loadMap('custom', 'own'); // alone: play it; start a room from there and the room gets it
     },
     openEditor() {
-      location.assign(`${location.pathname}?editor`);
+      location.assign(`${location.pathname}?editor`); // My tracks
     },
     setSignal(on) {
       if (net.status === 'on') net.sendRules(on); // the room tells everyone, us included

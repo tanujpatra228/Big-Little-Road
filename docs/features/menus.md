@@ -94,6 +94,16 @@ From the Title (Settings) and the Esc menu (Settings, which replaced the Sound b
 
 Controls (Title and Esc) gained Tab for the room box. Key rebinding, invert orbit and colour-blind gate colours are not built yet.
 
+## Create: My tracks (U6)
+
+Create on the Title (and Draw in the room box) opens **My tracks** (`?editor`) over the title scene; the editor itself is `?editor&edit`.
+
+- **My tracks** is a library of every track you draw, up to 40, newest first (`blr-tracks`, `src/client/game/track-library.ts`, tested). The single drawing from before is moved in as the first track the first time the page loads, then the old key is removed.
+- Each card has a top-down picture, the name, Earth or Moon, the length, Circuit or Sprint, and whether it has been driven to the end (with the best time). **Edit**, **Drive**, **Share** (copies the link once a lap is finished; until then it says why), **Copy** (a duplicate to change) and **Delete** (asks first). **New track** opens an empty editor; the track is only kept once you draw.
+- **Shared with me** lists tracks that reached you by link or in a room (`blr-shared`, up to 20): **Drive**, **Edit a copy** (a new track in My tracks; yours are never replaced, so the old "it replaces your drawing" question is gone), **Remove**.
+- **The editor's top bar:** back to My tracks, the name, Drive it, Share. The tools stay on the side.
+- **Play, Map** shows each of your tracks that makes a road as its own card. "Your track" in a game is the one last opened.
+
 ## Next
 
-U6 My tracks library, U7 gamepad and polish.
+U7: gamepad menus, transitions and sounds, phone layout.

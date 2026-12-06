@@ -11,7 +11,7 @@ Draw a road with a pen, lay stickers on it, and drive it. Open it with the blue 
 - **Undo.** Ctrl+Z, 60 steps. **Clear** empties the drawing.
 - **Theme.** Field (width 14 m, tightest bend 30 m) or Moon (width 16 m, 40 m, lunar gravity). Switching drops stickers the theme cannot hold.
 - **Info panel.** Circuit or Sprint, length, tightest bend, crossings, sticker count, and warnings.
-- **Drive it.** Saves the drawing and loads `?map=custom`. The drawing lives in `localStorage` (`blr-track`) and is built by `src/shared/track-build.ts`. It is driven in its shared form (see `track-sharing.md`), so you drive the road your friends get.
+- **Drive it.** Saves the drawing and loads `?map=custom`. The drawing is one track of your library in `localStorage` (`blr-tracks`, see My tracks in `menus.md`) and is built by `src/shared/track-build.ts`. It is driven in its shared form (see `track-sharing.md`), so you drive the road your friends get.
 - **Copy link.** Puts a link on the clipboard that opens the track for anyone.
 
 ## The lead-in

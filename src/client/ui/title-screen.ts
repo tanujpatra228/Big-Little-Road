@@ -3,7 +3,7 @@ import { mapById, type MapDef } from '../../shared/maps';
 import { buildTrack } from '../../shared/track-build';
 import type { TrackDef } from '../../shared/tracks';
 import { LAST_KEY, continueLabel, parseLast, playQuery, roomFromInput, type LastPlayed, type PlayMode } from '../app-route';
-import { loadDrawing } from '../game/custom-track';
+import { library, setOpen } from '../game/track-library';
 import type { TitleScene } from '../game/title-scene';
 import { MODES, carCards, mapTags, mapsFor } from '../play-setup';
 import { ControlsSheet } from './controls-sheet';
@@ -34,6 +34,8 @@ interface Pick {
   blurb: string;
   drawn?: TrackDef;
   tags: string[];
+  /** One of the player's own tracks: opened before driving, so "custom" means this one. */
+  libId?: string;
 }
 
 /**
@@ -170,7 +172,8 @@ export class TitleScreen {
         this.friendsMap = last ?? { map: 'backyard', name: 'The Backyard' };
         this.show('friends');
       }));
-      add(menuButton('Create', 'Draw your own track', () => this.go('?editor')));
+      const n = library().tracks.length;
+      add(menuButton('Create', n ? `Your tracks (${n}) and the editor` : 'Draw your own track', () => this.go('?editor')));
       add(menuButton('Settings', 'Graphics, camera, sound', () => this.openSettings()));
       add(menuButton('Controls', null, () => this.controls.open(() => this.focusFirst(this.list))));
     } else {
@@ -282,21 +285,23 @@ export class TitleScreen {
     this.focusFirst(grid, '.on');
   }
 
-  /** The maps for the chosen mode, and the player's own drawn track when it makes a road. */
+  /** The maps for the chosen mode, and every one of the player's own tracks that makes a road. */
   private picks(): Pick[] {
     const out: Pick[] = mapsFor(this.mode).map((m) => ({ id: m.id, map: m, name: m.name, blurb: m.blurb, tags: mapTags(m) }));
-    const d = loadDrawing();
-    const built = d && d.stroke.length >= 2 ? buildTrack(d) : null;
-    if (built?.ok) {
-      const custom = mapById('custom')!;
+    const custom = mapById('custom')!;
+    for (const t of library().tracks.slice(0, 12)) {
+      const d = t.d;
+      const built = d.stroke.length >= 2 ? buildTrack(d) : null;
+      if (!built?.ok) continue;
       const km = (built.drawn.length - (built.drawn.runup ?? 0)) / 1000;
       out.push({
         id: 'custom',
-        map: { ...custom, size: 560, lunar: d!.theme === 'moon' },
-        name: d!.name || 'Your track',
-        blurb: this.mode === 'trial' ? 'Your own track. A finished lap lets you share it.' : 'The track you drew in the editor.',
+        libId: t.id,
+        map: { ...custom, size: 560, lunar: d.theme === 'moon' },
+        name: d.name || 'Your track',
+        blurb: this.mode === 'trial' ? 'Your own track. A finished lap lets you share it.' : 'A track you drew.',
         drawn: built.track,
-        tags: [d!.theme === 'moon' ? 'Moon' : 'Earth', `${km.toFixed(1)} km ${built.drawn.closed ? 'lap' : 'run'}`, 'Yours'],
+        tags: [d.theme === 'moon' ? 'Moon' : 'Earth', `${km.toFixed(1)} km ${built.drawn.closed ? 'lap' : 'run'}`, 'Yours'],
       });
     }
     return out;
@@ -313,9 +318,11 @@ export class TitleScreen {
       drawMapPicture(pic, p.map, p.drawn);
       const c = this.card(p.name, p.blurb, () => {
         this.pick = p;
+        if (p.libId) setOpen(p.libId);
         this.show('car');
       }, [this.tags(p.tags)], pic);
-      if (p.id === (this.pick?.id ?? this.last?.map)) c.classList.add('on');
+      const chosen = this.pick ? this.pick.id === p.id && this.pick.libId === p.libId : p.id === this.last?.map && (!p.libId || p.libId === library().open);
+      if (chosen) c.classList.add('on');
       grid.appendChild(c);
     }
     this.setup.replaceChildren(this.head(MODES.find((m) => m.id === this.mode)!.name, 'Pick a map'), grid);
