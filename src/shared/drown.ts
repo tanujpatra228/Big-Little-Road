@@ -1,6 +1,6 @@
 /**
  * Drowning. An RC car is not a boat: when it is under water its electronics are off, and it has to be pulled out
- * (the Hauler's winch) or put back on dry ground (R) before it works again. Pure, so it is tested without a browser.
+ * (the Hauler's winch) or respawned (hold R) before it works again. Pure, so it is tested without a browser.
  *
  * - **Submerged:** the top of the body is under the water surface. While submerged the car has no power at all.
  * - **Carried through:** a car that comes out of the water before it stops is fine; only a car that comes to rest

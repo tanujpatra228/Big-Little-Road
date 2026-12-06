@@ -6,7 +6,7 @@ Phase 3 item 4. A flipped car should be a social moment, not a menu. The plan sa
 
 - Flip over and stay on your roof for about a second and a banner appears: "Flipped. Press R, or a teammate who drives up to you can roll you back over".
 - **A teammate who drives up close (within 3.6 m) and stays for one second flips you back over.** The banner shows "Being rescued... 50%" while they are there; if they drive off, the progress drains twice as fast as it filled. The car then rolls over by itself (it does not teleport) and drives away.
-- **R puts you back on your wheels at once**, wherever you are (no wait; 1.5 s between presses). In a mission it costs a reset, and the "no resets" star, so a teammate's roll-over is the free way out. In a race R still goes back to the last gate. The rule is `shared/reset.ts`.
+- **Tap R to repair, at once**: back on your wheels, facing where the camera looks, wherever you are. On a flipped car in a mission it costs a reset (and the "no resets" star), so a teammate's roll-over is the free way out. On a car that is fine it is a free "face the camera" and costs nothing. **Hold R for 1 s to respawn** at the map's respawn point (a ring fills; letting go cancels). That is the way out of water, mud or a wedged spot, and it costs a reset in a mission (once, even if the tap already did). In a race a tap goes back to the last gate and a hold does nothing; a hold is also off while the Terrace plank is held. The rules are in `shared/reset.ts`.
 - Debug (`?debug`): K flips your own car, to try this.
 
 ## Why a rule, not just a nudge (the finding)

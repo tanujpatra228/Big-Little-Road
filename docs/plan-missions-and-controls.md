@@ -81,7 +81,7 @@ Missions are co-op puzzles. Single player gets career mode later. A mission must
 
 **New behaviour:**
 - **Tap R on land:** `vehicle.resetUpright()` puts the car upright where it is.
-- **Tap R underwater** (from Deploy 3): `vehicle.placeAt(lastDry.x, lastDry.z, lastDry.yaw)`.
+- **Tap R underwater** (from Deploy 3): superseded by the R rework: a tap repairs (faces the camera), a hold respawns at the map's respawn point. There is no dry-spot return any more.
 - **Every reset** calls `missions.reportReset()`, so a mission loses its "no resets" star.
 - **In a race:** no change, R goes back to the last gate with the penalty (`raceCtl.resetToGate`).
 - **1.5 s cooldown** between resets, so a double tap doesn't cost two resets.

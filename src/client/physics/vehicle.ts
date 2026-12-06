@@ -549,11 +549,11 @@ export class Vehicle {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
-  /** Puts the car upright where it stands. Used by the rescue reset. */
-  resetUpright(): void {
+  /** Puts the car upright where it stands, facing `facing` (radians) or, when not given, the way it already points. */
+  resetUpright(facing?: number): void {
     const t = this.body.translation();
     const q = this.body.rotation();
-    const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
+    const yaw = facing ?? Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
     const y = this.pw.terrain.heightAt(t.x, t.z) + this.spec.wheelRadius + this.spec.suspensionRest + this.spec.half.y + 0.4;
     this.body.setTranslation({ x: t.x, y, z: t.z }, true);
     this.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);

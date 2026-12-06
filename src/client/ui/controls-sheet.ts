@@ -10,7 +10,7 @@ export const CONTROL_GROUPS: ReadonlyArray<{ title: string; keys: ReadonlyArray<
       ['Space', 'Jump'],
       ['Shift', 'Nitro'],
       ['C', 'Handbrake (drift)'],
-      ['R', 'Back on your wheels at once (costs a reset in a mission), or back to the last gate in a race'],
+      ['R', 'Tap: repair, back on your wheels facing the camera (costs a reset in a mission only if you were flipped). Hold: back to the start, the way out of water. In a race a tap goes back to the last gate'],
     ],
   },
   {

@@ -34,7 +34,7 @@ interface HintDef extends Omit<Hint, 'label'> {
 const always = (): boolean => true;
 
 const DEFS: readonly HintDef[] = [
-  { id: 'reset', key: 'R', label: (c) => (c.racing ? 'back to the last gate' : c.drowned ? 'back to dry ground' : 'back on your wheels'), codes: ['KeyR'], learn: 2, when: (c) => c.racing || c.flipped || !!c.drowned },
+  { id: 'reset', key: 'R', label: (c) => (c.racing ? 'back to the last gate' : c.drowned ? 'hold: back to the start' : 'repair (hold: back to start)'), codes: ['KeyR'], learn: 2, when: (c) => c.racing || c.flipped || !!c.drowned },
   { id: 'drive', key: 'W A S D', label: 'drive', codes: ['KeyW', 'ArrowUp'], learn: 2, when: always },
   { id: 'jump', key: 'Space', label: 'jump', codes: ['Space'], learn: 3, when: always },
   { id: 'nitro', key: 'Shift', label: 'nitro', codes: ['ShiftLeft', 'ShiftRight'], learn: 3, when: always },

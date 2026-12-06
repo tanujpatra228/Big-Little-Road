@@ -18,7 +18,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Effects](effects.md): dust, sand, mud, splash and gravel per surface, tyre smoke, tyre marks, hop dust and the nitro trail; scaled by the quality ladder.
 - [The F1 car](f1.md): a fourth car with the highest top speed and acceleration, on key 4; best on tarmac, the first car where drifting is faster than gripping.
 - [A new yard every run](scenarios.md): the room's seed turns into a fresh yard for each Dead Signal run: ponds with bridges, mud pits, hay bales, and a lost car in a new kind of trouble.
-- [Drowning](drowning.md): under water the electronics are off until the Hauler winches the car out or R puts it on dry ground.
+- [Drowning](drowning.md): under water the electronics are off until the Hauler winches the car out or you hold R to respawn.
 - [The car bar](car-bar.md): a quiet bottom-centre hotbar of car pictures with number keys; drag to reorder, order saved in settings.
 - [Tighter turns and the NFS-style drift](handling.md): steering that does not fade as much with speed, grippier tyres, and a drift you hold with the wheel that turns on a tight arc.
 - [The handbrake drift](drift.md): a held slide with counter-steer assist, a slip cap, per-car tuning and a nitro charge; the squeal follows slides too.

@@ -17,6 +17,7 @@ export class Hud {
   private readonly gearBox = document.createElement('div');
   private readonly teamBox = document.createElement('div');
   private readonly stuckBox = document.createElement('div');
+  private readonly holdBox = document.createElement('div');
   private teamKey = '';
   private readonly signalBox = document.createElement('div');
   private readonly signalBars: HTMLElement[] = [];
@@ -72,6 +73,8 @@ export class Hud {
       @keyframes sigblink{50%{opacity:.35}}
       .hud .gear{position:relative;display:none;font-size:11px;font-weight:700;letter-spacing:.05em;background:#000a;padding:3px 10px;border-radius:999px;border:1px solid #fff4}
       .hud .gear.low{border-color:#ffd23f;color:#ffd23f}
+      .hud .hold{position:absolute;top:58%;left:50%;transform:translateX(-50%);font-size:16px;font-weight:700;text-align:center;background:#12202ae6;border:2px solid #7fc4ff;color:#d8eeff;border-radius:14px;padding:8px 18px;min-width:200px;overflow:hidden}
+      .hud .hold i{position:absolute;left:0;bottom:0;height:5px;background:#7fc4ff;width:0}
       .hud .stuck{position:absolute;top:22%;left:50%;transform:translateX(-50%);display:none;font-size:20px;font-weight:700;text-align:center;background:#3b2412e6;border:2px solid #c9964f;color:#ffd9a0;border-radius:14px;padding:8px 20px;max-width:80vw}
       .hud .teamlinks{position:relative;display:none;flex-direction:column;gap:2px;font-size:11px;font-weight:600}
       .hud .teamlinks span{background:#000a;padding:2px 9px;border-radius:999px;border:1px solid #fff3;width:max-content}
@@ -97,6 +100,8 @@ export class Hud {
     this.gearBox.className = 'gear';
     this.teamBox.className = 'teamlinks';
     this.stuckBox.className = 'stuck';
+    this.holdBox.className = 'hold';
+    this.holdBox.style.display = 'none';
     this.signalBox.className = 'signal';
     const bars = document.createElement('span');
     bars.className = 'bars';
@@ -113,7 +118,7 @@ export class Hud {
     cluster.className = 'cluster';
     cluster.append(this.teamBox, this.gearBox, this.signalBox, this.nitroLabel, this.nitroBar, this.info, this.speed);
     this.fps.className = 'fps';
-    this.root.append(cluster, this.banner, this.sound, this.prompt, this.toastEl, this.stuckBox, this.fps);
+    this.root.append(cluster, this.banner, this.sound, this.prompt, this.toastEl, this.stuckBox, this.holdBox, this.fps);
     document.body.appendChild(this.root);
   }
 
@@ -144,6 +149,17 @@ export class Hud {
         return el;
       }),
     );
+  }
+
+  /** The ring while R is held for the respawn, 0 to 1; 0 hides it. */
+  setRespawnHold(p: number): void {
+    this.holdBox.style.display = p > 0 ? 'block' : 'none';
+    if (p > 0) {
+      this.holdBox.replaceChildren('Hold R: back to the start');
+      const bar = document.createElement('i');
+      bar.style.width = `${Math.round(p * 100)}%`;
+      this.holdBox.append(bar);
+    }
   }
 
   /** The mud trap's message (sinking, stuck), or null to hide it. */
@@ -222,7 +238,7 @@ export class Hud {
     this.nitroBar.classList.toggle('low', v.nitro.level < 0.2);
     if (v.isFlipped) {
       this.banner.style.display = 'block';
-      this.banner.textContent = this.rescueText ?? 'Flipped. Press R, or a teammate who drives up to you can roll you back over';
+      this.banner.textContent = this.rescueText ?? 'Flipped. Tap R, or a teammate who drives up to you can roll you back over';
     } else {
       this.banner.style.display = 'none';
     }

@@ -12,7 +12,7 @@ import { SceneryView } from './render/scenery';
 import { createYardBodies } from './physics/yard-bodies';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
 import { Vehicle } from './physics/vehicle';
-import { resetAction } from '../shared/reset';
+import { RespawnHold, canRespawn, resetAction } from '../shared/reset';
 import { buildBoulderMesh, buildTerrainMesh } from './render/terrain-mesh';
 import { buildGrass } from './render/grass';
 import { CarTransformer } from './render/car-transformer';
@@ -905,6 +905,9 @@ async function boot(): Promise<void> {
   /** Alone, the pause menu stops the world; this is when it stopped, so a test run's clock can skip the pause. */
   /** When this player last pressed R to get back on their wheels (the cooldown in shared/reset.ts). */
   let lastResetAt = -Infinity;
+  const respawnHold = new RespawnHold();
+  /** This press of R already cost a reset (a repair of a flipped car), so the respawn it grows into is not charged again. */
+  let respawnPaid = false;
   let frozenAt: number | null = null;
   let redraw = true;
   const pause = new PauseMenu({
@@ -1024,6 +1027,7 @@ async function boot(): Promise<void> {
     scene,
     boulders,
     get orbit() { return orbit; },
+    get chase() { return chase; },
     spawn,
   };
 
@@ -1054,16 +1058,29 @@ async function boot(): Promise<void> {
     if (params.has('debug') && input.wasPressed('KeyK')) vehicle.debugFlip();
     if (input.wasPressed('KeyR')) {
       const now = performance.now();
-      const action = resetAction({ racing: raceCtl.active && raceCtl.isRacer, sinceLast: (now - lastResetAt) / 1000 });
+      const racing = raceCtl.active && raceCtl.isRacer;
+      const { action, costs } = resetAction({ racing, sinceLast: (now - lastResetAt) / 1000, flipped: vehicle.isFlipped });
       if (action === 'gate') raceCtl.resetToGate(now); // in a race: back to the last gate, with a time penalty
-      else if (action === 'upright') {
-        lastResetAt = now;
-        const dry = drown.needsRescue ? drown.lastDry : null;
-        // Under water, R puts the car back on the last dry spot (and costs a reset, like any other).
-        if (dry) spawn(role, dry.x, dry.z, dry.yaw);
-        else vehicle.resetUpright();
-        missions.reportReset();
+      else {
+        vehicle.resetUpright(orbit.active ? orbit.state.yaw : chase.heading); // upright, facing where the camera looks
+        if (costs) {
+          lastResetAt = now;
+          missions.reportReset();
+          respawnPaid = true;
+        }
       }
+    }
+    {
+      // Hold R to go back to the start (never in a race, nor while the plank is held).
+      const allowed = canRespawn({ racing: raceCtl.active && raceCtl.isRacer, plankHeld: tether.plank.state.holders.some(Boolean) });
+      if (respawnHold.update(input.isDown('KeyR'), frame, allowed)) {
+        spawn(role, SPAWN.x, SPAWN.z, SPAWN_YAW);
+        if (!respawnPaid) missions.reportReset();
+        lastResetAt = performance.now();
+        hud.toast('Back at the start', undefined, 1800);
+      }
+      if (!input.isDown('KeyR')) respawnPaid = false;
+      hud.setRespawnHold(respawnHold.progress);
     }
 
     // Other players' cars first, so their solid stand-ins and hitches are current for this frame.
@@ -1235,7 +1252,7 @@ async function boot(): Promise<void> {
     hud.setAudio(!audio.running ? 'locked' : audio.isMuted ? 'muted' : 'on');
     hud.update(vehicle, role);
     panel.setDriving(Math.abs(vehicle.speed) > 1.5);
-    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped, drowned: drown.needsRescue });
+    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped });
     carBar.update(role, now);
     grass.update(now / 1000, camera);
     const submitStart = performance.now();

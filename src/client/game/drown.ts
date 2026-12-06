@@ -38,12 +38,7 @@ export class DrownController {
     return this.state.drowned;
   }
 
-  /** The last dry place, for R to put the car back on. */
-  get lastDry(): DrySpot | null {
-    return this.state.lastDry;
-  }
-
-  /** Is the car under water or drowned: R takes it to dry ground. */
+  /** Is the car under water or drowned: the winch or a held R gets it out. */
   get needsRescue(): boolean {
     return this.d.enabled() && (this.submerged || this.state.drowned);
   }
@@ -76,10 +71,10 @@ export class DrownController {
     });
     v.powered = this.powered;
     if (ev === 'drowned') {
-      this.d.toast('Drowned', 'Electronics off. Get winched out by the Hauler (Z), or press R for dry ground.', 4600);
+      this.d.toast('Drowned', 'Electronics off. Get winched out by the Hauler (Z), or hold R to go back to the start.', 4600);
       this.d.onDrowned();
     } else if (ev === 'revived') this.d.toast('Dried out', 'Back in action.', 2000);
-    if (this.state.drowned) this.banner = this.submerged || this.state.dryTimer === 0 ? 'DROWNED  ·  electronics off  ·  get winched out (Z), or press R for dry ground' : `Drying out... ${Math.max(0, Math.ceil(2 - this.state.dryTimer))} s`;
+    if (this.state.drowned) this.banner = this.submerged || this.state.dryTimer === 0 ? 'DROWNED  ·  electronics off  ·  get winched out (Z), or hold R for the start' : `Drying out... ${Math.max(0, Math.ceil(2 - this.state.dryTimer))} s`;
     else this.banner = this.submerged ? 'Under water! Get out before you stop' : null;
   }
 }
