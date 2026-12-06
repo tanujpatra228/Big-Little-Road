@@ -23,7 +23,8 @@ import { RaceGates } from './render/race-gates';
 import { TeamMarkers } from './ui/team-markers';
 import { buildTrackDecor } from './render/track-decor';
 import { trackById } from '../shared/tracks';
-import { racesOn, raceById } from '../shared/races';
+import { racesOn, raceById, registerRace } from '../shared/races';
+import { raceFromCode } from '../shared/custom-race';
 import { NO_INPUT } from '../shared/driving';
 import { MissionPanel } from './ui/mission-panel';
 import { MISSIONS } from '../shared/missions';
@@ -103,6 +104,9 @@ async function boot(): Promise<void> {
       return;
     }
     map = custom.map;
+    // The race on this track, made from its code just as the room makes it: so the gates and pars are the same everywhere.
+    const race = raceFromCode(custom.code);
+    if (race) registerRace(race);
   } else map = mapById(parseMapId(params.get('map')))!;
   /** The player's own drawing as a track others can drive too, if there is one (so the room can be offered it). */
   const ownDrawing = params.get('src') === 'shared' || !custom ? loadDrawing() : null;

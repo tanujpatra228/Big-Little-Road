@@ -6,7 +6,8 @@ import { CHARGE_AMOUNT, CHARGE_COOLDOWN, SharedBattery, toBatteryInfo } from '..
 import { addReset, playerLeft, report, startMission, toInfo as missionToInfo, type MissionDef, type MissionEvent, type MissionInfo, type MissionState } from '../mission-logic';
 import { missionById } from '../missions';
 import { canSwitch, carReset, gatePassed, phaseOf, racerLeft, startRace, switchCar as raceSwitchCar, toInfo as raceToInfo, type RaceInfo, type RaceState } from '../race-logic';
-import { raceById } from '../races';
+import { CUSTOM_RACE_ID, raceById, type RaceDef } from '../races';
+import { raceFromCode } from '../custom-race';
 import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
 import { buildTrack } from '../track-build';
 import { decodeDrawing } from '../track-share';
@@ -90,7 +91,7 @@ export class RoomLogic {
       else room.map = DEFAULT_MAP;
     }
     room.mission = mission && missionById(mission.id) ? mission : null;
-    room.race = race && raceById(race.id) && Array.isArray(race.racers) ? { ...race, racers: race.racers.map((r) => ({ ...r, adjMs: r.adjMs ?? 0, adjAt: r.adjAt ?? 0, switchAt: r.switchAt ?? null })) } : null;
+    room.race = race && room.raceDef(race.id) && Array.isArray(race.racers) ? { ...race, racers: race.racers.map((r) => ({ ...r, adjMs: r.adjMs ?? 0, adjAt: r.adjAt ?? 0, switchAt: r.switchAt ?? null })) } : null;
     room.props = PropsLogic.restore(props);
     room.rules = { signal: !!rules.signal };
     room.tools = tools && Array.isArray(tools.slots) && Array.isArray(tools.placed) ? { slots: [...tools.slots], placed: tools.placed.map((p) => ({ ...p })), next: tools.next } : newTools();
@@ -484,6 +485,17 @@ export class RoomLogic {
     }
   }
 
+  /** The race on the drawn track, built once for the track the room holds. */
+  private customRaceCache: { code: string; def: RaceDef | null } | null = null;
+
+  /** A race by its id: a built-in course, or the race on this room's drawn track. */
+  private raceDef(id: string): RaceDef | undefined {
+    if (id !== CUSTOM_RACE_ID) return raceById(id);
+    if (this.map !== 'custom' || !this.track) return undefined;
+    if (this.customRaceCache?.code !== this.track) this.customRaceCache = { code: this.track, def: raceFromCode(this.track) };
+    return this.customRaceCache.def ?? undefined;
+  }
+
   /** True from pressing Start until the last car is over the line. */
   private raceActive(now: number): boolean {
     return !!this.race && phaseOf(this.race, now) !== 'finished';
@@ -491,7 +503,7 @@ export class RoomLogic {
 
   /** The race as everyone is told about it, or null when there is none. */
   raceInfo(now: number): RaceInfo | null {
-    const def = this.race ? raceById(this.race.id) : undefined;
+    const def = this.race ? this.raceDef(this.race.id) : undefined;
     return this.race && def ? raceToInfo(def, this.race, now) : null;
   }
 
@@ -503,7 +515,7 @@ export class RoomLogic {
     const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'race', race: this.raceInfo(now), event: 'refused', reason } }], close: [] });
     switch (msg.op) {
       case 'start': {
-        const def = raceById(msg.id);
+        const def = this.raceDef(msg.id);
         if (!def) return refuse('There is no such race.');
         if (def.map !== this.map) return refuse(`${def.name} is on ${mapById(def.map)?.name ?? def.map}. Change the map first.`);
         if (this.raceActive(now)) return refuse('A race is already on.');
@@ -519,7 +531,7 @@ export class RoomLogic {
         return { out: [{ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } }], close: [] };
       }
       case 'car': {
-        const def = this.race ? raceById(this.race.id) : undefined;
+        const def = this.race ? this.raceDef(this.race.id) : undefined;
         if (!this.race || !def) return none();
         const check = canSwitch(this.race, p.id, msg.role, now);
         if (!check.ok) return refuse(check.reason);
@@ -529,7 +541,7 @@ export class RoomLogic {
       }
       case 'gate':
       case 'reset': {
-        const def = this.race ? raceById(this.race.id) : undefined;
+        const def = this.race ? this.raceDef(this.race.id) : undefined;
         if (!this.race || !def) return none();
         const r = msg.op === 'gate' ? gatePassed(def, this.race, p.id, msg.i, now) : carReset(def, this.race, p.id, now);
         if (!r.changed) return none();

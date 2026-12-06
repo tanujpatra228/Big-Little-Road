@@ -1,6 +1,6 @@
 import type { CarRole } from './cars';
 import type { MapId } from './maps';
-import { CRATER_RUN, DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackPath } from './tracks';
+import { CRATER_RUN, DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackDef, type TrackPath } from './tracks';
 
 /**
  * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
@@ -157,12 +157,64 @@ const CRATER_RACE: RaceDef = {
 
 export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE, RALLY_RACE, CRATER_RACE];
 
+/** The id of the race on a drawn track. There is one per track, and it is made from the track (see `customRace`). */
+export const CUSTOM_RACE_ID = 'custom-race';
+
+/** Races made while the game runs (a browser holds one: the race on the drawn track it loaded). The Worker never registers: a room builds its own from its track. */
+const registered = new Map<string, RaceDef>();
+export const registerRace = (def: RaceDef): void => {
+  if (RACES.some((r) => r.id === def.id)) throw new Error(`race ${def.id} is built in`);
+  registered.set(def.id, def);
+};
+export const unregisterRace = (id: string): void => void registered.delete(id);
+
 export function raceById(id: string): RaceDef | undefined {
-  return RACES.find((r) => r.id === id);
+  return RACES.find((r) => r.id === id) ?? registered.get(id);
 }
 
 export function racesOn(map: MapId): RaceDef[] {
-  return RACES.filter((r) => r.map === map);
+  return [...RACES, ...registered.values()].filter((r) => r.map === map);
+}
+
+/**
+ * Average speeds (m/s) of each class on the built courses, from their measured pars: the guess for a drawn track
+ * whose pars have not been measured. A road of other bends or surfaces will differ, by a tenth or two: the measured
+ * pars (E5b) replace this.
+ */
+const TYPICAL_SPEED: Record<'earth' | 'moon', Record<CarRole, number>> = {
+  earth: { scout: 22, relay: 20, hauler: 13.5, f1: 27 },
+  moon: { scout: 22, relay: 20, hauler: 13.8, f1: 32 },
+};
+
+export function estimatePars(length: number, moon: boolean): Record<CarRole, number> {
+  const v = TYPICAL_SPEED[moon ? 'moon' : 'earth'];
+  const round = (n: number): number => Math.round(n * 10) / 10;
+  return { scout: round(length / v.scout), relay: round(length / v.relay), hauler: round(length / v.hauler), f1: round(length / v.f1) };
+}
+
+/** Laps of a drawn circuit. A drawn open road is one run. */
+export const CUSTOM_LAPS = 3;
+
+/**
+ * The race on a drawn track: laps of a circuit, or one run of an open road, with a gate every 50 m. Everyone holding
+ * the same track builds the same race, so the room and every browser agree on the gates. `pars` are the measured
+ * times for each class when there are any, else an estimate from the length.
+ */
+export function customRace(track: TrackDef, moon: boolean, pars?: Record<CarRole, number>): RaceDef {
+  const path = startPath(track, 2);
+  const start = path.pts[0]!;
+  const sprint = !path.closed;
+  return {
+    id: CUSTOM_RACE_ID,
+    name: track.name,
+    blurb: sprint ? 'A run from the start to the finish line.' : `${CUSTOM_LAPS} laps of a track somebody drew.`,
+    map: 'custom',
+    laps: sprint ? 1 : CUSTOM_LAPS,
+    ...(sprint ? { kind: 'sprint' as const } : {}),
+    startYaw: Math.atan2(start.hx, start.hz),
+    lapPar: pars ?? estimatePars(path.length, moon),
+    gates: gatesAlong(path, 50, track.width * 0.9),
+  };
 }
 
 /** Length of one lap in metres, straight line between gate centres (a little under what is driven). */
