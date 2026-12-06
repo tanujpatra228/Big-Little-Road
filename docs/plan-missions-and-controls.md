@@ -18,6 +18,30 @@ Current state of the code:
 
 ---
 
+## Engineering standards for this work
+
+These apply to every deploy, and each is checked before the deploy goes out.
+
+1. **Rules are pure, drawing is thin.** Game rules live in `src/shared/` with no `three`, DOM or Rapier imports: `toolbox`, `scenario`, `drown`, `bot`, `mission-logic` and the reset choice. Those are what the unit tests cover. The client controllers in `src/client/game/` only read the world, call the pure rules and apply the result. The room runs the same shared code, so there is one truth.
+2. **`main.ts` stops growing.** It is 1,146 lines and holds too much wiring. New features come in as modules with their own deps interface, and each deploy moves some wiring out:
+   - **Mission flags:** each mission controller owns its flags through a `flags(): Record<string, () => boolean>` method. `DeadSignalController`, `BotController`, the Tutorial's `LearnTracker` and the plank all do this. `MissionController` merges them. The flag table in `main.ts` goes.
+   - **Yard rebuild:** all of it lives in `ScenarioWorld`, with renderer, physics, grass and scene handed in. `main.ts` only calls `apply` and `clear`.
+   - **HUD widgets:** `Hotbar` and `ToolTiles` are standalone components with typed props and callbacks, and import nothing from the game.
+3. **One way to do each thing.** Today `mud.ts` writes `vehicle.driveScale` directly, and drowning would add a second writer. Instead, mud, drowning and the radio signal all implement one interface: `DriveLimiter { driveFactor: number; banner: string | null; priority: number }`. A small `combineLimits(limiters)` multiplies the factors and picks the banner with the highest priority. A new hazard then means a new limiter, not edits in three places.
+4. **Reuse before writing new.**
+   - One `DeadCar` view (looks `LOST_CAR` and `MUD_BOT`) for the lost car and the bot.
+   - One `addShapes` for every static collider: `createPhysicsWorld`'s scenery loop is changed to use it, removing the copy that exists now.
+   - The winch's `chooseTarget` gets the bot as just another hookable.
+   - Scenario situations are a registry (`SITUATIONS: Record<Situation, Place>`), so a new situation is one function.
+5. **Named constants per feature, no magic numbers.** For example `BRIDGE`, `PIT_DEEP`, `LOST_BAND`, `DROWN`, `BOT` and `RESET_COOLDOWN`, each next to its rules and used by both the code and the tests.
+6. **Wire and save formats tolerate the old shape.** Every change to what the room saves or sends reads the previous shape safely (`fromWire`, `restore`), with a test for it.
+7. **Types do the checking.** TypeScript strict throughout, unions instead of loose strings (`ItemKind`, `Situation`, the bot's phases), and no `any`.
+8. **Tests come with the code.** Every new pure module gets its own test file. Each changed protocol or room behaviour gets a room test and a net smoke check, and UI gets a Playwright check in the e2e run.
+9. **Review before each deploy.** I review the whole diff for duplication, dead code and anything left behind by removals (for example cone code, `FLIP_RESET_SECONDS` and the solo stages), then run the full deploy routine.
+10. **No new dependencies.** Everything is built with what the project already uses.
+
+---
+
 ## Deploy 1: every mission needs two players
 
 ### Why
