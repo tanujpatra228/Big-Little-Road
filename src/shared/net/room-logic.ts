@@ -261,7 +261,7 @@ export class RoomLogic {
           out.push({ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } });
         }
         if (this.mission?.status === 'running') {
-          out.push(...this.restoreRules());
+          out.push(...this.restoreRules(), ...this.stopWinchesOn('bot', now));
           this.mission = null;
           out.push({ to: 'all', msg: { type: 'mission', mission: null, event: 'abort', by: p.id } });
         }
@@ -431,7 +431,9 @@ export class RoomLogic {
     if (msg.op === 'stop') return { out: this.stopWinch(p.id, now), close: [] };
     if (p.role !== 'hauler') return no('Only the Hauler has a winch. Press 2 for the Hauler.');
     const t = msg.target;
-    if (t.startsWith('p')) {
+    if (t === 'bot') {
+      if (this.mission?.id !== 'mudbog' || this.mission.status !== 'running') return no('There is no bot to hook.');
+    } else if (t.startsWith('p')) {
       if (t === p.id || !this.players.has(t)) return no('There is no one there to hook.');
     } else if (!this.tools.placed.some((o) => o.id === t && o.kind === 'stake')) return no('That stake is gone.');
     const out = this.stopWinch(p.id, now); // hooking something new lets go of the old one
@@ -561,7 +563,7 @@ export class RoomLogic {
     const out: Out[] = [];
     if (events.includes('complete')) {
       out.push(this.missionOut(now, 'complete', by));
-      out.push(...this.restoreRules());
+      out.push(...this.restoreRules(), ...this.stopWinchesOn('bot', now));
       if (this.returnAfter) out.push(...this.toLobby());
     } else if (events.includes('stage')) out.push(this.missionOut(now, 'stage', by));
     else out.push(this.missionOut(now));
@@ -582,7 +584,11 @@ export class RoomLogic {
     const changes = def.rules && Object.entries(def.rules).some(([k, v]) => this.rules[k as keyof RoomRules] !== v);
     const before = changes ? { ...this.rules } : null;
     if (def.rules) this.rules = { ...this.rules, ...def.rules };
-    this.mission = startMission(def, now, p.id, before, this.players.size === 1);
+    // A fresh scenario every run (where the lost car is, where the bot is stuck, new ponds), the same for everyone.
+    let seed = 2166136261;
+    for (const ch of `${this.code}:${now}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+    seed = seed >>> 0 || 1;
+    this.mission = startMission(def, now, p.id, before, this.players.size === 1, seed);
     // Props that nobody holds go back to where they start, so every attempt begins the same way.
     for (const prop of this.props.props.values()) {
       if (prop.holders[0] || prop.holders[1]) continue;
@@ -609,7 +615,7 @@ export class RoomLogic {
         if (!this.mission) return none();
         const host = this.notHost(conn, p);
         if (host) return host;
-        const out = this.restoreRules();
+        const out = [...this.restoreRules(), ...this.stopWinchesOn('bot', now)];
         this.mission = null;
         out.push({ to: 'all', msg: { type: 'mission', mission: null, event: 'abort', by: p.id } });
         if (this.returnAfter) out.push(...this.toLobby(p.id));

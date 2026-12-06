@@ -56,6 +56,8 @@ export interface MissionState {
   startedBy: string;
   /** Started by one player alone: the solo stages are played, whoever joins later. */
   solo?: boolean;
+  /** Picked by the room at the start: every player builds this run's scenario (scenario.ts) from it. */
+  seed?: number;
   /** The room rules before the mission changed them, to put back afterwards. */
   rulesBefore: RoomRules | null;
 }
@@ -75,6 +77,8 @@ export interface MissionInfo {
   stars: number;
   /** The solo version is being played. */
   solo?: boolean;
+  /** This run's scenario seed. */
+  seed?: number;
 }
 
 /** The stages this run plays: the solo ones when it was started alone and the mission has them. */
@@ -100,8 +104,8 @@ export function starsFor(def: MissionDef, elapsedMs: number, resets: number): St
   return { complete: true, time, clean, count: 1 + (time ? 1 : 0) + (clean ? 1 : 0) };
 }
 
-export function startMission(def: MissionDef, now: number, by: string, rulesBefore: RoomRules | null = null, solo = false): MissionState {
-  return { id: def.id, status: 'running', stage: 0, progress: {}, startedAt: now, finishedAt: null, resets: 0, startedBy: by, rulesBefore, ...(solo && def.solo ? { solo: true } : {}) };
+export function startMission(def: MissionDef, now: number, by: string, rulesBefore: RoomRules | null = null, solo = false, seed?: number): MissionState {
+  return { id: def.id, status: 'running', stage: 0, progress: {}, startedAt: now, finishedAt: null, resets: 0, startedBy: by, rulesBefore, ...(solo && def.solo ? { solo: true } : {}), ...(seed !== undefined ? { seed } : {}) };
 }
 
 export function elapsedMs(state: MissionState, now: number): number {
@@ -191,5 +195,5 @@ export function toInfo(def: MissionDef, state: MissionState, now: number, player
   const done = live ? stage.objectives.filter((o) => objectiveDone(o, state, players)).map((o) => o.id) : [];
   const counts: Record<string, number> = {};
   if (live) for (const o of stage.objectives) counts[o.id] = (state.progress[o.id] ?? []).length;
-  return { id: state.id, status: state.status, stage: state.stage, done, counts, elapsedMs: elapsed, resets: state.resets, stars: state.status === 'complete' ? starsFor(def, elapsed, state.resets).count : 0, ...(state.solo ? { solo: true } : {}) };
+  return { id: state.id, status: state.status, stage: state.stage, done, counts, elapsedMs: elapsed, resets: state.resets, stars: state.status === 'complete' ? starsFor(def, elapsed, state.resets).count : 0, ...(state.solo ? { solo: true } : {}), ...(state.seed !== undefined ? { seed: state.seed } : {}) };
 }

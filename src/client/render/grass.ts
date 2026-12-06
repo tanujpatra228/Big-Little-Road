@@ -79,6 +79,8 @@ export interface Grass {
   flowersOn(): boolean;
   /** Tufts and triangles the grass would cost this frame, for the performance panel. */
   stats(): { tufts: number; triangles: number };
+  /** The ground changed (a mission's scenario dug ponds and pits): grow it again, keeping off these too. */
+  regrow(extra: readonly Clearing[]): void;
 }
 
 interface Cell {
@@ -89,7 +91,7 @@ interface Cell {
 }
 
 export function buildGrass(terrain: Terrain, clearings: readonly Clearing[] = []): Grass {
-  const keepOff = [...CLEARINGS, ...clearings];
+  let keepOff = [...CLEARINGS, ...clearings];
   const group = new THREE.Group();
   const uTime = { value: 0 };
 
@@ -115,6 +117,10 @@ export function buildGrass(terrain: Terrain, clearings: readonly Clearing[] = []
       );
   };
 
+  const geo = tuftGeometry();
+  let cells: Cell[] = [];
+  let flowers: Flowers;
+  const grow = (): void => {
   // Bin tufts into cells so the GPU can frustum-cull and we can thin far cells.
   const plants = scatterGrass(terrain, undefined, keepOff);
   const half = terrain.size / 2;
@@ -126,8 +132,7 @@ export function buildGrass(terrain: Terrain, clearings: readonly Clearing[] = []
     bins[cz * n + cx]!.push(p);
   }
 
-  const geo = tuftGeometry();
-  const cells: Cell[] = [];
+  cells = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
@@ -150,8 +155,10 @@ export function buildGrass(terrain: Terrain, clearings: readonly Clearing[] = []
     cells.push({ mesh, full: list.length, cx: -half + ((i % n) + 0.5) * CELL, cz: -half + (Math.floor(i / n) + 0.5) * CELL });
   });
 
-  const flowers = buildFlowers(terrain, keepOff);
+  flowers = buildFlowers(terrain, keepOff);
   group.add(flowers.group);
+  };
+  grow();
 
   let density = 1;
   let tufts = 0;
@@ -180,6 +187,20 @@ export function buildGrass(terrain: Terrain, clearings: readonly Clearing[] = []
       flowers.group.visible = on;
     },
     stats: () => ({ tufts, triangles: tufts * trisPerTuft }),
+    regrow(extra) {
+      const flowersOn = flowers.group.visible;
+      for (const c of cells) c.mesh.dispose();
+      flowers.group.traverse((o) => {
+        const fm = o as THREE.Mesh;
+        if (!fm.isMesh) return;
+        fm.geometry.dispose();
+        (fm.material as THREE.Material).dispose();
+      });
+      group.clear();
+      keepOff = [...CLEARINGS, ...clearings, ...extra];
+      grow();
+      flowers.group.visible = flowersOn;
+    },
   };
 }
 
