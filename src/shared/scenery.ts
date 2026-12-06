@@ -93,6 +93,18 @@ export const FOOT: Readonly<Record<SceneryKind, number>> = {
   lander: 5.5, flag: 0.4, dish: 4, solar: 4.5, habitat: 6.5, moonrock: 1,
 };
 
+/**
+ * How much bigger than its model a kind is made, so the yard reads at RC-car scale: the cars are a metre and a half
+ * long, so a real tree (12 m) is about 27 car lengths, a real shed wall about 5. Applied to every item of the kind,
+ * everywhere, so the drawing, the collider, the footprint and the keep-clear tests all agree.
+ */
+export const KIND_SCALE: Readonly<Partial<Record<SceneryKind, number>>> = {
+  oak: 2.6, apple: 2.4, pine: 2.6, birch: 2.6,
+  bush: 1.6, lamp: 1.3, pathlight: 1.6, slide: 1.3, shed: 1.25, kennel: 1.5,
+  gnome: 1.8, birdbath: 1.6, wheelbarrow: 1.5, trike: 1.5, can: 1.6, reel: 1.5, bucket: 1.6, castle: 1.5,
+};
+export const scaleOf = (kind: SceneryKind): number => KIND_SCALE[kind] ?? 1;
+
 /** Which kinds are only looked at (no collider): flat on the ground, or soft. */
 const NO_COLLIDER = new Set<SceneryKind>(['stone', 'sprinkler', 'seesawbase', 'sandpit']);
 
@@ -347,7 +359,7 @@ class Placer {
   /** The ground under an item: the lowest of a few footprint points, so nothing floats. */
   groundAt(kind: SceneryKind, x: number, z: number, s: number): number {
     const t = this.terrain;
-    const r = FOOT[kind] * s * 0.6;
+    const r = FOOT[kind] * s * scaleOf(kind) * 0.6;
     if (r < 1.5) return t.heightAt(x, z);
     let h = t.heightAt(x, z);
     for (let i = 0; i < 6; i++) {
@@ -358,7 +370,7 @@ class Placer {
   }
 
   fits(kind: SceneryKind, x: number, z: number, s: number, gap = 1.5): boolean {
-    const r = FOOT[kind] * s;
+    const r = FOOT[kind] * s * scaleOf(kind);
     const half = this.terrain.size / 2 - 8;
     if (Math.abs(x) > half - r || Math.abs(z) > half - r) return false;
     for (const k of this.keep) if (Math.hypot(x - k.x, z - k.z) < k.r + r) return false;
@@ -371,7 +383,7 @@ class Placer {
   /** Not too steep across the footprint. */
   level(kind: SceneryKind, x: number, z: number, s: number, maxDrop: number): boolean {
     const t = this.terrain;
-    const r = Math.max(1, FOOT[kind] * s * 0.8);
+    const r = Math.max(1, FOOT[kind] * s * scaleOf(kind) * 0.8);
     const c = t.heightAt(x, z);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -381,7 +393,7 @@ class Placer {
   }
 
   add(kind: SceneryKind, x: number, z: number, yaw = 0, s = 1, y?: number): SceneryItem {
-    const it: SceneryItem = { kind, x, z, yaw, s, y: y ?? this.groundAt(kind, x, z, s), tone: this.rand() };
+    const it: SceneryItem = { kind, x, z, yaw, s: s * scaleOf(kind), y: y ?? this.groundAt(kind, x, z, s), tone: this.rand() };
     this.items.push(it);
     return it;
   }
@@ -484,15 +496,15 @@ function backyard(terrain: Terrain): Placer {
   for (const p of path) P.add('stone', p.x, p.z, p.x * 0.7, 1, terrain.heightAt(p.x, p.z));
   for (const [x, z] of [[-0.6, 15.2], [-5.0, 12.9], [-4.4, 19.4], [-9.4, 15.6], [3.4, 13.6], [6.6, 16.0]] as const) P.add('pathlight', x, z);
   // Trees: big shade trees in the corners, a fruit tree and birches.
-  P.add('oak', 62, -31, 1.1, 1.1);
-  P.add('oak', -46, 65, 2.4, 0.95);
+  P.add('oak', 60, -27, 1.1, 1.1);
+  P.add('oak', -46, 57, 2.4, 0.95);
   P.add('apple', 22, -40, 0.7);
   P.add('apple', -14, 42, 1.9, 0.9);
-  P.add('birch', 36, -66, 0.2);
-  P.add('birch', 30, -70, 1.4, 0.85);
-  P.add('pine', 69, 38, 0.4);
-  P.add('pine', -70, 33, 1.2, 1.1);
-  P.add('pine', -70, 45, 0.6, 0.9);
+  P.add('birch', 36, -60, 0.2);
+  P.add('birch', 26, -62, 1.4, 0.85);
+  P.add('pine', 61, 38, 0.4);
+  P.add('pine', -66, 36, 1.2, 1.1);
+  P.add('pine', -66, 49, 0.6, 0.9);
   // Bushes along the fence where there is room.
   const rand = P.rand;
   const ok = (x: number, z: number): boolean => terrain.surfaceAt(x, z) === Surface.Grass;

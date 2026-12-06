@@ -57,3 +57,7 @@ Proving Ground (grass included). No textures are downloaded.
 - The seesaw and the football run in each browser on their own: in a room they do not sync. Other players' cars still
   push them, because remote cars are kinematic bodies.
 - The Proving Ground's and the tracks' lakes are drawn but are not a Water surface off the road.
+
+## Scale: the yard is an RC car's yard
+
+The cars are about 1.7 m long, standing in for a 45 cm RC car, so a real thing is about 4 times its real size next to them (a real 12 m tree is 27 car lengths, a 2.2 m lamp is 5, a 1.8 m picnic table is 4). `KIND_SCALE` in `shared/scenery.ts` makes each kind that came out too small bigger (trees x2.4 to 2.6, bushes and path lights x1.6, lamps and the slide x1.3, the shed x1.25, the kennel and small garden things x1.5 to 1.8). It is applied once, when an item is added, so the drawing, the collider, the footprint and the keep-clear tests all agree. The play things that were already about right (swings, seesaw, picnic table, goal, pool) are unchanged. When adding a kind, check its size against a real object divided by 0.45 m, then multiply by 1.7 m.
