@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLast, playQuery, roomFromInput, routeOf } from '../src/client/app-route';
+import { continueLabel, parseCar, parseLast, parseMode, playQuery, roomFromInput, routeOf } from '../src/client/app-route';
 
 const r = (q: string): string => routeOf(new URLSearchParams(q));
 
@@ -29,9 +29,27 @@ describe('Continue', () => {
 
   it('builds the query that plays a map', () => {
     expect(playQuery('backyard')).toBe('?map=backyard');
-    expect(playQuery('custom', 'shared')).toBe('?map=custom&src=shared');
-    expect(playQuery('speedway', 'shared')).toBe('?map=speedway');
-    expect(playQuery('moon', undefined, true)).toBe('?map=moon&host=1');
+    expect(playQuery('custom', { src: 'shared' })).toBe('?map=custom&src=shared');
+    expect(playQuery('speedway', { src: 'shared' })).toBe('?map=speedway');
+    expect(playQuery('moon', { host: true })).toBe('?map=moon&host=1');
+    expect(playQuery('speedway', { mode: 'trial', car: 'f1' })).toBe('?map=speedway&mode=trial&car=f1');
+    expect(playQuery('speedway', { mode: 'free', car: 'scout' })).toBe('?map=speedway&car=scout');
+  });
+
+  it('remembers the mode and the car, and says so', () => {
+    const last = parseLast(JSON.stringify({ map: 'speedway', name: 'Speedway', mode: 'trial', car: 'f1' }))!;
+    expect(last).toEqual({ map: 'speedway', name: 'Speedway', mode: 'trial', car: 'f1' });
+    expect(continueLabel(last, (r) => r.toUpperCase())).toBe('Speedway, time trial, F1');
+    expect(continueLabel({ map: 'backyard', name: 'The Backyard' }, (r) => r)).toBe('The Backyard');
+    expect(parseLast(JSON.stringify({ map: 'moon', name: 'Moon', mode: 'race', car: 'tank' }))).toEqual({ map: 'moon', name: 'Moon' });
+  });
+
+  it('reads a car and a mode from the address, and ignores anything else', () => {
+    expect(parseCar('hauler')).toBe('hauler');
+    expect(parseCar('tank')).toBeUndefined();
+    expect(parseCar(null)).toBeUndefined();
+    expect(parseMode('trial')).toBe('trial');
+    expect(parseMode('race')).toBe('free');
   });
 });
 

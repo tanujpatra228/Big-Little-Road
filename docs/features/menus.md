@@ -1,12 +1,12 @@
-# Menus and the HUD (U1, U2)
+# Menus, the HUD and solo setup (U1 to U3)
 
-The first two steps of `docs/ui-flow.md`. The page no longer opens straight into the backyard.
+The first three steps of `docs/ui-flow.md`. The page no longer opens straight into the backyard.
 
 ## What there is
 
 - **Title** (`/`): the game's name over a live scene (the four cars in an arc on the backyard patio, the camera drifting round them; no physics, no network). Buttons:
-  - **Continue: <map>**, when you have played before (remembered in `blr-last`).
-  - **Play**: a list of the maps, plus Your track when you have drawn one.
+  - **Continue**, when you have played before: the map, the mode and the car you were last in (remembered in `blr-last`).
+  - **Play**: the solo setup below.
   - **Play with friends**: Create a room (on the last map) or Join with a code or a pasted link.
   - **Create**: the track editor.
   - **Controls**: every key, grouped.
@@ -22,7 +22,7 @@ The first two steps of `docs/ui-flow.md`. The page no longer opens straight into
 | Link | Lands on |
 |---|---|
 | `/` | Title |
-| `?map=<id>` | Loading, then the game on that map |
+| `?map=<id>` | Loading, then the game on that map. `&mode=trial` for a time trial, `&car=<role>` for the car. |
 | `?map=<id>&host=1` | The same, then a new room is opened (the Title's Create a room). The flag is removed at once so a reload does not open a second room. |
 | `?room=ABCD`, `?track=...`, `?editor`, `?showcase` | As before |
 
@@ -48,6 +48,18 @@ Five zones and nothing else:
 - **Gone from the HUD:** the four car buttons (keys 1 to 4, or the row of cars in Pause), the wall of every key (Controls), the FPS counter (F3), the Sound button (Pause, Sound: volumes and mute; M still mutes).
 - **The toolbox** shows on the backyard and in a room, where it is any use.
 
+## Solo setup (U3)
+
+Play walks through three screens over the live scene. Esc or Back goes one step back.
+
+1. **Mode:** Free drive (every map), Time trial (the maps with a course, and your own track), Missions (they need a friend, so this opens Play with friends on the backyard).
+2. **Map:** a card per map with a top-down picture drawn from the map's own data (no terrain is built): the yard's zones, the field's patches, the Moon's craters, the road of a track in its surfaces with the start line. Tags say Earth or Moon, the lap length and what the map has. Your drawn track is a card too when it makes a road.
+3. **Car:** the four cars (the rovers on a Moon map) with bars for speed, off-road and weight and what each is for. The scene's camera swings round to the car you pick, from outside the line-up so no other car is in the way. Click a car to choose it, click it again (or Drive, or Enter) to go.
+
+The choice is a link: `?map=speedway&mode=trial&car=f1`.
+
+**Time trial on the built-in tracks** (new): one lap of the map's race course from the grid, the same panel as the test run on a drawn track. The best time is kept per car (`trial:<course>:<car>` in the records), so changing car during a lap starts the lap again.
+
 ## Next
 
-U3 turns Play's list into map cards and a car choice. U5 moves the room box into a Lobby with a host.
+U4 Settings. U5 moves the room box into a Lobby with a host.

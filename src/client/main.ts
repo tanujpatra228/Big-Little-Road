@@ -63,7 +63,7 @@ import { TOOL_KEYS, TOOL_KEY_LABELS } from '../shared/toolbox';
 import { nextPoseDelay } from '../shared/net/pose';
 import { ROOM_CODE, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
-import { LAST_KEY, routeOf, type LastPlayed } from './app-route';
+import { LAST_KEY, parseCar, parseMode, routeOf, type LastPlayed } from './app-route';
 import { runTitleScene } from './game/title-scene';
 import { TitleScreen } from './ui/title-screen';
 import { LoadingScreen } from './ui/loading-screen';
@@ -77,8 +77,8 @@ async function boot(): Promise<void> {
   // The front door: the live scene and the menu. Every choice there is a page load into the game.
   if (route === 'title') {
     const stage = createStage(params);
-    runTitleScene(stage);
-    new TitleScreen((query) => location.assign(`${location.pathname}${query}`));
+    const titleScene = runTitleScene(stage);
+    new TitleScreen((query) => location.assign(`${location.pathname}${query}`), titleScene);
     return;
   }
   // The track editor is a page of its own: it needs neither the physics nor the 3D world.
@@ -134,12 +134,23 @@ async function boot(): Promise<void> {
   const ownDrawing = params.get('src') === 'shared' || !custom ? loadDrawing() : null;
   const own = custom && !ownDrawing && params.get('src') !== 'shared' ? { ok: true as const, code: custom.code } : ownDrawing ? prepareShare(ownDrawing) : null;
   loading.setMap(map.name);
-  try {
-    const last: LastPlayed = { map: map.id, name: map.name, ...(custom && params.get('src') === 'shared' ? { src: 'shared' as const } : {}) };
-    localStorage.setItem(LAST_KEY, JSON.stringify(last));
-  } catch {
-    /* a private window: no Continue next time */
-  }
+  /** Free drive, or one lap against the clock. A drawn track always has its clock (the test run). */
+  const mode = parseMode(params.get('mode'));
+  /** Remember this game for the Title's Continue: the map, the mode, the car. */
+  const saveLast = (car: CarRole): void => {
+    try {
+      const last: LastPlayed = {
+        map: map.id,
+        name: map.name,
+        ...(custom && params.get('src') === 'shared' ? { src: 'shared' as const } : {}),
+        ...(mode === 'trial' && !custom ? { mode: 'trial' as const } : {}),
+        car,
+      };
+      localStorage.setItem(LAST_KEY, JSON.stringify(last));
+    } catch {
+      /* a private window: no Continue next time */
+    }
+  };
   await loading.progress('Shaping the ground', 0.25);
   const lunar = !!map.lunar;
   stage.setAtmosphere(lunar ? 'moon' : 'earth');
@@ -244,6 +255,12 @@ async function boot(): Promise<void> {
       raceCtl.requestCar(r);
     }
     doSwitchCar(r);
+    // A time trial's best is kept per car, so a lap must be driven in one car: a change starts the lap again.
+    if (builtInTrial && testRun && testRun.startedAt !== null && !testRun.finished) {
+      restartTrial();
+      hud.toast('Time trial restarted', 'A lap counts for the car that drives all of it.', 2600);
+    }
+    trackBest = recordKey() ? bestTime(recordKey()!) : null;
   };
   const doSwitchCar = (r: CarRole): void => {
     const v = vehicle.body.linvel();
@@ -252,6 +269,7 @@ async function boot(): Promise<void> {
     net.sendCar(r);
     xform.transformTo(specs[r], { x: v.x, z: v.z });
     tune?.show(specs[r]);
+    saveLast(r);
   };
 
   const respawnInPlace = (): void => {
@@ -587,24 +605,30 @@ async function boot(): Promise<void> {
   const raceGates = new RaceGates(scene, terrain);
   // A drawn track can be driven round on your own: your own track as the test run that proves it, a friend's as a time trial.
   const ownTrack = !!custom && params.get('src') !== 'shared';
-  const testRun = customDef ? new TestRun(customDef) : null;
+  // On a built-in track the time trial is chosen on the setup screens; its best is kept per car.
+  const trialDef: RaceDef | null = customDef ?? (mode === 'trial' ? racesOn(map.id)[0] ?? null : null);
+  const builtInTrial = !custom && !!trialDef;
+  const testRun = trialDef ? new TestRun(trialDef) : null;
+  const recordKey = (): string | null => (custom ? custom.code : trialDef ? `trial:${trialDef.id}:${role}` : null);
   const restartTrial = (): void => {
-    if (!testRun || !customDef) return;
+    if (!testRun || !trialDef) return;
     testRun.reset();
-    const g = gridSlot(customDef, 0);
+    const g = gridSlot(trialDef, 0);
     spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
   };
   const testPanel = new TestRunPanel(restartTrial);
-  let trackBest = custom ? bestTime(custom.code) : null;
+  let trackBest: number | null = null; // set once the first car is in
   const stepTestRun = (now: number): void => {
-    if (!testRun || !custom) return;
+    const key = recordKey();
+    if (!testRun || !key) return;
     const t = vehicle.body.translation();
     const event = raceCtl.active ? null : testRun.update(t.x, t.z, vehicle.speed, now);
     if (event === 'finish') {
       const ms = testRun.finishedMs!;
-      const fresh = saveBest(custom.code, ms);
-      trackBest = bestTime(custom.code);
-      hud.toast(`${ownTrack ? 'Test run' : 'Time trial'} done: ${clock(ms)}`, fresh ? (ownTrack ? 'New best. This track can be shared now.' : 'A new best on this track.') : 'Not your best.', 5000);
+      const fresh = saveBest(key, ms);
+      trackBest = bestTime(key);
+      const car = specs[role].label.split(' (')[0];
+      hud.toast(`${ownTrack ? 'Test run' : 'Time trial'} done: ${clock(ms)}`, fresh ? (ownTrack ? 'New best. This track can be shared now.' : builtInTrial ? `A new best for the ${car}.` : 'A new best on this track.') : 'Not your best.', 5000);
       audio.ping('battery', 0.9, 0);
     }
     if (raceCtl.active) testPanel.update(null);
@@ -722,7 +746,14 @@ async function boot(): Promise<void> {
   });
   window.setInterval(() => net.status === 'on' && panel.setRtt(net.rttMs), 2000); // ping readout only; no rebuild
   const joinCode = params.get('room')?.toUpperCase() ?? '';
-  spawn('scout', SPAWN.x, SPAWN.z, SPAWN_YAW); // after the net setup: spawn() tells the room about car changes
+  // After the net setup: spawn() tells the room about car changes. A built-in time trial starts on the grid.
+  {
+    const first = parseCar(params.get('car')) ?? 'scout';
+    const g = builtInTrial ? gridSlot(trialDef!, 0) : null;
+    spawn(first, g ? g.x : SPAWN.x, g ? g.z : SPAWN.z, g ? g.yaw : SPAWN_YAW);
+    saveLast(first);
+    trackBest = recordKey() ? bestTime(recordKey()!) : null;
+  }
   if (ROOM_CODE.test(joinCode)) net.connect(joinCode);
   else if (params.has('host')) {
     // "Play with friends: Create a room" from the Title. Drop the flag at once so a reload does not make a second room.

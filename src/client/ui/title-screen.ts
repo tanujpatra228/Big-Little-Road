@@ -1,7 +1,13 @@
-import { MAPS } from '../../shared/maps';
-import { LAST_KEY, parseLast, playQuery, roomFromInput } from '../app-route';
+import type { CarRole } from '../../shared/cars';
+import { mapById, type MapDef } from '../../shared/maps';
+import { buildTrack } from '../../shared/track-build';
+import type { TrackDef } from '../../shared/tracks';
+import { LAST_KEY, continueLabel, parseLast, playQuery, roomFromInput, type LastPlayed, type PlayMode } from '../app-route';
 import { loadDrawing } from '../game/custom-track';
+import type { TitleScene } from '../game/title-scene';
+import { MODES, carCards, mapTags, mapsFor } from '../play-setup';
 import { ControlsSheet } from './controls-sheet';
+import { drawMapPicture } from './map-picture';
 import { addMenuStyle, arrowNav, menuButton } from './menu-style';
 
 const NAME_KEY = 'blr-name';
@@ -14,23 +20,47 @@ const read = (k: string): string | null => {
   }
 };
 
+type View = 'main' | 'friends' | 'mode' | 'maps' | 'car';
+
+/** A map the player can pick: a built-in one, or their own drawn track. */
+interface Pick {
+  id: string;
+  map: MapDef;
+  name: string;
+  blurb: string;
+  drawn?: TrackDef;
+  tags: string[];
+}
+
 /**
- * The front door: the game's name over the live scene, and the ways in. Every choice is a page load into the game
- * (the world is built once per load), so a reload or a shared link lands in the same place.
+ * The front door: the game's name over the live scene, and the ways in. Play walks through the mode, the map and the
+ * car; every road ends in a page load into the game (the world is built once per load), so a reload or a shared link
+ * lands in the same place.
  */
 export class TitleScreen {
   private readonly root = document.createElement('div');
+  private readonly col = document.createElement('div');
   private readonly list = document.createElement('div');
   private readonly heading = document.createElement('h2');
+  private readonly setup = document.createElement('div');
   private readonly controls = new ControlsSheet();
+  private view: View = 'main';
+  private readonly last: LastPlayed | null = parseLast(read(LAST_KEY));
+  private mode: PlayMode = this.last?.mode ?? 'free';
+  private pick: Pick | null = null;
+  private car: CarRole = this.last?.car ?? 'scout';
+  /** The map a room made from the friends screen starts on. */
+  private friendsMap: { map: string; src?: 'shared'; name: string } = this.last ?? { map: 'backyard', name: 'The Backyard' };
 
-  constructor(private readonly go: (query: string) => void) {
+  constructor(
+    private readonly go: (query: string) => void,
+    private readonly scene?: TitleScene,
+  ) {
     addMenuStyle();
     this.root.className = 'mscreen';
     this.root.style.background = 'linear-gradient(90deg,#0b1016e6 0%,#0b1016b3 34%,#0b101600 62%)';
     this.root.dataset.screen = 'title';
-    const col = document.createElement('div');
-    col.style.cssText = 'margin:auto 0 auto clamp(16px,7vw,110px);width:min(380px,calc(100vw - 32px));display:flex;flex-direction:column';
+    this.col.style.cssText = 'margin:auto 0 auto clamp(16px,7vw,110px);width:min(380px,calc(100vw - 32px));display:flex;flex-direction:column';
     const title = document.createElement('h1');
     title.className = 'mtitle';
     title.innerHTML = 'Big <span>Little</span> Road';
@@ -40,20 +70,24 @@ export class TitleScreen {
     this.heading.className = 'mh';
     this.heading.style.cssText = 'font-size:15px;letter-spacing:.1em;text-transform:uppercase;opacity:.7;margin:0 0 10px;display:none';
     this.list.className = 'mbtns';
-    col.append(title, sub, this.heading, this.list, this.nameRow());
-    this.root.appendChild(col);
+    this.col.append(title, sub, this.heading, this.list, this.nameRow());
+    this.setup.className = 'mpanel msetup';
+    this.setup.style.display = 'none';
+    this.root.append(this.col, this.setup);
     arrowNav(this.root);
     this.root.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.view !== 'main') {
-        e.preventDefault();
-        this.show('main');
-      }
+      if (e.code !== 'Escape' || this.view === 'main') return;
+      e.preventDefault();
+      this.back();
     });
     document.body.appendChild(this.root);
     this.show('main');
   }
 
-  private view: 'main' | 'play' | 'friends' = 'main';
+  private back(): void {
+    const prev: Record<View, View> = { main: 'main', friends: 'main', mode: 'main', maps: 'mode', car: 'maps' };
+    this.show(prev[this.view]);
+  }
 
   private nameRow(): HTMLElement {
     const wrap = document.createElement('label');
@@ -87,32 +121,47 @@ export class TitleScreen {
     return wrap;
   }
 
-  private show(view: 'main' | 'play' | 'friends'): void {
+  private show(view: View): void {
     this.view = view;
+    const wide = view === 'mode' || view === 'maps' || view === 'car';
+    this.col.style.display = wide ? 'none' : 'flex';
+    this.setup.style.display = wide ? 'block' : 'none';
+    this.root.style.background = wide ? 'linear-gradient(0deg,#0b1016cc 0%,#0b101640 60%)' : 'linear-gradient(90deg,#0b1016e6 0%,#0b1016b3 34%,#0b101600 62%)';
+    this.scene?.focus(view === 'car' ? this.car : null);
+    if (view === 'mode') this.renderModes();
+    else if (view === 'maps') this.renderMaps();
+    else if (view === 'car') this.renderCars();
+    else this.renderColumn(view);
+  }
+
+  // ---- the left column: the main menu and Play with friends ----
+
+  private renderColumn(view: 'main' | 'friends'): void {
     this.list.replaceChildren();
     this.heading.style.display = view === 'main' ? 'none' : 'block';
-    this.heading.textContent = view === 'play' ? 'Pick a map' : 'Play with friends';
-    const last = parseLast(read(LAST_KEY));
+    this.heading.textContent = 'Play with friends';
     const add = (b: HTMLElement): void => void this.list.appendChild(b);
+    const last = this.last;
     if (view === 'main') {
-      if (last) add(menuButton(`Continue: ${last.name}`, 'Back where you left off', () => this.go(playQuery(last.map, last.src)), true));
-      add(menuButton('Play', 'Drive on your own: free roam and time trials', () => this.show('play'), !last));
-      add(menuButton('Play with friends', 'Start a room or join one, up to four', () => this.show('friends')));
+      if (last) {
+        const cars = carCards(!!mapById(last.map)?.lunar);
+        const label = continueLabel(last, (r) => cars.find((c) => c.role === r)?.name ?? r);
+        add(menuButton(`Continue`, label, () => this.go(playQuery(last.map, last)), true));
+      }
+      add(menuButton('Play', 'On your own: free drive or a time trial', () => this.show('mode'), !last));
+      add(menuButton('Play with friends', 'Start a room or join one, up to four', () => {
+        this.friendsMap = last ?? { map: 'backyard', name: 'The Backyard' };
+        this.show('friends');
+      }));
       add(menuButton('Create', 'Draw your own track', () => this.go('?editor')));
-      add(menuButton('Controls', null, () => this.controls.open(() => this.focusFirst())));
-    } else if (view === 'play') {
-      for (const m of MAPS) add(menuButton(m.name, m.blurb, () => this.go(playQuery(m.id))));
-      if (loadDrawing()) add(menuButton('Your track', 'The track you drew in the editor', () => this.go(playQuery('custom'))));
-      add(menuButton('Back', null, () => this.show('main')));
-      this.list.style.cssText = 'max-height:min(56vh,520px);overflow:auto;padding-right:4px';
+      add(menuButton('Controls', null, () => this.controls.open(() => this.focusFirst(this.list))));
     } else {
-      const map = last?.map ?? 'backyard';
-      add(menuButton('Create a room', `Starts on ${last?.name ?? 'The Backyard'}. You get a link to send.`, () => this.go(playQuery(map, last?.src, true)), true));
+      const f = this.friendsMap;
+      add(menuButton('Create a room', `Starts on ${f.name}. You get a link to send.`, () => this.go(playQuery(f.map, { src: f.src, host: true, car: this.last?.car })), true));
       add(this.joinRow());
       add(menuButton('Back', null, () => this.show('main')));
     }
-    if (view !== 'play') this.list.style.cssText = '';
-    this.focusFirst();
+    this.focusFirst(this.list);
   }
 
   private joinRow(): HTMLElement {
@@ -145,7 +194,176 @@ export class TitleScreen {
     return wrap;
   }
 
-  private focusFirst(): void {
-    this.list.querySelector<HTMLElement>('button')?.focus();
+  // ---- the setup screens: mode, map, car ----
+
+  private head(crumbs: string, title: string): HTMLElement {
+    const h = document.createElement('div');
+    h.className = 'mhead';
+    const t = document.createElement('div');
+    const c = document.createElement('div');
+    c.className = 'crumbs';
+    c.textContent = crumbs;
+    const h2 = document.createElement('h2');
+    h2.className = 'mh';
+    h2.textContent = title;
+    t.append(c, h2);
+    h.append(t, menuButton('Back', null, () => this.back()));
+    return h;
+  }
+
+  private card(title: string, line: string, onPick: () => void, extra: HTMLElement[] = [], picture?: HTMLCanvasElement): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mcard';
+    if (picture) b.appendChild(picture);
+    const inner = document.createElement('div');
+    inner.className = 'in';
+    const t = document.createElement('b');
+    t.textContent = title;
+    const l = document.createElement('div');
+    l.className = 'ln';
+    l.textContent = line;
+    inner.append(t, l, ...extra);
+    b.appendChild(inner);
+    b.addEventListener('click', onPick);
+    return b;
+  }
+
+  private tags(list: string[]): HTMLElement {
+    const t = document.createElement('div');
+    t.className = 'mtags';
+    for (const x of list) {
+      const s = document.createElement('span');
+      s.textContent = x;
+      t.appendChild(s);
+    }
+    return t;
+  }
+
+  private renderModes(): void {
+    this.setup.className = 'mpanel msetup mid';
+    const grid = document.createElement('div');
+    grid.className = 'mgrid';
+    grid.style.gridTemplateColumns = 'repeat(auto-fit,minmax(220px,1fr))';
+    for (const m of MODES) {
+      const solo = m.id !== 'missions';
+      const c = this.card(m.name, m.line, () => {
+        if (m.id === 'missions') {
+          this.friendsMap = { map: 'backyard', name: 'The Backyard' };
+          this.show('friends');
+          return;
+        }
+        this.mode = m.id;
+        this.show('maps');
+      }, [this.tags(solo ? [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : 'Every map'] : ['Needs a friend: opens a room'])]);
+      if (!solo) c.classList.add('dim');
+      if (m.id === this.mode) c.classList.add('on');
+      grid.appendChild(c);
+    }
+    this.setup.replaceChildren(this.head('Play', 'How do you want to drive?'), grid);
+    this.focusFirst(grid, '.on');
+  }
+
+  /** The maps for the chosen mode, and the player's own drawn track when it makes a road. */
+  private picks(): Pick[] {
+    const out: Pick[] = mapsFor(this.mode).map((m) => ({ id: m.id, map: m, name: m.name, blurb: m.blurb, tags: mapTags(m) }));
+    const d = loadDrawing();
+    const built = d && d.stroke.length >= 2 ? buildTrack(d) : null;
+    if (built?.ok) {
+      const custom = mapById('custom')!;
+      const km = (built.drawn.length - (built.drawn.runup ?? 0)) / 1000;
+      out.push({
+        id: 'custom',
+        map: { ...custom, size: 560, lunar: d!.theme === 'moon' },
+        name: d!.name || 'Your track',
+        blurb: this.mode === 'trial' ? 'Your own track. A finished lap lets you share it.' : 'The track you drew in the editor.',
+        drawn: built.track,
+        tags: [d!.theme === 'moon' ? 'Moon' : 'Earth', `${km.toFixed(1)} km ${built.drawn.closed ? 'lap' : 'run'}`, 'Yours'],
+      });
+    }
+    return out;
+  }
+
+  private renderMaps(): void {
+    this.setup.className = 'mpanel msetup mid';
+    const grid = document.createElement('div');
+    grid.className = 'mgrid';
+    for (const p of this.picks()) {
+      const pic = document.createElement('canvas');
+      pic.width = 400;
+      pic.height = 240;
+      drawMapPicture(pic, p.map, p.drawn);
+      const c = this.card(p.name, p.blurb, () => {
+        this.pick = p;
+        this.show('car');
+      }, [this.tags(p.tags)], pic);
+      if (p.id === (this.pick?.id ?? this.last?.map)) c.classList.add('on');
+      grid.appendChild(c);
+    }
+    this.setup.replaceChildren(this.head(MODES.find((m) => m.id === this.mode)!.name, 'Pick a map'), grid);
+    this.focusFirst(grid, '.on');
+  }
+
+  private renderCars(): void {
+    const p = this.pick;
+    if (!p) return this.show('maps');
+    this.setup.className = 'mpanel msetup low';
+    const grid = document.createElement('div');
+    grid.className = 'mgrid';
+    grid.style.gridTemplateColumns = 'repeat(auto-fit,minmax(200px,1fr))';
+    const drive = (): void => this.go(playQuery(p.id, { mode: this.mode, car: this.car }));
+    const cards = carCards(!!p.map.lunar);
+    const buttons: HTMLButtonElement[] = [];
+    const select = (role: CarRole): void => {
+      this.car = role;
+      this.scene?.focus(role);
+      buttons.forEach((b) => b.classList.toggle('on', b.dataset.role === role));
+    };
+    for (const c of cards) {
+      const bar = (label: string, v: number): HTMLElement => {
+        const row = document.createElement('div');
+        row.className = 'mbar';
+        const l = document.createElement('span');
+        l.textContent = label;
+        const i = document.createElement('i');
+        i.style.setProperty('--v', `${Math.round(v * 100)}%`);
+        row.append(l, i);
+        return row;
+      };
+      const sw = document.createElement('div');
+      sw.className = 'mswatch';
+      sw.style.background = `#${c.color.toString(16).padStart(6, '0')}`;
+      // A click on the chosen car drives; on another car it chooses it. Focus (which a click also gives) chooses, so
+      // whether the car was already chosen is read before it.
+      let chosenBefore = false;
+      const b = this.card(`${c.name}`, c.ability, () => {
+        if (chosenBefore) drive();
+        else select(c.role);
+        chosenBefore = true;
+      }, [this.tags([c.kind, `Key ${['scout', 'hauler', 'relay', 'f1'].indexOf(c.role) + 1}`]), bar('Speed', c.speed), bar('Off-road', c.offroad), bar('Weight', c.weight)]);
+      b.prepend(sw);
+      b.dataset.role = c.role;
+      b.addEventListener('pointerdown', () => (chosenBefore = this.car === c.role));
+      b.addEventListener('keydown', (e) => {
+        if (e.code === 'Enter' || e.code === 'Space') chosenBefore = true;
+      });
+      b.addEventListener('focus', () => select(c.role));
+      b.querySelector('.ln')!.setAttribute('style', '-webkit-line-clamp:3');
+      buttons.push(b);
+      grid.appendChild(b);
+    }
+    const go = menuButton(`Drive`, null, drive, true);
+    go.style.cssText = 'margin-top:12px;width:100%;text-align:center';
+    const note = document.createElement('div');
+    note.className = 'mnote';
+    note.style.marginTop = '8px';
+    note.textContent = 'You can change car any time with 1 to 4, or from the Esc menu.';
+    this.setup.replaceChildren(this.head(`${MODES.find((m) => m.id === this.mode)!.name}  ›  ${p.name}`, 'Pick your car'), grid, go, note);
+    select(this.car);
+    buttons.find((b) => b.dataset.role === this.car)?.focus();
+  }
+
+  private focusFirst(within: HTMLElement, prefer?: string): void {
+    ((prefer ? within.querySelector<HTMLElement>(prefer) : null) ?? within.querySelector<HTMLElement>('button'))?.focus();
   }
 }

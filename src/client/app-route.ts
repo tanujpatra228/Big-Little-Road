@@ -5,6 +5,7 @@
  * editor, the showcase, and `?map=` (tests and reloads between maps).
  */
 import { ROOM_CODE } from '../shared/net/protocol';
+import { CAR_ORDER, type CarRole } from '../shared/cars';
 
 export type Route = 'title' | 'editor' | 'track' | 'showcase' | 'game';
 
@@ -23,7 +24,16 @@ export interface LastPlayed {
   map: string;
   src?: 'shared';
   name: string;
+  /** Left out for free drive. */
+  mode?: 'trial';
+  car?: CarRole;
 }
+
+/** How a solo game is played: drive anywhere, or one lap against the clock. */
+export type PlayMode = 'free' | 'trial';
+
+export const parseCar = (v: unknown): CarRole | undefined => (CAR_ORDER.includes(v as CarRole) ? (v as CarRole) : undefined);
+export const parseMode = (v: unknown): PlayMode => (v === 'trial' ? 'trial' : 'free');
 
 export const LAST_KEY = 'blr-last';
 
@@ -32,18 +42,40 @@ export function parseLast(raw: string | null): LastPlayed | null {
   try {
     const v = JSON.parse(raw) as Partial<LastPlayed>;
     if (typeof v.map !== 'string' || !/^[a-z0-9-]{1,32}$/.test(v.map) || typeof v.name !== 'string') return null;
-    return { map: v.map, name: v.name.slice(0, 60), ...(v.src === 'shared' ? { src: 'shared' as const } : {}) };
+    const car = parseCar(v.car);
+    return {
+      map: v.map,
+      name: v.name.slice(0, 60),
+      ...(v.src === 'shared' ? { src: 'shared' as const } : {}),
+      ...(v.mode === 'trial' ? { mode: 'trial' as const } : {}),
+      ...(car ? { car } : {}),
+    };
   } catch {
     return null;
   }
 }
 
-/** The query string that plays this again (or plays a map at all), optionally opening a room for friends. */
-export function playQuery(map: string, src?: 'shared', host = false): string {
+export interface PlayOptions {
+  src?: 'shared';
+  /** Open a room on arrival (Play with friends: Create a room). */
+  host?: boolean;
+  mode?: PlayMode;
+  car?: CarRole;
+}
+
+/** The query string that plays a map (again), how and in which car, optionally opening a room for friends. */
+export function playQuery(map: string, o: PlayOptions = {}): string {
   const q = new URLSearchParams({ map });
-  if (map === 'custom' && src === 'shared') q.set('src', 'shared');
-  if (host) q.set('host', '1');
+  if (map === 'custom' && o.src === 'shared') q.set('src', 'shared');
+  if (o.mode === 'trial') q.set('mode', 'trial');
+  if (o.car) q.set('car', o.car);
+  if (o.host) q.set('host', '1');
   return `?${q.toString()}`;
+}
+
+/** What Continue says: the map, then the mode and car when they are not the defaults. */
+export function continueLabel(last: LastPlayed, carName: (r: CarRole) => string): string {
+  return [last.name, last.mode === 'trial' ? 'time trial' : null, last.car ? carName(last.car) : null].filter(Boolean).join(', ');
 }
 
 /** A room code from what a player typed or pasted: the four letters, or a whole link with ?room=. */
