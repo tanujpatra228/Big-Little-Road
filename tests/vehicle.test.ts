@@ -36,7 +36,9 @@ describe.each(CAR_ORDER)('%s on the patio', (role) => {
   it('accelerates forward along its nose and approaches top speed', () => {
     const pw = createPhysicsWorld(generateTerrain(1));
     const v = new Vehicle(pw, spec, 0, -4, 0); // yaw 0: nose points +z
-    run(pw, v, { throttle: 1, steer: 0, handbrake: false }, 4);
+    // 3 s: long enough to near top speed, short enough to stay off the woodpile hill (hitting its slope at full
+    // speed is a coin toss that has nothing to do with accelerating).
+    run(pw, v, { throttle: 1, steer: 0, handbrake: false }, 3);
     expect(v.speed).toBeGreaterThan(spec.topSpeed * 0.35);
     expect(v.speed).toBeLessThanOrEqual(spec.topSpeed * 1.05);
     expect(v.body.translation().z).toBeGreaterThan(-4);

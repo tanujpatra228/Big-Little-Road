@@ -86,7 +86,8 @@ export class EffectsController {
 
   /** The height of whatever is on top at (x, z): the ground, or the water's surface over the pond floor. */
   private topAt(x: number, z: number): number {
-    return Math.max(this.d.terrain.heightAt(x, z), WATER_LEVEL);
+    const ground = this.d.terrain.heightAt(x, z);
+    return this.d.terrain.lunar ? ground : Math.max(ground, WATER_LEVEL);
   }
 
   private emit(kind: keyof typeof FX, x: number, z: number, vx: number, vz: number, count: number, scale: number): void {

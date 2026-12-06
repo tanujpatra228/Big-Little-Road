@@ -21,6 +21,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Tighter turns and the NFS-style drift](handling.md): steering that does not fade as much with speed, grippier tyres, and a drift you hold with the wheel that turns on a tight arc.
 - [The handbrake drift](drift.md): a held slide with counter-steer assist, a slip cap, per-car tuning and a nitro charge; the squeal follows slides too.
 - [Baked terrain colour](terrain-bake.md): the ground's colour is drawn once into a texture instead of per pixel per frame; switchable in F3 to compare.
+- [Scenery](scenery.md): every map gets things to look at and hit: a real family backyard (slide, hinged seesaw, swings, sandpit, paddling pool, football, hose and sprinkler, fairy lights), groves and a barn on the field, grandstands by the tracks, a lander and a base on the Moon.
 - [Maps](maps.md): the game can have more than one place; the backyard plus a big Proving Ground, chosen in the panel and held by the room.
 - [The Moon](moon.md): a cratered map at 1.62 m/s squared gravity with lunar rovers, regolith, a black sky and a silent vacuum; drivable, no races yet.
 - [Crater Run](crater-run.md): the Moon's race: 1.55 km of regolith with a crater in the road and two long jumps, rover pars from the simulator.

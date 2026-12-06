@@ -52,7 +52,7 @@ Each is shippable and screenshot-reviewed.
 2. G2 Cars v2: all three cars as proper generators with wheel wells, lights, decals and a shared plastic material. Then the rescue car (dead, then revived with lights on).
 3. G3 Terrain: splat shader, baked AO, instanced grass and flowers, rock meshes matching colliders.
 4. G4 Effects: surface-driven dust, mud and splash particles, tyre marks, water shader.
-5. G5 Props and polish: patio, deck, fence, toys; post-processing and the quality setting.
+5. G5 Props and polish: patio, deck, fence, toys; post-processing and the quality setting. Props are in (see scenery.md).
 
 Start with G1 and G2. Together they change the first impression the most.
 

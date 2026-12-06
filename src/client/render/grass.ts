@@ -88,7 +88,8 @@ interface Cell {
   cz: number;
 }
 
-export function buildGrass(terrain: Terrain): Grass {
+export function buildGrass(terrain: Terrain, clearings: readonly Clearing[] = []): Grass {
+  const keepOff = [...CLEARINGS, ...clearings];
   const group = new THREE.Group();
   const uTime = { value: 0 };
 
@@ -115,7 +116,7 @@ export function buildGrass(terrain: Terrain): Grass {
   };
 
   // Bin tufts into cells so the GPU can frustum-cull and we can thin far cells.
-  const plants = scatterGrass(terrain, undefined, CLEARINGS);
+  const plants = scatterGrass(terrain, undefined, keepOff);
   const half = terrain.size / 2;
   const n = Math.ceil(terrain.size / CELL);
   const bins: Plant[][] = Array.from({ length: n * n }, () => []);
@@ -149,7 +150,7 @@ export function buildGrass(terrain: Terrain): Grass {
     cells.push({ mesh, full: list.length, cx: -half + ((i % n) + 0.5) * CELL, cz: -half + (Math.floor(i / n) + 0.5) * CELL });
   });
 
-  const flowers = buildFlowers(terrain);
+  const flowers = buildFlowers(terrain, keepOff);
   group.add(flowers.group);
 
   let density = 1;
@@ -206,9 +207,9 @@ interface Flowers {
  * in cells that the camera can cull, only nearby cells are drawn, and each flower is a few dozen
  * triangles instead of about eighty (the yellow centre was a 96-triangle sphere the size of a pea).
  */
-function buildFlowers(terrain: Terrain): Flowers {
+function buildFlowers(terrain: Terrain, keepOff: readonly Clearing[]): Flowers {
   const group = new THREE.Group();
-  const flowers = scatterFlowers(terrain, undefined, undefined, CLEARINGS);
+  const flowers = scatterFlowers(terrain, undefined, undefined, keepOff);
 
   const stemGeo = new THREE.CylinderGeometry(0.014, 0.018, 1, 4, 1, true).translate(0, 0.5, 0);
   const petalGeo = new THREE.CylinderGeometry(0.12, 0.1, 0.035, 7);

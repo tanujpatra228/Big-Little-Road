@@ -1,3 +1,4 @@
+import { inPool } from '../src/shared/yard-layout';
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { generateTerrain, SPAWN, TERRAIN_SIZE, WATER_LEVEL } from '../src/shared/terrain';
@@ -38,8 +39,15 @@ describe('terrain', () => {
     expect(mud).toBeGreaterThan(1000);
   });
 
-  it('water is only ever in the pond, below the waterline', () => {
-    for (let i = 0; i < t.surfaces.length; i++) if (t.surfaces[i] === Surface.Water) expect(t.heights[i]!).toBeLessThan(WATER_LEVEL + 0.45);
+  it('water is only ever in the pond, below the waterline, or in the paddling pool', () => {
+    const n = t.points;
+    const cell = t.size / (n - 1);
+    for (let i = 0; i < t.surfaces.length; i++) {
+      if (t.surfaces[i] !== Surface.Water) continue;
+      const x = -t.size / 2 + (i % n) * cell;
+      const z = -t.size / 2 + Math.floor(i / n) * cell;
+      if (!inPool(x, z)) expect(t.heights[i]!).toBeLessThan(WATER_LEVEL + 0.45);
+    }
   });
 
   it('fence rises at the edge', () => {

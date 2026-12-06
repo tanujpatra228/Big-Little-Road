@@ -4,6 +4,7 @@ import { LUNAR_GRAVITY } from './lunar-cars';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
 import { FEATURE_REACH, TrackField, type RoadSurface, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
+import { YARD_PADS, inPool, inSandpit } from './yard-layout';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -333,7 +334,9 @@ function generateBackyard(seed: number): Terrain {
   const heights = new Float32Array(n * n);
   const surfaces = new Uint8Array(n * n);
 
-  const rawHeight = (x: number, z: number): number => {
+  const levels: number[] = [];
+  const padLevel = (i: number): number => (levels[i] ??= rawHeight(YARD_PADS[i]!.x, YARD_PADS[i]!.z, false));
+  const rawHeight = (x: number, z: number, pads = true): number => {
     // Gentle lawn hills everywhere.
     let h = noise(x * 0.035, z * 0.035, 3) * 2.2;
 
@@ -364,6 +367,16 @@ function generateBackyard(seed: number): Terrain {
     const top = 1 - smooth(PLATFORM.r - 0.3, PLATFORM.r + 0.3, dP);
     h = h * (1 - top) + (0.15 + PLATFORM.height) * top;
 
+    // Level ground under the play things (yard-layout.ts), at the lawn's own height there, and a little heap of
+    // sand in the sandpit.
+    if (pads) {
+      YARD_PADS.forEach((p, i) => {
+        const k = 1 - smooth(p.r, p.r + p.feather, Math.hypot(x - p.x, z - p.z));
+        if (k > 0) h = h * (1 - k) + (padLevel(i) + p.h) * k;
+      });
+      if (inSandpit(x, z, 0.6)) h += 0.12;
+    }
+
     // Fence: the edge rises steeply so nobody leaves the yard.
     const edge = Math.max(Math.abs(x), Math.abs(z));
     h += smooth(half - 5.5, half - 2.5, edge) * 12;
@@ -372,6 +385,8 @@ function generateBackyard(seed: number): Terrain {
 
   const classify = (x: number, z: number, h: number): Surface => {
     if (mask(PATIO, x, z, 6) > 0.5) return Surface.Patio;
+    if (inPool(x, z)) return Surface.Water; // the paddling pool
+    if (inSandpit(x, z)) return Surface.Sand;
     if (Math.hypot(x - PLATFORM.x, z - PLATFORM.z) < PLATFORM.r + 0.2) return Surface.Patio; // paved terrace
     if (mask(POND, x, z, 8) > 0.35 && h < WATER_LEVEL + 0.4) return Surface.Water;
     if (mask(MUD, x, z, 9) > 0.45) return Surface.Mud;

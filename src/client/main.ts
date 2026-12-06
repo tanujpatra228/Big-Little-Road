@@ -7,6 +7,9 @@ import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap
 import { decodeDrawing, prepareShare } from '../shared/track-share';
 import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
+import { sceneryFor } from '../shared/scenery';
+import { SceneryView } from './render/scenery';
+import { createYardBodies } from './physics/yard-bodies';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
 import { FLIP_RESET_SECONDS, Vehicle } from './physics/vehicle';
 import { buildBoulderMesh, buildTerrainMesh } from './render/terrain-mesh';
@@ -184,13 +187,16 @@ async function boot(): Promise<void> {
     return true;
   };
   await loading.progress('Building the world', 0.5);
-  const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders);
-  const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
-  scene.add(terrainGroup, buildBoulderMesh(boulders));
   const trackDef = map.track ? trackById(map.track) : undefined;
+  const scenery = sceneryFor(map, terrain, trackDef);
+  const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders, scenery.shapes);
+  const yardBodies = map.id === 'backyard' ? createYardBodies(pw, terrain) : null;
+  const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
+  const sceneryView = new SceneryView(scenery, terrain, yardBodies);
+  scene.add(terrainGroup, buildBoulderMesh(boulders), sceneryView.group);
   if (trackDef) scene.add(buildTrackDecor(trackDef, terrain)); // the paint: edge lines, kerbs, the start line, the pit box
   await loading.progress('Growing the grass', 0.8);
-  const grass = buildGrass(terrain);
+  const grass = buildGrass(terrain, scenery.clearings);
   scene.add(grass.group);
   const terrace = buildTerrace();
   terrace.group.visible = map.features.terrace;
@@ -1025,6 +1031,15 @@ async function boot(): Promise<void> {
       else celebrate(g.id, 'You made it up.');
     }
     terrace.update(now / 1000, Math.max(0, Math.min(1, (celebrateUntil - performance.now()) / 2000)));
+    yardBodies?.keep();
+    {
+      const v = vehicle.body.linvel();
+      const movers = [{ x: here.x, y: here.y, z: here.z, vx: v.x, vz: v.z }];
+      for (const rc of remotes.values()) {
+        movers.push({ x: rc.position.x, y: rc.position.y, z: rc.position.z, vx: rc.velocity.x, vz: rc.velocity.z });
+      }
+      sceneryView.update(frame, movers);
+    }
     fireworks.update(frame);
     hud.setPrompt(tether.prompt ?? crawl.warn ?? winchCtl.prompt ?? toolsCtl.prompt());
     hud.setStuck(mud.banner);

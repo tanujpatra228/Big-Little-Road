@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PLATFORM_WALL, type Terrain } from '../../shared/terrain';
 import type { Boulder } from '../../shared/boulders';
+import type { Shape } from '../../shared/scenery';
 
 export const FIXED_DT = 1 / 60;
 
@@ -31,7 +32,16 @@ export function heightfieldMatrix(terrain: Terrain): Float32Array {
   return out;
 }
 
-export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[] = []): PhysicsWorld {
+/** Yaw about Y, then pitch about the shape's own X. */
+function shapeRotation(s: Shape): { x: number; y: number; z: number; w: number } {
+  const cy = Math.cos(s.yaw / 2);
+  const sy = Math.sin(s.yaw / 2);
+  const cx = Math.cos(s.pitch / 2);
+  const sx = Math.sin(s.pitch / 2);
+  return { x: cy * sx, y: sy * cx, z: -sy * sx, w: cy * cx };
+}
+
+export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[] = [], scenery: readonly Shape[] = []): PhysicsWorld {
   const world = new RAPIER.World({ x: 0, y: -(terrain.gravity ?? 9.81), z: 0 });
   world.timestep = FIXED_DT;
   const n = terrain.points;
@@ -82,6 +92,15 @@ export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[
         RAPIER.ColliderDesc.ball(p.r).setTranslation(p.x, p.y, p.z).setFriction(0.2).setRestitution(0.3),
       );
     }
+  }
+  // Trees, toys, sheds and grandstands (shared/scenery.ts), from the same numbers as their models.
+  for (const s of scenery) {
+    const desc =
+      s.t === 'box' ? RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz)
+      : s.t === 'cyl' ? RAPIER.ColliderDesc.cylinder(s.hh, s.r)
+      : s.t === 'capsule' ? RAPIER.ColliderDesc.capsule(s.hh, s.r)
+      : RAPIER.ColliderDesc.ball(s.r);
+    world.createCollider(desc.setTranslation(s.x, s.y, s.z).setRotation(shapeRotation(s)).setFriction(s.friction).setRestitution(s.restitution));
   }
   return { rapier: RAPIER, world, terrain };
 }

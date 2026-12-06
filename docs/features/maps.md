@@ -9,6 +9,8 @@ Roadmap Step 9a. The game had one place, the backyard, and a lot of code assumed
 | **The Backyard** (default) | 160 m | 257 (0.6 m cells) | exactly what it was: patio, terrace, rock field, mud bog, pond, missions, radio |
 | **Proving Ground** | 450 m | 513 (0.9 m cells) | a big open field: a paved apron where you start, a sand patch, a mud patch, gentle hills, a fence. No missions, no radio, no mud trap. The ground race tracks will be built on |
 
+Every map has scenery on it: trees, toys, buildings, a lander on the Moon. See [scenery.md](scenery.md).
+
 ## How you use it
 
 - The co-op panel (Tab) has a **Map** picker.

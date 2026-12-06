@@ -343,6 +343,7 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
     new THREE.MeshStandardMaterial({ color: 0x4aa7c9, transparent: true, opacity: 0.7, roughness: 0.15, metalness: 0.05 }),
   );
   water.position.y = WATER_LEVEL;
+  water.visible = !terrain.lunar; // the Moon is dry: its crater floors are dust, not ponds
 
   const group = new THREE.Group();
   group.add(mesh, water, buildScatter(terrain));

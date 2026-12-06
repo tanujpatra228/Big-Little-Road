@@ -6,6 +6,9 @@ import type { WheelState } from '../physics/vehicle';
 import type { Stage } from '../render/stage';
 import { buildTerrainMesh } from '../render/terrain-mesh';
 import { buildGrass } from '../render/grass';
+import { sceneryFor } from '../../shared/scenery';
+import { BACKYARD } from '../../shared/maps';
+import { SceneryView } from '../render/scenery';
 
 /**
  * The world behind the Title: the four cars parked in an arc on the backyard patio and the camera drifting round
@@ -19,7 +22,10 @@ export interface TitleScene {
 export function runTitleScene(stage: Stage): TitleScene {
   const terrain = generateTerrain(20260);
   stage.scene.add(buildTerrainMesh(terrain));
-  const grass = buildGrass(terrain);
+  const scenery = sceneryFor(BACKYARD, terrain);
+  const view = new SceneryView(scenery, terrain);
+  stage.scene.add(view.group);
+  const grass = buildGrass(terrain, scenery.clearings);
   stage.scene.add(grass.group);
   const groundY = terrain.heightAt(0, 0);
   const spots = new Map<CarRole, { at: THREE.Vector3; a: number }>();
@@ -76,6 +82,7 @@ export function runTitleScene(stage: Stage): TitleScene {
     stage.camera.position.set(centre.x + Math.sin(angle) * d, groundY + 0.6 + d * 0.19 + Math.sin(now / 7000) * 0.4, centre.z + Math.cos(angle) * d);
     stage.camera.lookAt(aim.set(centre.x, centre.y - drop, centre.z));
     grass.update(now / 1000, stage.camera);
+    view.update(dt);
     stage.render(dt);
   });
   addEventListener('resize', () => stage.resize());
