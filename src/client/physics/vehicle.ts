@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { approach, clamp, driveCommand, steerAngle, type DriveInput } from '../../shared/driving';
+import { NO_INPUT, approach, clamp, driveCommand, steerAngle, type DriveInput } from '../../shared/driving';
 import type { CarSpec } from '../../shared/cars';
 import { resolveSurface, Surface, SURFACE_PROPS } from '../../shared/surfaces';
 import { impactFromDelta, type Impact } from '../../shared/audio-model';
@@ -116,6 +116,8 @@ export class Vehicle {
   nitroSource: (() => { level: number; locked: boolean } | null) | null = null;
   /** 1 normally; less while sinking in or stuck in deep mud (the mud trap sets it every frame). */
   driveScale = 1;
+  /** False while the car is under water: no drive, no steering, no nitro, no hop. Set by the drowning rules every frame. */
+  powered = true;
   /** A hard cap on top speed in m/s, or null: a stuck car creeps, whatever its engine could do. */
   speedCap: number | null = null;
   /** High or low range. Only the Hauler and Relay can really be in low (see shared/gear.ts). Reset to high on a car change. */
@@ -179,8 +181,9 @@ export class Vehicle {
   }
 
   /** Front wheels are indices 0 and 1. */
-  step(input: DriveInput, dt: number): void {
+  step(rawInput: DriveInput, dt: number): void {
     const { spec } = this;
+    const input: DriveInput = this.powered ? rawInput : NO_INPUT;
     const fwdSpeed = this.forwardSpeed();
     this.velBefore = this.body.linvel();
     this.speed = fwdSpeed;
@@ -275,7 +278,7 @@ export class Vehicle {
     this.body.setLinvel({ x: v.x * k, y: v.y, z: v.z * k }, true);
 
     // A hop, then a light push toward level while airborne so it lands on wheels.
-    if (this.jumpState.update(this.grounded, spec.jumpCooldown, dt)) this.hop();
+    if (this.jumpState.update(this.grounded, spec.jumpCooldown, dt) && this.powered) this.hop();
     else if (this.grounded === 0) this.levelInAir(dt);
 
     this.updateGrounded(dt);

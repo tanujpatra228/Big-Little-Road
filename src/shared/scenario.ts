@@ -73,6 +73,10 @@ export interface Scenario {
 export const BRIDGE = { width: 3.8, deck: 0.12, rail: 0.45 } as const;
 /** Where the deep part of a pit stops, as a share of its radius. */
 export const PIT_DEEP = 0.45;
+/** How a pond's bank slopes: metres inside and outside its radius over which the ground rises. Gentle enough for a winch to drag a car up. */
+export const POND_BANK = { in: 9, out: 3 } as const;
+/** How far below the water a pond's floor is: deep enough that a car sits fully under (shared/drown.ts). */
+export const POND_FLOOR_DEPTH = 2.2;
 /** How far from the base the lost car may be: past the base radio, within reach of two beacons and a Relay. */
 export const LOST_BAND = { min: 58, max: 90 } as const;
 /**
@@ -232,7 +236,7 @@ type Place = (b: Builder) => Scenario['deadCar'] | null;
 
 const SITUATIONS: Record<Situation, Place> = {
   island(b) {
-    const r = 9 + b.rand() * 2.5;
+    const r = 12 + b.rand() * 2;
     const island = 3.8;
     const c = b.ring(b.band.min, b.band.max - 2, (x, z) => b.free(x, z, r + 2, ['sand']));
     if (!c) return null;
@@ -423,9 +427,9 @@ export function stampScenario(t: Terrain, sc: Scenario): void {
   const H = t.heights;
   const S = t.surfaces;
   for (const p of sc.ponds) {
-    const floor = WATER_LEVEL - 1.5;
-    each(p.x, p.z, p.r + 2, (i, d, cx, cz) => {
-      const m = 1 - smooth(p.r - 3.5, p.r + 1.5, d);
+    const floor = WATER_LEVEL - POND_FLOOR_DEPTH;
+    each(p.x, p.z, p.r + POND_BANK.out + 0.5, (i, d, cx, cz) => {
+      const m = 1 - smooth(p.r - POND_BANK.in, p.r + POND_BANK.out, d);
       let h = H[i]! * (1 - m) + (floor + Math.sin(cx * 0.7) * Math.cos(cz * 0.6) * 0.2) * m;
       if (p.island > 0) {
         const k = 1 - smooth(p.island - 0.3, p.island + 2.6, d);

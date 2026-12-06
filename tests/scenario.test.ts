@@ -88,6 +88,16 @@ describe('Dead Signal scenarios (many seeds)', () => {
 });
 
 describe('stampScenario', () => {
+  it('has a bank gentle enough for a winch: no steeper than 30 degrees', () => {
+    const sc = seeds.map((s) => scenarioFor('deadsignal', s, terrain, obstacles)!).find((s) => s.ponds.some((p) => p.island === 0))!;
+    const p = sc.ponds.find((q) => q.island === 0)!;
+    const t = fresh();
+    stampScenario(t, sc);
+    let steepest = 0;
+    for (let d = 0; d < p.r + 4; d += 0.5) steepest = Math.max(steepest, Math.abs(t.heightAt(p.x + d + 0.5, p.z) - t.heightAt(p.x + d, p.z)) / 0.5);
+    expect(Math.atan(steepest) * (180 / Math.PI)).toBeLessThan(30);
+  });
+
   const find = (pred: (s: Scenario) => boolean): Scenario => seeds.map((s) => scenarioFor('deadsignal', s, terrain, obstacles)!).find(pred)!;
 
   it('digs ponds into water and bridge ends stay dry', () => {

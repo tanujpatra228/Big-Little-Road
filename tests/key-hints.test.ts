@@ -42,6 +42,7 @@ describe('the reset hint', () => {
     expect(ids(ctx(), learned)).not.toContain('reset');
     const flipped = pickHints(ctx({ flipped: true }), learned)[0]!;
     expect(flipped).toMatchObject({ id: 'reset', key: 'R', label: 'back on your wheels' });
+    expect(pickHints(ctx({ drowned: true }), learned)[0]).toMatchObject({ id: 'reset', label: 'back to dry ground' });
     expect(pickHints(ctx({ racing: true }), learned)[0]).toMatchObject({ id: 'reset', label: 'back to the last gate' });
   });
 });

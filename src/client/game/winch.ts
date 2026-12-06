@@ -21,6 +21,8 @@ export interface WinchDeps {
   audio: GameAudio;
   toast: (title: string, sub?: string, ms?: number) => void;
   nameOf: (id: string) => string;
+  /** Does our own car have power? A drowned Hauler's winch is dead. */
+  powered?: () => boolean;
 }
 
 interface Active {
@@ -124,6 +126,10 @@ export class WinchController {
     }
     if (this.active.has(me)) {
       this.stop();
+      return;
+    }
+    if (this.d.powered && !this.d.powered()) {
+      this.d.toast('Your winch is dead in the water', 'Get dry first: the electronics are off.', 2400);
       return;
     }
     const t = this.target();

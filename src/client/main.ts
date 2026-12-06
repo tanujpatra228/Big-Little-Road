@@ -58,6 +58,7 @@ import { GOALS, GOAL_COOLDOWN_MS, goalById, reached } from '../shared/goals';
 import { ToolsController } from './game/tools';
 import { DeadSignalController } from './game/deadsignal';
 import { ScenarioWorld } from './game/scenario-world';
+import { DrownController } from './game/drown';
 import { deepPits } from '../shared/scenario';
 import { WinchController } from './game/winch';
 import { EffectsController } from './game/effects';
@@ -251,6 +252,7 @@ async function boot(): Promise<void> {
     vehicle.nitroSource = nitroSource;
     signal?.reset(); // a teleport or reset: forget old inputs
     rescue?.reset();
+    drown?.reset();
     if (xform) xform.reset(specs[r]);
     else {
       xform = new CarTransformer(scene, specs[r]);
@@ -611,6 +613,7 @@ async function boot(): Promise<void> {
     audio,
     toast: (title, sub, ms) => hud.toast(title, sub, ms),
     nameOf: (id) => roster.get(id)?.name ?? 'A teammate',
+    powered: () => drown.powered,
   });
   const mud: MudController = new MudController({
     enabled: () => map.features.mudTrap,
@@ -621,6 +624,17 @@ async function boot(): Promise<void> {
     winched: () => winchCtl.pullingMe,
     toast: (title, sub, ms) => hud.toast(title, sub, ms),
     onStuck: () => {
+      if (net.status === 'on') pings.send('tow', performance.now());
+    },
+  });
+  /** Drowning: under water the electronics are off (shared/drown.ts). */
+  const drown: DrownController = new DrownController({
+    vehicle: () => vehicle,
+    terrain,
+    halfHeight: () => specs[role].half.y,
+    enabled: () => !terrain.lunar,
+    toast: (title, sub, ms) => hud.toast(title, sub, ms),
+    onDrowned: () => {
       if (net.status === 'on') pings.send('tow', performance.now());
     },
   });
@@ -960,6 +974,7 @@ async function boot(): Promise<void> {
     effects,
     winch: winchCtl,
     mud,
+    drown,
     deadSignal,
     tools: toolsCtl,
     placedObjects,
@@ -1000,7 +1015,10 @@ async function boot(): Promise<void> {
       if (action === 'gate') raceCtl.resetToGate(now); // in a race: back to the last gate, with a time penalty
       else if (action === 'upright') {
         lastResetAt = now;
-        vehicle.resetUpright();
+        const dry = drown.needsRescue ? drown.lastDry : null;
+        // Under water, R puts the car back on the last dry spot (and costs a reset, like any other).
+        if (dry) spawn(role, dry.x, dry.z, dry.yaw);
+        else vehicle.resetUpright();
         missions.reportReset();
       }
     }
@@ -1055,6 +1073,7 @@ async function boot(): Promise<void> {
     effects.update(frame);
     winchCtl.update(performance.now());
     mud.update(frame);
+    drown.update(frame);
     if (!(missions.running && missions.info?.id === 'mudbog')) mud.freedByWinchLatch = false;
     missionPanel.update(missions.view(performance.now()), performance.now(), missions.completedAt);
     hud.rescueText = rescue.text;
@@ -1085,7 +1104,7 @@ async function boot(): Promise<void> {
     }
     fireworks.update(frame);
     hud.setPrompt(tether.prompt ?? winchCtl.prompt ?? toolsCtl.prompt());
-    hud.setStuck(mud.banner);
+    hud.setStuck(drown.banner ?? mud.banner);
     deadSignal.update(missions.info?.id === 'deadsignal', missions.info?.id === 'deadsignal' && missions.info.status === 'complete', frame);
     hud.setTeamLinks(signal.team());
     scenarioWorld.sync(missions.info);
@@ -1173,7 +1192,7 @@ async function boot(): Promise<void> {
     hud.setAudio(!audio.running ? 'locked' : audio.isMuted ? 'muted' : 'on');
     hud.update(vehicle, role);
     panel.setDriving(Math.abs(vehicle.speed) > 1.5);
-    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped });
+    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped, drowned: drown.needsRescue });
     carBar.update(role, now);
     grass.update(now / 1000, camera);
     const submitStart = performance.now();
