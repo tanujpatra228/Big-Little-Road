@@ -101,7 +101,9 @@ Missions are co-op puzzles. Single player gets career mode later. A mission must
 
 ### 2b. Quiet car hotbar, bottom centre
 
-**Today:** there is no on-screen car bar in the code. Cars are switched with keys 1 to 4, and the pause menu lists them. The bar you remember at the top of the screen may be from an older build. Point me at a screenshot if it's still there.
+**Today:** cars are switched with keys 1 to 4 and from the pause menu. There is no car bar on screen. (Settled: whatever bar was at the top, the new one replaces it at the bottom.)
+
+**Goal:** a subtle bar for changing car (transforming), never distracting. Small car pictures with their number key, at the bottom centre.
 
 **New:**
 - **Layout:** four small slots (about 52 by 40 px) at the very bottom centre. Each shows a **picture of the car**, drawn from its 3D model, with its key number in the corner.
@@ -260,7 +262,7 @@ Missions are co-op puzzles. Single player gets career mode later. A mission must
 | `src/client/audio/game-audio.ts` | The engine sound goes quiet while unpowered. |
 | `src/client/main.ts` | Wiring, banner priority (drowned before stuck in mud), and R's dry-spot path. |
 
-Applies everywhere there's water: scenario ponds, the existing big pond, deep water on drawn tracks. The paddling pool is too shallow.
+**Applies everywhere (decided):** free roam, missions and races, in every deep water: scenario ponds, the existing big pond, deep water on drawn tracks. The paddling pool is too shallow. In a race, R still goes back to the last gate, which is always on dry ground.
 
 ### 3.5 Dead Signal for two
 
@@ -330,14 +332,14 @@ Applies everywhere there's water: scenario ponds, the existing big pond, deep wa
 |---|---|
 | The yard rebuild causes a short freeze at mission start | Measure it; behind a toast; split the grass regrow onto the next frame if over 300 ms. |
 | The bot's position differs slightly between screens | Progress only comes from flags; the rope pulls each copy to the same Hauler. |
-| Drowning feels harsh in free roam | Instant R to the dry spot; if playtests say so, drowning applies only during missions (one flag). |
+| Drowning feels harsh in free roam | Drowning is on everywhere (decided). Instant R to the dry spot is the way out when no Hauler is near. |
 | Ponds don't read as deep | Dirt banks plus the existing water plane; check in a playtest and darken deep water if needed. |
 | Old saved rooms with the 6-slot toolbox | `fromWire` and `restore` fall back to a fresh box. |
 | The car pictures cost load time | 4 small renders once per map kind; cached. |
 
-## Open questions
-1. The car bar at the top of the screen you mentioned: I can't find it in the code (cars are keys 1 to 4 and the pause menu). Is it on the live site? A screenshot would settle it.
-2. Drowning in free roam: on by default as planned, or missions only?
+## Decisions
+1. **Car bar:** a new subtle hotbar at the bottom centre, with small pictures of the cars and their number keys, for changing car. Quiet by default (45% opacity, no names), full opacity only briefly after a switch or on hover. No top bar.
+2. **Drowning:** on everywhere: free roam, missions, and drawn tracks with deep water.
 
 ## Not in this plan
 - Career mode (single player).
