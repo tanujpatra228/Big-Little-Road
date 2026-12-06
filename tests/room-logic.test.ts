@@ -107,11 +107,19 @@ describe('relaying', () => {
     expect(setup().message('ghost', pose, 0).close).toEqual([{ conn: 'ghost', reason: 'no hello' }]);
   });
 
-  it('leaving is announced to everyone', () => {
+  it('leaving is announced to everyone, and a host who leaves hands the room on', () => {
     const room = setup();
+    expect(room.host).toBe('p1');
     const r = room.close('c1');
-    expect(r.out).toEqual([{ to: 'all', msg: { type: 'leave', id: 'p1' } }]);
+    expect(r.out[0]).toEqual({ to: 'all', msg: { type: 'leave', id: 'p1' } });
     expect(room.players.has('p1')).toBe(false);
+    expect(room.host).toBe('p2');
+    expect(r.out[1]!.msg).toMatchObject({ type: 'lobby', event: 'host', lobby: { host: 'p2' } });
+    // Someone else leaving is only a leave. (The newcomer takes the free first slot, p1, but not the host's job.)
+    room.hello('c3', hello('Cy', 'key-cccccccc'), 0);
+    expect(room.host).toBe('p2');
+    expect(room.close('c3').out).toEqual([{ to: 'all', msg: { type: 'leave', id: 'p1' } }]);
+    expect(room.host).toBe('p2');
   });
 });
 
@@ -269,8 +277,11 @@ describe('the room rule for radio range (signal)', () => {
     const r = room.hello('c3', hello('Cy', 'key-cccccccc'), 500);
     const w = to(r, 'c3').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
     expect(w.rules).toEqual({ signal: true });
-    const off = room.message('c2', { type: 'rules', signal: false }, 600);
-    expect(rulesMsgs(off, 'c3')[0]).toMatchObject({ signal: false, by: 'p2' });
+    // Only the host sets the room's rules.
+    expect(to(room.message('c2', { type: 'rules', signal: false }, 550), 'c2')[0]).toMatchObject({ type: 'lobby', event: 'refused' });
+    expect(room.rules.signal).toBe(true);
+    const off = room.message('c1', { type: 'rules', signal: false }, 600);
+    expect(rulesMsgs(off, 'c3')[0]).toMatchObject({ signal: false, by: 'p1' });
   });
 });
 
@@ -283,7 +294,7 @@ describe('the room rules survive a hibernation', () => {
     // Everyone sits still, the room is evicted, then it wakes from storage.
     const woke = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 20000, room.saveProps(), room.saveRules());
     expect(woke.rules.signal).toBe(true);
-    const off = woke.message('c2', { type: 'rules', signal: false }, 20100);
+    const off = woke.message('c1', { type: 'rules', signal: false }, 20100);
     expect(off.out).toHaveLength(1);
     expect(woke.rules.signal).toBe(false);
     const late = woke.hello('c3', hello('Cy', 'key-cccccccc'), 20200);
@@ -335,8 +346,14 @@ describe('missions in the room', () => {
     const two = crew();
     expect(missionMsgs(two.message('c1', { type: 'mission', op: 'start', id: 'nope' }, 0), 'c1')[0]!.event).toBe('refused');
     two.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 0);
-    r = two.message('c2', { type: 'mission', op: 'start', id: 'terrace' }, 100);
-    expect(missionMsgs(r, 'c2')[0]).toMatchObject({ event: 'refused', reason: 'A mission is already running.' });
+    r = two.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 100);
+    expect(missionMsgs(r, 'c1')[0]).toMatchObject({ event: 'refused', reason: 'A mission is already running.' });
+    // Only the host starts one.
+    const other = crew();
+    r = other.message('c2', { type: 'mission', op: 'start', id: 'terrace' }, 0);
+    expect(r.out).toHaveLength(1);
+    expect(to(r, 'c2')[0]).toMatchObject({ type: 'lobby', event: 'refused', reason: expect.stringMatching(/only the host/i) });
+    expect(other.mission).toBeNull();
   });
 
   it('reports move it along: a stage event, then the final one with stars from the room clock', () => {
@@ -376,8 +393,10 @@ describe('missions in the room', () => {
   it('abort ends it for everyone, and a new one can start', () => {
     const room = crew();
     room.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 0);
-    const r = room.message('c2', { type: 'mission', op: 'abort' }, 50);
-    expect(missionMsgs(r, 'c1')[0]).toMatchObject({ mission: null, event: 'abort', by: 'p2' });
+    expect(to(room.message('c2', { type: 'mission', op: 'abort' }, 40), 'c2')[0]).toMatchObject({ type: 'lobby', event: 'refused' });
+    expect(room.mission).not.toBeNull();
+    const r = room.message('c1', { type: 'mission', op: 'abort' }, 50);
+    expect(missionMsgs(r, 'c2')[0]).toMatchObject({ mission: null, event: 'abort', by: 'p1' });
     expect(room.mission).toBeNull();
     expect(missionMsgs(room.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 60), 'c1')[0]!.event).toBe('start');
     expect(room.message('c1', { type: 'mission', op: 'abort' }, 70).out).toHaveLength(1);
@@ -779,10 +798,14 @@ describe('the room map', () => {
     expect(room.map).toBe('backyard');
   });
 
-  it('anyone can change it, and everyone is told who did', () => {
+  it('the host can change it, and everyone is told who did; nobody else can', () => {
     const room = two();
-    const r = room.message('c2', { type: 'map', id: 'field' }, 100);
-    for (const conn of ['c1', 'c2']) expect(maps(r, conn)[0]).toEqual({ type: 'map', id: 'field', by: 'p2' });
+    const no = room.message('c2', { type: 'map', id: 'field' }, 50);
+    expect(no.out).toHaveLength(1);
+    expect(to(no, 'c2')[0]).toMatchObject({ type: 'lobby', event: 'refused', reason: 'Only the host (Ada) can do that.' });
+    expect(room.map).toBe('backyard');
+    const r = room.message('c1', { type: 'map', id: 'field' }, 100);
+    for (const conn of ['c1', 'c2']) expect(maps(r, conn)[0]).toEqual({ type: 'map', id: 'field', by: 'p1' });
     expect(room.map).toBe('field');
   });
 
@@ -896,8 +919,10 @@ describe('a drawn track in the room', () => {
     expect(room.message('c2', { type: 'track', code }, 200).out).toEqual([]);
     const other = prepareShare({ ...drawing, theme: 'moon' });
     if (!other.ok) throw new Error(other.message);
-    const r = room.message('c2', { type: 'track', code: other.code }, 300);
-    expect(maps(r, 'c1')[0]).toMatchObject({ id: 'custom', track: other.code });
+    expect(to(room.message('c2', { type: 'track', code: other.code }, 250), 'c2')[0]).toMatchObject({ type: 'lobby', event: 'refused' });
+    expect(room.track).toBe(code);
+    const r = room.message('c1', { type: 'track', code: other.code }, 300);
+    expect(maps(r, 'c2')[0]).toMatchObject({ id: 'custom', track: other.code });
     expect(room.track).toBe(other.code);
   });
 
@@ -918,8 +943,8 @@ describe('a drawn track in the room', () => {
     expect(maps(room.message('c1', { type: 'map', id: 'custom' }, 50), 'c1')[0]).toMatchObject({ reason: expect.stringMatching(/editor/i) });
     room.message('c1', { type: 'track', code }, 100);
     expect(maps(room.message('c1', { type: 'map', id: 'custom' }, 150), 'c1')[0]).toMatchObject({ id: 'custom', reason: expect.any(String) });
-    const r = room.message('c2', { type: 'map', id: 'field' }, 200);
-    expect(maps(r, 'c1')[0]).toEqual({ type: 'map', id: 'field', by: 'p2' });
+    const r = room.message('c1', { type: 'map', id: 'field' }, 200);
+    expect(maps(r, 'c2')[0]).toEqual({ type: 'map', id: 'field', by: 'p1' });
     expect(room.map).toBe('field');
     expect(room.track).toBeNull();
   });
@@ -1021,11 +1046,13 @@ describe('races in the room', () => {
     const m = lastRace(room.message('c1', { type: 'race', op: 'reset' }, 7000))!;
     expect(m.race!.racers[0]!.penaltyMs).toBe(5000);
   });
-  it('anyone can end it, and everyone is told', () => {
+  it('the host can end it, and everyone is told', () => {
     const room = onField();
     start(room);
-    const r = room.message('c2', { type: 'race', op: 'abort' }, 2000);
-    expect(lastRace(r)).toMatchObject({ race: null, event: 'abort', by: 'p2' });
+    expect(room.message('c2', { type: 'race', op: 'abort' }, 1500).out[0]!.msg).toMatchObject({ type: 'lobby', event: 'refused' });
+    expect(room.race).not.toBeNull();
+    const r = room.message('c1', { type: 'race', op: 'abort' }, 2000);
+    expect(lastRace(r)).toMatchObject({ race: null, event: 'abort', by: 'p1' });
     expect(room.race).toBeNull();
   });
   it('the welcome carries the race, so a late joiner sees it', () => {
@@ -1140,5 +1167,168 @@ describe('races in the room', () => {
     expect(empty.race).toBeNull();
     const junk = RoomLogic.restore('RACE', room.save(), ['c1'], 5000, [], { signal: false }, null, null, 'field', { ...saved!, id: 'ghost' });
     expect(junk.race).toBeNull();
+  });
+});
+
+describe('the lobby and its host', () => {
+  const lobbyMsgs = (r: Result, conn: string): Array<Extract<ServerMsg, { type: 'lobby' }>> =>
+    to(r, conn).filter((m): m is Extract<ServerMsg, { type: 'lobby' }> => m.type === 'lobby');
+  const room3 = (map: 'backyard' | 'field' = 'backyard'): RoomLogic => {
+    const room = new RoomLogic('LOBY');
+    room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0);
+    room.hello('c2', hello('Bo', 'key-bbbbbbbb'), 0);
+    room.hello('c3', hello('Cy', 'key-cccccccc'), 0);
+    if (map !== 'backyard') room.message('c1', { type: 'map', id: map }, 0);
+    return room;
+  };
+
+  it('the first in is the host, and the welcome says how the room stands', () => {
+    const room = new RoomLogic('LOBY');
+    const w = to(room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0), 'c1').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
+    expect(w.lobby).toEqual({ host: 'p1', session: 'lobby', plan: { kind: 'free' }, ready: [] });
+    const w2 = to(room.hello('c2', hello('Bo', 'key-bbbbbbbb'), 0), 'c2').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
+    expect(w2.lobby!.host).toBe('p1');
+  });
+
+  it('anyone can say they are ready, and everyone sees it; saying it twice says nothing', () => {
+    const room = room3();
+    const r = room.message('c2', { type: 'lobby', op: 'ready', on: true }, 10);
+    expect(lobbyMsgs(r, 'c3')[0]).toMatchObject({ lobby: { ready: ['p2'] }, by: 'p2' });
+    expect(room.message('c2', { type: 'lobby', op: 'ready', on: true }, 20).out).toEqual([]);
+    room.message('c2', { type: 'lobby', op: 'ready', on: false }, 30);
+    expect(room.ready.size).toBe(0);
+  });
+
+  it('only the host picks the plan, starts and calls everyone back', () => {
+    const room = room3('field');
+    for (const msg of [
+      { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'proving-loop', mode: 'mixed' } },
+      { type: 'lobby', op: 'start' },
+      { type: 'lobby', op: 'back' },
+    ] as const) {
+      const r = room.message('c2', msg, 10);
+      expect(r.out).toHaveLength(1);
+      expect(lobbyMsgs(r, 'c2')[0]).toMatchObject({ event: 'refused', reason: 'Only the host (Ada) can do that.' });
+    }
+    expect(room.plan).toEqual({ kind: 'free' });
+    expect(room.session).toBe('lobby');
+  });
+
+  it('a plan must fit the map, and a new plan asks everyone to ready again', () => {
+    const room = room3('field');
+    expect(lobbyMsgs(room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'speedway', mode: 'mixed' } }, 10), 'c1')[0]).toMatchObject({ event: 'refused' });
+    expect(lobbyMsgs(room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'mission', id: 'terrace' } }, 10), 'c1')[0]).toMatchObject({ event: 'refused', reason: expect.stringMatching(/backyard/) });
+    room.message('c2', { type: 'lobby', op: 'ready', on: true }, 20);
+    const r = room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'proving-loop', mode: 'mixed' } }, 30);
+    expect(lobbyMsgs(r, 'c3')[0]!.lobby).toEqual({ host: 'p1', session: 'lobby', plan: { kind: 'race', id: 'proving-loop', mode: 'mixed' }, ready: [] });
+  });
+
+  it('Start waits for everyone but the host to be ready, then the room plays', () => {
+    const room = room3();
+    const wait = room.message('c1', { type: 'lobby', op: 'start' }, 10);
+    expect(lobbyMsgs(wait, 'c1')[0]).toMatchObject({ event: 'refused', reason: 'Waiting for Bo, Cy to be ready.' });
+    room.message('c2', { type: 'lobby', op: 'ready', on: true }, 20);
+    room.message('c3', { type: 'lobby', op: 'ready', on: true }, 20);
+    const go = room.message('c1', { type: 'lobby', op: 'start' }, 30);
+    expect(lobbyMsgs(go, 'c2')[0]).toMatchObject({ event: 'start', by: 'p1', lobby: { session: 'live', ready: [] } });
+    expect(room.session).toBe('live');
+  });
+
+  it('a race from the lobby starts for everyone and comes back to the lobby when the last car is home', () => {
+    const room = new RoomLogic('LOBY');
+    room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0);
+    room.message('c1', { type: 'map', id: 'field' }, 0);
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'proving-loop', mode: 'class' } }, 0);
+    const go = room.message('c1', { type: 'lobby', op: 'start' }, 1000);
+    expect(go.out.map((o) => o.msg.type)).toEqual(['race', 'lobby']);
+    expect(room.race).not.toBeNull();
+    let t = 5000;
+    let back: Result | null = null;
+    for (let lap = 0; lap < 3; lap++)
+      for (let i = 1; i <= 16; i++) {
+        t += 6000;
+        const r = room.message('c1', { type: 'race', op: 'gate', i: i % 16 }, t);
+        if (r.out.some((o) => o.msg.type === 'lobby')) back = r;
+      }
+    expect(back).not.toBeNull();
+    expect(lobbyMsgs(back!, 'c1')[0]).toMatchObject({ event: 'back', lobby: { session: 'lobby' } });
+    // The results stay to be read in the lobby.
+    expect(room.race!.finishedAt).not.toBeNull();
+  });
+
+  it('a refused race start leaves the room in the lobby', () => {
+    const room = new RoomLogic('LOBY');
+    room.hello('c1', hello('Ada', 'key-aaaaaaaa', 'scout'), 0);
+    room.hello('c2', hello('Bo', 'key-bbbbbbbb', 'hauler'), 0);
+    room.message('c1', { type: 'map', id: 'field' }, 0);
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'proving-loop', mode: 'class' } }, 0);
+    room.message('c2', { type: 'lobby', op: 'ready', on: true }, 0);
+    const r = room.message('c1', { type: 'lobby', op: 'start' }, 100);
+    expect(r.out).toHaveLength(1);
+    expect(to(r, 'c1')[0]).toMatchObject({ type: 'race', event: 'refused', reason: expect.stringMatching(/one kind of car/) });
+    expect(room.session).toBe('lobby');
+    expect(room.race).toBeNull();
+  });
+
+  it('Back ends a running race or mission for everyone', () => {
+    const room = room3();
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'mission', id: 'terrace' } }, 0);
+    room.message('c2', { type: 'lobby', op: 'ready', on: true }, 0);
+    room.message('c3', { type: 'lobby', op: 'ready', on: true }, 0);
+    room.message('c1', { type: 'lobby', op: 'start' }, 10);
+    expect(room.mission?.status).toBe('running');
+    const r = room.message('c1', { type: 'lobby', op: 'back' }, 20);
+    expect(to(r, 'c2').map((m) => m.type)).toEqual(['mission', 'lobby']);
+    expect(room.mission).toBeNull();
+    expect(room.session).toBe('lobby');
+    expect(room.message('c1', { type: 'lobby', op: 'back' }, 30).out).toEqual([]); // already there
+  });
+
+  it('a mission from the lobby that is ended goes back to the lobby; free roam stays until called back', () => {
+    const room = room3();
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'mission', id: 'terrace' } }, 0);
+    for (const c of ['c2', 'c3']) room.message(c, { type: 'lobby', op: 'ready', on: true }, 0);
+    room.message('c1', { type: 'lobby', op: 'start' }, 10);
+    room.message('c1', { type: 'mission', op: 'abort' }, 20);
+    expect(room.session).toBe('lobby');
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'free' } }, 30);
+    for (const c of ['c2', 'c3']) room.message(c, { type: 'lobby', op: 'ready', on: true }, 30);
+    room.message('c1', { type: 'lobby', op: 'start' }, 40);
+    expect(room.session).toBe('live');
+  });
+
+  it('a new map is a new session: back in the lobby with free roam', () => {
+    const room = room3();
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'mission', id: 'terrace' } }, 0);
+    room.message('c2', { type: 'lobby', op: 'ready', on: true }, 0);
+    const r = room.message('c1', { type: 'map', id: 'field' }, 10);
+    expect(lobbyMsgs(r, 'c3')[0]!.lobby).toEqual({ host: 'p1', session: 'lobby', plan: { kind: 'free' }, ready: [] });
+  });
+
+  it('a player who leaves is no longer ready, and the host job goes to the longest-standing player', () => {
+    const room = room3();
+    room.message('c3', { type: 'lobby', op: 'ready', on: true }, 0);
+    room.close('c3', 10);
+    expect(room.ready.has('p3')).toBe(false);
+    room.close('c1', 20);
+    expect(room.host).toBe('p2');
+    // The new host can run the room.
+    expect(room.message('c2', { type: 'map', id: 'field' }, 30).out.some((o) => o.msg.type === 'map')).toBe(true);
+  });
+
+  it('survives a hibernation, and a host who is gone when the room wakes is replaced', () => {
+    const room = room3('field');
+    room.message('c1', { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'proving-loop', mode: 'mixed' } }, 0);
+    room.message('c2', { type: 'lobby', op: 'ready', on: true }, 0);
+    const lobby = room.saveLobby();
+    const woke = RoomLogic.restore('LOBY', room.save(), ['c1', 'c2', 'c3'], 1000, [], { signal: false }, null, null, room.saveMap(), null, null, lobby);
+    expect(woke.lobbyInfo()).toEqual({ host: 'p1', session: 'lobby', plan: { kind: 'race', id: 'proving-loop', mode: 'mixed' }, ready: ['p2'] });
+    const without = RoomLogic.restore('LOBY', room.save(), ['c2', 'c3'], 1000, [], { signal: false }, null, null, room.saveMap(), null, null, lobby);
+    expect(without.host).toBe('p2');
+    // A saved plan that no longer fits the map is dropped.
+    const moved = RoomLogic.restore('LOBY', room.save(), ['c1'], 1000, [], { signal: false }, null, null, 'backyard', null, null, lobby);
+    expect(moved.plan).toEqual({ kind: 'free' });
+    // A room saved before there was a lobby still gets a host.
+    expect(RoomLogic.restore('LOBY', room.save(), ['c2', 'c3'], 1000).host).toBe('p2');
   });
 });

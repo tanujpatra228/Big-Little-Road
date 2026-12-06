@@ -61,7 +61,7 @@ import { ToolboxBar } from './ui/toolbox-bar';
 import { hasLowRange } from '../shared/gear';
 import { TOOL_KEYS, TOOL_KEY_LABELS } from '../shared/toolbox';
 import { nextPoseDelay } from '../shared/net/pose';
-import { ROOM_CODE, type PlayerInfo } from '../shared/net/protocol';
+import { ROOM_CODE, type LobbyInfo, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
 import { LAST_KEY, parseCar, parseMode, routeOf, type LastPlayed } from './app-route';
 import { runTitleScene } from './game/title-scene';
@@ -307,6 +307,11 @@ async function boot(): Promise<void> {
 
   /** Radio range: shared by the whole room, local when playing alone. */
   let signalRule = false;
+  /** How the room stands (host, lobby or playing, plan, ready), or null when not in a room. */
+  let lobbyInfo: LobbyInfo | null = null;
+  /** "Proving Loop: Ada won", shown in the lobby after a race. */
+  let lastRace: string | undefined;
+  const isHost = (): boolean => net.status === 'on' && !!lobbyInfo && lobbyInfo.host === net.selfId;
   const refreshPanel = (): void => {
     const players: PanelPlayer[] = [...roster.values()].map((p) => ({ ...p, self: p.id === net.selfId, rtt: p.id === net.selfId ? net.rttMs : 0 }));
     panel.render({
@@ -317,8 +322,10 @@ async function boot(): Promise<void> {
       lag: net.lagMs,
       signal: signalRule,
       map: { list: [...MAPS.map((m) => ({ id: m.id, name: m.name })), ...(custom ? [{ id: 'custom', name: map.name }] : [])], current: map.id, ownTrack: !!own?.ok && own.code !== custom?.code, copyable: !!custom && !ownTrack },
-      races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })), on: raceCtl.active } : undefined,
-      missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })), running: missions.running ? missions.info!.id : null },
+      races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })) } : undefined,
+      missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })) },
+      lobby: lobbyInfo ?? undefined,
+      lastRace,
     });
   };
   const addRemote = (p: PlayerInfo): void => {
@@ -439,6 +446,11 @@ async function boot(): Promise<void> {
       },
       race(info, event, by, reason) {
         raceCtl.onMessage(info, event, by, reason, performance.now());
+        if (event === 'complete') {
+          const v = raceCtl.view(performance.now());
+          const won = v?.rows.find((r) => r.place === 1);
+          if (v && won) lastRace = `Last race, ${v.def.name}: ${won.you ? 'you won' : `${won.name} won`}.`;
+        }
         refreshPanel();
       },
       mission(info, event, by, reason) {
@@ -480,7 +492,25 @@ async function boot(): Promise<void> {
         const who = by === net.selfId ? 'You' : roster.get(by)?.name ?? 'Someone';
         hud.toast(on ? 'Radio range ON' : 'Radio range off', on ? `${who} turned it on. Stay near the base or a Relay truck.` : `${who} turned it off.`, 4200);
       },
+      lobby(info, event, by, reason) {
+        const was = lobbyInfo;
+        lobbyInfo = info;
+        const who = by === net.selfId ? 'You' : roster.get(by ?? '')?.name ?? 'The host';
+        if (event === 'refused') hud.toast('Not yet', reason ?? '', 3200);
+        else if (event === 'start') {
+          if (info.plan.kind === 'free') hud.toast('Free roam', `${who} started. Drive anywhere.`, 3000);
+          panel.toggle(false);
+        } else if (event === 'back') hud.toast('Back in the lobby', `${who} called everyone back.`, 3000);
+        else if (event === 'host' && info.host === net.selfId) hud.toast('You are the host now', 'Pick the map and what to play, then Start.', 4200);
+        // The lobby opens itself when the room comes back to it, and on joining a room that is in it.
+        if (info.session === 'lobby' && (!was || was.session !== 'lobby')) panel.toggle(true);
+        refreshPanel();
+      },
       status() {
+        if (net.status !== 'on') {
+          lobbyInfo = null;
+          lastRace = undefined;
+        }
         if (net.status !== 'on') battery.reset(); // out of the room: back to the personal tank
         if (net.status === 'off') {
           applySignalRule(false);
@@ -694,8 +724,17 @@ async function boot(): Promise<void> {
   };
   const panel: CoopPanel = new CoopPanel({
     start: startRoom,
-    startMission(id) {
-      missions.start(id);
+    setPlan(plan) {
+      net.sendLobby({ op: 'plan', plan });
+    },
+    ready(on) {
+      net.sendLobby({ op: 'ready', on });
+    },
+    go() {
+      net.sendLobby({ op: 'start' });
+    },
+    back() {
+      net.sendLobby({ op: 'back' });
     },
     setMap(id) {
       if (id === map.id) return;
@@ -720,18 +759,8 @@ async function boot(): Promise<void> {
       if (net.status === 'on') net.sendTrack(own.code);
       else loadMap('custom', 'own'); // alone: play it; start a room from there and the room gets it
     },
-    abortMission() {
-      missions.abort();
-    },
     openEditor() {
       location.assign(`${location.pathname}?editor`);
-    },
-    startRace(id, mode) {
-      if (net.status !== 'on') return;
-      raceCtl.start(id, mode);
-    },
-    abortRace() {
-      raceCtl.abort();
     },
     setSignal(on) {
       if (net.status === 'on') net.sendRules(on); // the room tells everyone, us included
@@ -771,6 +800,7 @@ async function boot(): Promise<void> {
     online: () => net.status === 'on',
     roomCode: () => net.code,
     restart: testRun ? restartTrial : null,
+    toLobby: () => (isHost() && lobbyInfo?.session === 'live' ? () => net.sendLobby({ op: 'back' }) : null),
     invite() {
       if (net.status !== 'on') {
         void startRoom();

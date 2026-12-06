@@ -56,6 +56,22 @@ export interface RoomRules {
   signal: boolean;
 }
 
+/** What the room plays next, chosen by the host in the lobby. */
+export type LobbyPlan = { kind: 'free' } | { kind: 'race'; id: string; mode: RaceMode } | { kind: 'mission'; id: string };
+
+/**
+ * The room between and around sessions: who the host is (the one who sets the room up), whether the room is in its
+ * lobby or playing, what it plays next, and who is ready for it.
+ */
+export interface LobbyInfo {
+  host: string | null;
+  session: 'lobby' | 'live';
+  plan: LobbyPlan;
+  ready: string[];
+}
+
+export type LobbyNotice = 'start' | 'back' | 'host' | 'refused';
+
 export interface PlayerInfo {
   id: string;
   name: string;
@@ -103,10 +119,13 @@ export type ClientMsg =
   /** Return a prop to where it started (only works if nobody holds it). */
   | { type: 'reset'; prop: string }
   /** This player's car reached a goal. */
-  | { type: 'goal'; id: string };
+  | { type: 'goal'; id: string }
+  | { type: 'lobby'; op: 'ready'; on: boolean }
+  | { type: 'lobby'; op: 'plan'; plan: LobbyPlan }
+  | { type: 'lobby'; op: 'start' | 'back' };
 
 export type ServerMsg =
-  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string; track?: string; race?: RaceInfo | null }
+  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string; track?: string; race?: RaceInfo | null; lobby?: LobbyInfo }
   | { type: 'join'; player: PlayerInfo }
   | { type: 'leave'; id: string }
   | ({ type: 'pose'; id: string } & PoseFrame)
@@ -132,6 +151,8 @@ export type ServerMsg =
   | { type: 'map'; id: string; by?: string; reason?: string; track?: string }
   /** A winch started (`on`, with its target) or stopped, or the room refused (`reason`, to the sender only). */
   | { type: 'winch'; by: string; on: boolean; target?: string; reason?: string }
+  /** The lobby changed (or, to the sender only, a refusal: something only the host may do). */
+  | { type: 'lobby'; lobby: LobbyInfo; event?: LobbyNotice; by?: string; reason?: string }
   | { type: 'full' }
   | { type: 'error'; reason: string };
 
@@ -246,9 +267,24 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
     case 'goal':
       if (typeof m.id !== 'string' || !/^[a-z0-9]{1,12}$/.test(m.id)) return null;
       return { type: 'goal', id: m.id };
+    case 'lobby': {
+      if (m.op === 'start' || m.op === 'back') return { type: 'lobby', op: m.op };
+      if (m.op === 'ready') return typeof m.on === 'boolean' ? { type: 'lobby', op: 'ready', on: m.on } : null;
+      if (m.op !== 'plan' || typeof m.plan !== 'object' || m.plan === null) return null;
+      const plan = parsePlan(m.plan as Record<string, unknown>);
+      return plan ? { type: 'lobby', op: 'plan', plan } : null;
+    }
     default:
       return null;
   }
+}
+
+function parsePlan(p: Record<string, unknown>): LobbyPlan | null {
+  if (p.kind === 'free') return { kind: 'free' };
+  if (typeof p.id !== 'string' || !MISSION_ID.test(p.id)) return null;
+  if (p.kind === 'mission') return { kind: 'mission', id: p.id };
+  if (p.kind === 'race' && (p.mode === 'class' || p.mode === 'mixed')) return { kind: 'race', id: p.id, mode: p.mode };
+  return null;
 }
 
 export const encode = (msg: ServerMsg | ClientMsg): string => JSON.stringify(msg);

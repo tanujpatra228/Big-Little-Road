@@ -212,3 +212,28 @@ describe('the track message', () => {
     expect(parseClientMessage(frame({ code: 'A'.repeat(2800), pad: 'x'.repeat(2000) }))).toBeNull();
   });
 });
+
+describe('lobby frames', () => {
+  const parse = (o: unknown) => parseClientMessage(JSON.stringify(o));
+  it('reads ready, start, back and a plan', () => {
+    expect(parse({ type: 'lobby', op: 'ready', on: true })).toEqual({ type: 'lobby', op: 'ready', on: true });
+    expect(parse({ type: 'lobby', op: 'start' })).toEqual({ type: 'lobby', op: 'start' });
+    expect(parse({ type: 'lobby', op: 'back', extra: 1 })).toEqual({ type: 'lobby', op: 'back' });
+    expect(parse({ type: 'lobby', op: 'plan', plan: { kind: 'free', id: 'x' } })).toEqual({ type: 'lobby', op: 'plan', plan: { kind: 'free' } });
+    expect(parse({ type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'speedway', mode: 'mixed' } })).toEqual({ type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'speedway', mode: 'mixed' } });
+    expect(parse({ type: 'lobby', op: 'plan', plan: { kind: 'mission', id: 'terrace' } })).toEqual({ type: 'lobby', op: 'plan', plan: { kind: 'mission', id: 'terrace' } });
+  });
+  it('refuses anything else', () => {
+    for (const bad of [
+      { type: 'lobby' },
+      { type: 'lobby', op: 'ready', on: 'yes' },
+      { type: 'lobby', op: 'kick', id: 'p2' },
+      { type: 'lobby', op: 'plan' },
+      { type: 'lobby', op: 'plan', plan: null },
+      { type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'speedway' } },
+      { type: 'lobby', op: 'plan', plan: { kind: 'race', id: '../x', mode: 'mixed' } },
+      { type: 'lobby', op: 'plan', plan: { kind: 'party' } },
+    ])
+      expect(parse(bad)).toBeNull();
+  });
+});

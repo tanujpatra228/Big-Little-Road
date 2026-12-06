@@ -47,6 +47,7 @@ Free Durable Objects allow 100,000 requests and 13,000 GB-s a day for the whole 
 - A 4-player room with everyone driving flat out is 40 incoming frames/s, which is 2 requests/s, 7,200 an hour. The account-wide daily limit is therefore roughly 14 hours of such rooms in total. Fine for friends, the binding limit if it spreads. Mitigation is already planned: poses over WebRTC peer-to-peer (Phase 6) behind the same transport boundary.
 - Storage writes happen only on join, leave and car change.
 - Nothing runs on a timer, so there are no alarm requests.
+- The Lobby (ready, plan, start, back) adds a handful of messages per session, and its state is saved with the race on the same write. Nothing measurable next to poses.
 
 ## Tests
 

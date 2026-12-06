@@ -40,7 +40,7 @@ Five zones and nothing else:
 |---|---|
 | Top left | One mode panel: the race, the mission or the test run. Nothing in free drive. |
 | Top centre | Messages (toasts). |
-| Top right | The room chip: code, drivers, ping. Alone it reads "Map and friends". Click it or press Tab for the room box (invite, map, missions, races, radio range). |
+| Top right | The room chip: code, drivers, ping. Alone it reads "Map and friends". Click it or press Tab for the room box, which in a room is the Lobby (below). |
 | Bottom left | The car: team links, gear, signal, nitro, the car you are in (with its colour) and the ground, speed. One stack, so a hidden line leaves no gap. |
 | Bottom right | At most three keys that matter now, then "Esc menu". |
 
@@ -60,6 +60,19 @@ The choice is a link: `?map=speedway&mode=trial&car=f1`.
 
 **Time trial on the built-in tracks** (new): one lap of the map's race course from the grid, the same panel as the test run on a drawn track. The best time is kept per car (`trial:<course>:<car>` in the records), so changing car during a lap starts the lap again.
 
+## The Lobby (U5)
+
+A room now has a **host** and two states, **lobby** and **live**, kept by the room (`src/shared/net/room-logic.ts`) and saved across a hibernation.
+
+- **The host** is whoever is in the room longest (the creator, at first). When they leave, the job passes to the next longest, and a toast tells the new host. Only the host changes the map, the drawn track, the radio range, the plan, starts and ends races and missions, and calls everyone back. Anyone else asking is told "Only the host (Name) can do that."
+- **The lobby** is the room box (Tab, top right), docked over the live map so nobody waits on a load and everyone can still drive about. It shows the code with Copy link, the players with Host or Ready / Not ready, the map (the host's picker, the others see its name), and **Next up**: Free roam, each race course in same car or mixed cars, each mission.
+- **Ready and Start.** Everyone but the host presses Ready. The host's Start reads "Waiting for Bo, Cy" until all are ready. A new plan asks everyone to ready again. Start starts the race or mission for the whole room (a refusal, like two kinds of car in a same-car race, goes to the host and the room stays in the lobby) and the box closes.
+- **Back to the lobby.** A race or mission started from the lobby brings the room back when it ends: the last car home, or the mission done or ended. Free roam stays until the host calls everyone back (the box, or Pause, Back to the lobby). The lobby opens itself on the way back, with the race results card still up and a line saying who won.
+- **A new map is a new session:** back in the lobby with Free roam.
+- **Drop-in:** someone joining a room that is live goes straight into the game; joining one in its lobby opens the lobby.
+
+Tests: room logic (13 new: host, ready, refusals, plan checks, Start waiting, a race from the lobby that comes back when finished, a refused start, Back, a new map, a leaver, hibernation), protocol (2), and `scripts/net-smoke.mjs` against the real Worker (host-only rules, map and race end, a lobby round trip with a 14 s sleep in the middle, the host passing on).
+
 ## Next
 
-U4 Settings. U5 moves the room box into a Lobby with a host.
+U4 Settings, U6 My tracks library, U7 gamepad and polish.

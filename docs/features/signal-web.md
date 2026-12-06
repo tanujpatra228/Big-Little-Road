@@ -4,7 +4,7 @@ Phase 3, item 2 of the plan. The cars are remote controlled, so each needs a rad
 
 ## How it plays
 
-- It is a **room switch**, off by default: tick "Radio range (needs a Relay)" in the invite panel. Anyone in the room can switch it on or off, everyone is told (a toast says who), and a late joiner is told the current state. Playing alone, the same tick works locally.
+- It is a **room switch**, off by default: tick "Radio range (needs a Relay)" in the invite panel. The host switches it on or off (since the Lobby, U5), everyone is told (a toast says who), and a late joiner is told the current state. Playing alone, the same tick works locally.
 - **Base station:** the patio where everyone starts, with a mast and a pulsing light. It reaches **48 m**.
 - **Relay trucks:** a Relay reaches **38 m**, and only if it is itself connected: within 48 m of the base, or within 38 m of a connected Relay. A Relay driven out of everyone's range is cut off itself and helps nobody (its ring turns faint red). Links chain: base, Relay, Relay, car.
 - **Signal strength** is 1 beside a source and falls to 0 at its edge. Your car uses the best source, not a sum.

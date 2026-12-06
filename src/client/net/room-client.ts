@@ -3,7 +3,7 @@ import type { MissionInfo } from '../../shared/mission-logic';
 import type { RaceInfo, RaceMode } from '../../shared/race-logic';
 import type { CarRole } from '../../shared/cars';
 import { quantizePose, type PoseState } from '../../shared/net/pose';
-import { encode, parseServerMessage, type PingKind, type PlayerInfo, type PoseFrame, type MissionNotice, type RaceNotice, type RoomRules, type ToolNotice } from '../../shared/net/protocol';
+import { encode, parseServerMessage, type PingKind, type PlayerInfo, type PoseFrame, type MissionNotice, type RaceNotice, type LobbyInfo, type LobbyNotice, type LobbyPlan, type RoomRules, type ToolNotice } from '../../shared/net/protocol';
 import type { PropInfo } from '../../shared/net/props';
 import type { ToolsInfo } from '../../shared/toolbox';
 
@@ -39,6 +39,8 @@ export interface RoomHandlers {
   prop(p: PropInfo): void;
   goal(id: string, by: string): void;
   status(s: NetStatus): void;
+  /** How the room stands (host, lobby or playing, the plan, who is ready). `event` says what just happened; on the welcome it is undefined. */
+  lobby(info: LobbyInfo, event: LobbyNotice | undefined, by: string | undefined, reason: string | undefined): void;
 }
 
 const KEY_STORAGE = 'blr-key';
@@ -183,6 +185,7 @@ export class RoomClient {
         this.tries = 0;
         this.setStatus('on');
         this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools, msg.map, msg.race, msg.track);
+        if (msg.lobby) this.h.lobby(msg.lobby, undefined, undefined, undefined);
         break;
       case 'join':
         this.h.join(msg.player);
@@ -237,6 +240,9 @@ export class RoomClient {
       case 'goal':
         this.h.goal(msg.id, msg.by);
         break;
+      case 'lobby':
+        this.h.lobby(msg.lobby, msg.event, msg.by, msg.reason);
+        break;
       case 'full':
         this.wantOpen = false;
         this.setStatus('full');
@@ -272,6 +278,10 @@ export class RoomClient {
 
   sendRace(m: { op: 'start'; id: string; mode: RaceMode } | { op: 'abort' } | { op: 'reset' } | { op: 'gate'; i: number } | { op: 'car'; role: CarRole }): void {
     this.send(encode({ type: 'race', ...m }));
+  }
+
+  sendLobby(m: { op: 'ready'; on: boolean } | { op: 'plan'; plan: LobbyPlan } | { op: 'start' } | { op: 'back' }): void {
+    this.send(encode({ type: 'lobby', ...m }));
   }
 
   sendTool(m: { op: 'drop'; slot: number; x: number; z: number; yaw: number } | { op: 'pickup'; id: string }): void {

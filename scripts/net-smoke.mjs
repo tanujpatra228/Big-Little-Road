@@ -170,14 +170,16 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   const late = new Client(rc, 'Tam'); await late.hello(); await sleep(300);
   check('a late joiner is told radio range is on', late.of('welcome')[0]?.rules?.signal === true);
   q.send({ type: 'rules', signal: false }); await sleep(300);
-  check('anyone can switch it off again', late.of('rules').some((m) => m.signal === false && m.by === 'p2'));
+  check('only the host sets the rules: a guest is told who to ask', q.of('lobby').some((m) => m.event === 'refused' && /Only the host/.test(m.reason ?? '')) && !late.of('rules').some((m) => m.signal === false));
+  p.send({ type: 'rules', signal: false }); await sleep(300);
+  check('the host can switch it off again', late.of('rules').some((m) => m.signal === false && m.by === 'p1'));
 
   // Hibernation: switch it on, let the room sit idle long enough to be evicted (about 10 s), then switch it off.
   // If the room forgot the rule while it slept, "off" would look like no change and nobody would be told.
   p.send({ type: 'rules', signal: true }); await sleep(300);
   const before = q.of('rules').length;
   await sleep(14000);
-  q.send({ type: 'rules', signal: false }); await sleep(500);
+  p.send({ type: 'rules', signal: false }); await sleep(500);
   check('the rule is remembered after the room has slept', q.of('rules').length > before && q.of('rules').at(-1).signal === false);
   for (const x of [p, q, late]) try { x.close(); } catch {}
 }
@@ -194,8 +196,8 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   check('an unknown mission is refused', p.of('mission').filter((m) => m.event === 'refused').length === 2);
   p.send({ type: 'mission', op: 'start', id: 'terrace' }); await sleep(300);
   check('two players can start it, and both are told', p.of('mission').some((m) => m.event === 'start' && m.mission?.stage === 0) && q.of('mission').some((m) => m.event === 'start' && m.by === 'p1'));
-  q.send({ type: 'mission', op: 'start', id: 'terrace' }); await sleep(250);
-  check('a second start while one runs is refused', q.of('mission').some((m) => m.event === 'refused' && /already running/.test(m.reason ?? '')));
+  p.send({ type: 'mission', op: 'start', id: 'terrace' }); await sleep(250);
+  check('a second start while one runs is refused', p.of('mission').some((m) => m.event === 'refused' && /already running/.test(m.reason ?? '')));
   q.send({ type: 'mission', op: 'reach', obj: 'plank-held' }); await sleep(200); // wrong kind: ignored
   q.send({ type: 'mission', op: 'flag', obj: 'plank-ramp' }); await sleep(200); // wrong stage: ignored
   check('reports for the wrong kind or stage change nothing', !p.of('mission').some((m) => m.event === 'stage'));
@@ -308,17 +310,20 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   p.send({ type: 'map', id: 'venus' }); await sleep(250);
   check('an unknown map is refused, to the sender only', p.of('map').some((m) => m.reason) && !q.of('map').length);
   q.send({ type: 'map', id: 'field' }); await sleep(300);
-  check('anyone can change the map, and everyone is told who', p.of('map').some((m) => m.id === 'field' && m.by === 'p2') && q.of('map').some((m) => m.id === 'field' && m.by === 'p2'));
-  q.send({ type: 'mission', op: 'start', id: 'terrace' }); await sleep(250);
-  check('a mission cannot start on the proving ground', q.of('mission').some((m) => m.event === 'refused' && /backyard/i.test(m.reason ?? '')));
+  check('a guest cannot change the map', q.of('lobby').some((m) => m.event === 'refused' && /Only the host/.test(m.reason ?? '')) && !p.of('map').some((m) => m.id === 'field'));
+  p.send({ type: 'map', id: 'field' }); await sleep(300);
+  check('the host changes the map, and everyone is told who', p.of('map').some((m) => m.id === 'field' && m.by === 'p1') && q.of('map').some((m) => m.id === 'field' && m.by === 'p1'));
+  check('a new map puts the room back in the lobby', q.of('lobby').some((m) => m.lobby.session === 'lobby' && m.lobby.plan.kind === 'free'));
+  p.send({ type: 'mission', op: 'start', id: 'terrace' }); await sleep(250);
+  check('a mission cannot start on the proving ground', p.of('mission').some((m) => m.event === 'refused' && /backyard/i.test(m.reason ?? '')));
   q.send({ type: 'pose', s: 1, t: 1, x: 20000, y: 50, z: 0, qx: 0, qy: 0, qz: 0, qw: 10000, v: 0, st: 0 }); await sleep(200);
   check('a car 200 m from the middle is a valid position on the big map (and the server did not hang up)', q.closed === null);
   // Hibernation: the room must wake on the same map.
   await sleep(14000);
   const late = new Client(mc, 'Quo'); await late.hello(); await sleep(400);
   check('after the room has slept, a late joiner is told it is on the proving ground', late.of('welcome')[0]?.map === 'field', JSON.stringify(late.of('welcome')[0]?.map));
-  late.send({ type: 'map', id: 'backyard' }); await sleep(300);
-  check('and it can be changed back', p.of('map').some((m) => m.id === 'backyard'));
+  p.send({ type: 'map', id: 'backyard' }); await sleep(300);
+  check('and it can be changed back', late.of('map').some((m) => m.id === 'backyard'));
   for (const x of [p, q, late]) try { x.close(); } catch {}
 }
 
@@ -330,8 +335,8 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   const q = new Client(tc, 'Uli'); await q.hello(); await sleep(250);
   p.send({ type: 'track', code: 'AAAAAAAA' }); await sleep(250);
   check('text that is not a track is refused, to the sender only', p.of('map').some((m) => m.reason) && !q.of('map').length);
-  q.send({ type: 'map', id: 'custom' }); await sleep(250);
-  check('the drawn map cannot be picked from the list', q.of('map').some((m) => m.reason));
+  p.send({ type: 'map', id: 'custom' }); await sleep(250);
+  check('the drawn map cannot be picked from the list', p.of('map').filter((m) => m.reason).length === 2);
   p.send({ type: 'track', code: TRACK }); await sleep(300);
   check('a track put in the room tells everyone, with its code', p.of('map').some((m) => m.id === 'custom' && m.track === TRACK && m.by === 'p1') && q.of('map').some((m) => m.id === 'custom' && m.track === TRACK));
   const near = new Client(tc, 'Vic'); await near.hello(); await sleep(300);
@@ -339,8 +344,8 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   await sleep(14000); // the room sleeps: it must wake holding the track
   const late = new Client(tc, 'Wes'); await late.hello(); await sleep(400);
   check('after the room has slept it is still on the track', late.of('welcome')[0]?.map === 'custom' && late.of('welcome')[0]?.track === TRACK, JSON.stringify(late.of('welcome')[0]?.map));
-  late.send({ type: 'map', id: 'field' }); await sleep(300);
-  check('another map can replace the track', p.of('map').some((m) => m.id === 'field'));
+  p.send({ type: 'map', id: 'field' }); await sleep(300);
+  check('another map can replace the track', late.of('map').some((m) => m.id === 'field'));
   for (const x of [p, q, near, late]) try { x.close(); } catch {}
 }
 
@@ -372,7 +377,9 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   check('after the room has slept the race is still on, with p1 at gate 2 and the penalty', w?.race?.phase === 'racing' && w.race.racers.find((r) => r.id === 'p1')?.gate === 2 && w.race.racers.find((r) => r.id === 'p1')?.penaltyMs === 5000, JSON.stringify(w?.race?.racers?.[0]));
   check('the late joiner is not on the grid', w?.race?.racers?.length === 2);
   late.send({ type: 'race', op: 'abort' }); await sleep(300);
-  check('anyone can end it', p.of('race').some((m) => m.event === 'abort' && m.race === null));
+  check('a guest cannot end it', late.of('lobby').some((m) => m.event === 'refused') && !p.of('race').some((m) => m.event === 'abort'));
+  p.send({ type: 'race', op: 'abort' }); await sleep(300);
+  check('the host can end it', late.of('race').some((m) => m.event === 'abort' && m.race === null));
   for (const x of [p, q, late]) try { x.close(); } catch {}
 }
 
@@ -394,6 +401,36 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   p.send({ type: 'race', op: 'car', role: 'relay' }); await sleep(250);
   check('and the next one is refused for the cooldown, to the sender only', p.of('race').at(-1).event === 'refused' && /ready in/.test(p.of('race').at(-1).reason ?? '') && q.of('race').at(-1).event !== 'refused');
   for (const x of [p, q]) try { x.close(); } catch {}
+}
+
+// ---- the lobby: a host, a plan, ready, Start and back, in a room of its own
+{
+  const lc = (await fetch(`${base}/api/rooms`, { method: 'POST' }).then((r) => r.json())).code;
+  const p = new Client(lc, 'Hal'); await p.hello(); await sleep(250);
+  const q = new Client(lc, 'Ivy', 'hauler'); await q.hello(); await sleep(250);
+  check('the first in hosts, and the welcome says the room is in its lobby', p.of('welcome')[0]?.lobby?.host === 'p1' && q.of('welcome')[0]?.lobby?.session === 'lobby');
+  q.send({ type: 'lobby', op: 'start' }); await sleep(250);
+  check('a guest cannot press Start', q.of('lobby').some((m) => m.event === 'refused' && /Only the host/.test(m.reason ?? '')));
+  p.send({ type: 'map', id: 'field' }); await sleep(300);
+  p.send({ type: 'lobby', op: 'plan', plan: { kind: 'race', id: 'proving-loop', mode: 'mixed' } }); await sleep(250);
+  check('the host picks a race and everyone sees the plan', q.of('lobby').some((m) => m.lobby.plan.kind === 'race' && m.lobby.plan.id === 'proving-loop'));
+  p.send({ type: 'lobby', op: 'start' }); await sleep(250);
+  check('Start waits for the guest to be ready', p.of('lobby').some((m) => m.event === 'refused' && /Waiting for Ivy/.test(m.reason ?? '')) && !p.of('race').length);
+  q.send({ type: 'lobby', op: 'ready', on: true }); await sleep(250);
+  check('ready is shown to everyone', p.of('lobby').some((m) => m.lobby.ready.includes('p2')));
+  // Hibernation: the plan and who is ready must survive.
+  await sleep(14000);
+  const late = new Client(lc, 'Jo'); await late.hello(); await sleep(400);
+  const wl = late.of('welcome')[0]?.lobby;
+  check('after the room has slept the lobby holds the host, the plan and who is ready', wl?.host === 'p1' && wl.plan.kind === 'race' && wl.ready.includes('p2'), JSON.stringify(wl));
+  late.send({ type: 'lobby', op: 'ready', on: true }); await sleep(250);
+  p.send({ type: 'lobby', op: 'start' }); await sleep(300);
+  check('Start starts the race for everyone and the room goes live', q.of('race').some((m) => m.event === 'start' && m.race.mode === 'mixed') && q.of('lobby').some((m) => m.event === 'start' && m.lobby.session === 'live'));
+  p.send({ type: 'lobby', op: 'back' }); await sleep(300);
+  check('Back ends the race and everyone is in the lobby again', q.of('race').some((m) => m.event === 'abort') && q.of('lobby').at(-1).lobby.session === 'lobby' && q.of('lobby').at(-1).event === 'back');
+  p.close(); await sleep(400);
+  check('when the host leaves, the job passes on', q.of('lobby').some((m) => m.event === 'host' && m.lobby.host === 'p2'));
+  for (const x of [q, late]) try { x.close(); } catch {}
 }
 
 for (const x of [reload, c, d, other, b]) try { x.close(); } catch {}

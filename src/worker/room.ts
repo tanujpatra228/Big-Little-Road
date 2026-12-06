@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { encode, parseClientMessage, ROOM_CODE } from '../shared/net/protocol';
-import { RoomLogic, type Result, type SavedPlayer } from '../shared/net/room-logic';
+import { RoomLogic, type Result, type SavedLobby, type SavedPlayer } from '../shared/net/room-logic';
 import type { PropState } from '../shared/net/props';
 import type { RoomRules } from '../shared/net/protocol';
 import type { MissionState } from '../shared/mission-logic';
@@ -61,13 +61,14 @@ export class Room extends DurableObject<Env> {
     const map = (await this.ctx.storage.get<string>('map')) ?? null;
     const race = (await this.ctx.storage.get<RaceState>('race')) ?? null;
     const track = (await this.ctx.storage.get<string>('track')) ?? null;
-    this.logic = RoomLogic.restore(storedCode, saved, live, Date.now(), props, rules, mission, tools, map, race, track);
+    const lobby = (await this.ctx.storage.get<SavedLobby>('lobby')) ?? null;
+    this.logic = RoomLogic.restore(storedCode, saved, live, Date.now(), props, rules, mission, tools, map, race, track, lobby);
     return this.logic;
   }
 
   private async persist(): Promise<void> {
     if (!this.logic) return;
-    await this.ctx.storage.put({ players: this.logic.save(), props: this.logic.saveProps(), rules: this.logic.saveRules(), mission: this.logic.saveMission(), tools: this.logic.saveTools(), map: this.logic.saveMap(), track: this.logic.saveTrack(), race: this.logic.saveRace() });
+    await this.ctx.storage.put({ players: this.logic.save(), props: this.logic.saveProps(), rules: this.logic.saveRules(), mission: this.logic.saveMission(), tools: this.logic.saveTools(), map: this.logic.saveMap(), track: this.logic.saveTrack(), race: this.logic.saveRace(), lobby: this.logic.saveLobby() });
   }
 
   private dispatch(result: Result): void {
@@ -116,8 +117,8 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const result = msg.type === 'hello' ? logic.hello(att.conn, msg, now) : logic.message(att.conn, msg, now);
     this.dispatch(result);
-    if (msg.type === 'hello' || msg.type === 'car' || msg.type === 'attach' || msg.type === 'detach' || msg.type === 'reset' || msg.type === 'rules' || msg.type === 'mission' || msg.type === 'tool' || msg.type === 'map' || msg.type === 'track') await this.persist();
-    else if (msg.type === 'race') await this.ctx.storage.put('race', logic.saveRace()); // one small row: gates are frequent
+    if (msg.type === 'hello' || msg.type === 'car' || msg.type === 'attach' || msg.type === 'detach' || msg.type === 'reset' || msg.type === 'rules' || msg.type === 'mission' || msg.type === 'tool' || msg.type === 'map' || msg.type === 'track' || msg.type === 'lobby') await this.persist();
+    else if (msg.type === 'race') await this.ctx.storage.put({ race: logic.saveRace(), lobby: logic.saveLobby() }); // small rows: gates are frequent, and the last one can send the room back to its lobby
   }
 
   override async webSocketClose(ws: WebSocket, code: number, _reason: string, _wasClean: boolean): Promise<void> {

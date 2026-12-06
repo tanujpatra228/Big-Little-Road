@@ -104,8 +104,8 @@ describe('in a room', () => {
     const r = room();
     r.message('c1', { type: 'attach', prop: 'plank1', end: 0 }, 1);
     const left = r.close('c1');
-    expect(left.out.map((o) => o.msg.type)).toEqual(['leave', 'prop']);
-    expect(left.out[1]!.msg).toMatchObject({ prop: { h0: '' } });
+    expect(left.out.map((o) => o.msg.type)).toEqual(['leave', 'lobby', 'prop']); // c1 hosted, so the job passes on too
+    expect(left.out[2]!.msg).toMatchObject({ prop: { h0: '' } });
   });
 
   it('a reload keeps holding the plank (same key, same player id)', () => {

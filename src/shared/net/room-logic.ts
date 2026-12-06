@@ -1,11 +1,11 @@
 import type { CarRole } from '../cars';
-import { MAX_PLAYERS, type ClientMsg, type MissionNotice, type PlayerInfo, type RaceNotice, type RoomRules, type ServerMsg } from './protocol';
+import { MAX_PLAYERS, type ClientMsg, type LobbyInfo, type LobbyNotice, type LobbyPlan, type MissionNotice, type PlayerInfo, type RaceNotice, type RoomRules, type ServerMsg } from './protocol';
 import { PropsLogic, toInfo, type PropState } from './props';
 import { GOAL_COOLDOWN_MS, goalById } from '../goals';
 import { CHARGE_AMOUNT, CHARGE_COOLDOWN, SharedBattery, toBatteryInfo } from '../battery';
 import { addReset, playerLeft, report, startMission, toInfo as missionToInfo, type MissionDef, type MissionEvent, type MissionInfo, type MissionState } from '../mission-logic';
 import { missionById } from '../missions';
-import { canSwitch, carReset, gatePassed, phaseOf, racerLeft, startRace, switchCar as raceSwitchCar, toInfo as raceToInfo, type RaceInfo, type RaceState } from '../race-logic';
+import { canSwitch, carReset, gatePassed, phaseOf, racerLeft, startRace, switchCar as raceSwitchCar, toInfo as raceToInfo, type RaceInfo, type RaceMode, type RaceState } from '../race-logic';
 import { CUSTOM_RACE_ID, raceById, type RaceDef } from '../races';
 import { raceFromCode } from '../custom-race';
 import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
@@ -50,6 +50,15 @@ export interface SavedPlayer {
   conn: string;
 }
 
+/** The lobby as saved with the room. */
+export interface SavedLobby {
+  host: string | null;
+  session: 'lobby' | 'live';
+  plan: LobbyPlan;
+  ready: string[];
+  returnAfter: boolean;
+}
+
 const BUCKET = 40; // burst of frames
 const REFILL_PER_S = 30;
 const MAX_VIOLATIONS = 300;
@@ -79,10 +88,20 @@ export class RoomLogic {
   private readonly winches = new Map<string, string>();
   /** When each goal last fired, to avoid celebrating one run many times. Not persisted. */
   private readonly goalAt = new Map<string, number>();
+  /** Who sets the room up: the first in, passed to the longest-standing player (lowest slot) when they leave. Saved. */
+  host: string | null = null;
+  /** In the lobby (between sessions) or playing. Saved. */
+  session: 'lobby' | 'live' = 'lobby';
+  /** What the room plays next. Saved. */
+  plan: LobbyPlan = { kind: 'free' };
+  /** Who has said they are ready for the plan. Saved. */
+  readonly ready = new Set<string>();
+  /** The session was started from the lobby with a race or a mission: when that ends, the room goes back to the lobby. */
+  private returnAfter = false;
 
   constructor(readonly code: string) {}
 
-  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null, race: RaceState | null = null, track: string | null = null): RoomLogic {
+  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null, race: RaceState | null = null, track: string | null = null, lobby: SavedLobby | null = null): RoomLogic {
     const room = new RoomLogic(code);
     room.map = parseMapId(map);
     // A room on a drawn track needs the track: without a good one it goes back to the default map.
@@ -110,6 +129,13 @@ export class RoomLogic {
       room.race = null; // nobody left to race
       room.tools = newTools();
     } // the next group starts with a full box and an empty yard
+    if (lobby && room.players.size > 0) {
+      room.host = lobby.host && room.players.has(lobby.host) ? lobby.host : room.firstPlayer();
+      room.session = lobby.session === 'live' ? 'live' : 'lobby';
+      room.plan = room.validPlan(lobby.plan) ? lobby.plan : { kind: 'free' };
+      for (const id of Array.isArray(lobby.ready) ? lobby.ready : []) if (room.players.has(id)) room.ready.add(id);
+      room.returnAfter = !!lobby.returnAfter;
+    } else room.host = room.firstPlayer();
     return room;
   }
 
@@ -123,6 +149,10 @@ export class RoomLogic {
 
   saveRace(): RaceState | null {
     return this.race ? { ...this.race, racers: this.race.racers.map((r) => ({ ...r, lapMs: [...r.lapMs] })) } : null;
+  }
+
+  saveLobby(): SavedLobby {
+    return { host: this.host, session: this.session, plan: { ...this.plan }, ready: [...this.ready], returnAfter: this.returnAfter };
   }
 
   saveMap(): string {
@@ -154,6 +184,97 @@ export class RoomLogic {
     return undefined;
   }
 
+  /** The longest-standing player (the lowest slot): who becomes host when the host goes. */
+  private firstPlayer(): string | null {
+    return [...this.players.keys()].sort()[0] ?? null;
+  }
+
+  lobbyInfo(): LobbyInfo {
+    return { host: this.host, session: this.session, plan: { ...this.plan }, ready: [...this.ready].sort() };
+  }
+
+  private lobbyOut(event?: LobbyNotice, by?: string): Out {
+    return { to: 'all', msg: { type: 'lobby', lobby: this.lobbyInfo(), ...(event ? { event } : {}), ...(by ? { by } : {}) } };
+  }
+
+  /** A refusal for anything only the host may do, or null when this player is the host. */
+  private notHost(conn: string, p: Player): Result | null {
+    if (!this.host || this.host === p.id) return null;
+    const name = this.players.get(this.host)?.name ?? 'the host';
+    return { out: [{ to: { conn }, msg: { type: 'lobby', lobby: this.lobbyInfo(), event: 'refused', reason: `Only the host (${name}) can do that.` } }], close: [] };
+  }
+
+  /** A plan this room can play on its map. */
+  private validPlan(plan: LobbyPlan | null | undefined): plan is LobbyPlan {
+    if (!plan || typeof plan !== 'object') return false;
+    if (plan.kind === 'free') return true;
+    if (plan.kind === 'race') return this.raceDef(plan.id)?.map === this.map && (plan.mode === 'class' || plan.mode === 'mixed');
+    if (plan.kind === 'mission') return !!missionById(plan.id) && !!mapById(this.map)?.features.missions;
+    return false;
+  }
+
+  /** Back to the lobby: the session is over, nobody is ready for the next one yet. */
+  private toLobby(by?: string): Out[] {
+    if (this.session === 'lobby' && !this.returnAfter && this.ready.size === 0) return [];
+    this.session = 'lobby';
+    this.returnAfter = false;
+    this.ready.clear();
+    return [this.lobbyOut('back', by)];
+  }
+
+  private lobbyMessage(conn: string, p: Player, msg: Extract<ClientMsg, { type: 'lobby' }>, now: number): Result {
+    const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'lobby', lobby: this.lobbyInfo(), event: 'refused', reason } }], close: [] });
+    if (msg.op === 'ready') {
+      if (this.ready.has(p.id) === msg.on) return none();
+      if (msg.on) this.ready.add(p.id);
+      else this.ready.delete(p.id);
+      return { out: [this.lobbyOut(undefined, p.id)], close: [] };
+    }
+    const host = this.notHost(conn, p);
+    if (host) return host;
+    switch (msg.op) {
+      case 'plan': {
+        const kind = msg.plan.kind;
+        if (!this.validPlan(msg.plan)) return refuse(kind === 'mission' ? 'Missions are played in the backyard.' : 'That race is not on this map.');
+        this.plan = { ...msg.plan };
+        this.ready.clear(); // ready for something else is not ready for this
+        return { out: [this.lobbyOut(undefined, p.id)], close: [] };
+      }
+      case 'start': {
+        const waiting = [...this.players.values()].filter((q) => q.id !== p.id && !this.ready.has(q.id));
+        if (waiting.length) return refuse(`Waiting for ${waiting.map((q) => q.name).join(', ')} to be ready.`);
+        const plan = this.plan;
+        let started: Result = none();
+        if (plan.kind === 'race') started = this.beginRace(conn, p, plan.id, plan.mode, now);
+        else if (plan.kind === 'mission') started = this.beginMission(conn, p, plan.id, now);
+        // A refusal goes only to the host; a start goes to everyone.
+        if (started.out.some((o) => typeof o.to === 'object' && 'conn' in o.to)) return started;
+        this.session = 'live';
+        this.returnAfter = plan.kind !== 'free';
+        this.ready.clear();
+        return { out: [...started.out, this.lobbyOut('start', p.id)], close: [] };
+      }
+      case 'back': {
+        const out: Out[] = [];
+        if (this.raceActive(now)) {
+          this.race = null;
+          out.push({ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } });
+        }
+        if (this.mission?.status === 'running') {
+          out.push(...this.restoreRules());
+          this.mission = null;
+          out.push({ to: 'all', msg: { type: 'mission', mission: null, event: 'abort', by: p.id } });
+        }
+        if (this.session === 'lobby' && !out.length) return none();
+        this.session = 'lobby';
+        this.returnAfter = false;
+        this.ready.clear();
+        out.push(this.lobbyOut('back', p.id));
+        return { out, close: [] };
+      }
+    }
+  }
+
   private freeId(): string | null {
     for (let i = 1; i <= MAX_PLAYERS; i++) if (!this.players.has(`p${i}`)) return `p${i}`;
     return null;
@@ -182,12 +303,13 @@ export class RoomLogic {
     if (!id) return { out: [{ to: { conn }, msg: { type: 'full' } }], close: [{ conn, reason: 'room full' }] };
     const p: Player = { id, name: msg.name, role: msg.role, key: msg.key, conn, tokens: BUCKET, lastRefill: now, violations: 0 };
     this.players.set(id, p);
+    if (!this.host || !this.players.has(this.host)) this.host = id; // the first in sets the room up
     return { out: this.welcomeAndJoin(p, conn, now), close: [] };
   }
 
   private welcomeAndJoin(p: Player, conn: string, now: number): Out[] {
     return [
-      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map, ...(this.track ? { track: this.track } : {}), race: this.raceInfo(now) } },
+      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map, ...(this.track ? { track: this.track } : {}), race: this.raceInfo(now), lobby: this.lobbyInfo() } },
       { to: { except: conn }, msg: { type: 'join', player: this.info(p) } },
     ];
   }
@@ -241,6 +363,8 @@ export class RoomLogic {
       case 'rules': {
         if (this.rules.signal === msg.signal) return none();
         if (msg.signal && !mapById(this.map)?.features.radio) return none(); // there is no radio base on this map
+        const host = this.notHost(conn, p);
+        if (host) return host;
         this.rules = { ...this.rules, signal: msg.signal };
         return { out: [{ to: 'all', msg: { type: 'rules', signal: msg.signal, by: p.id } }], close: [] };
       }
@@ -254,6 +378,8 @@ export class RoomLogic {
         return this.mapMessage(conn, p, msg);
       case 'track':
         return this.trackMessage(conn, p, msg);
+      case 'lobby':
+        return this.lobbyMessage(conn, p, msg, now);
       case 'charge':
         return this.charge(conn, p, msg, now);
       case 'winch':
@@ -334,16 +460,23 @@ export class RoomLogic {
     if (!def) return refuse('There is no such map.');
     if (def.id === 'custom') return refuse('A drawn track is shared from the editor, not picked from the list.');
     if (def.id === this.map) return none();
+    const host = this.notHost(conn, p);
+    if (host) return host;
     if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
     if (this.raceActive(this.lastNow)) return refuse('Finish or end the race first.');
     this.map = def.id;
     this.track = null;
     this.startFresh();
-    return { out: [{ to: 'all', msg: { type: 'map', id: def.id, by: p.id } }], close: [] };
+    return { out: [{ to: 'all', msg: { type: 'map', id: def.id, by: p.id } }, this.lobbyOut(undefined, p.id)], close: [] };
   }
 
   /** A new place starts clean: no race, no mission, no radio rule, a full toolbox, the plank where it starts. */
   private startFresh(): void {
+    // A new place is a new session: back in the lobby, with a plan that fits anywhere.
+    this.session = 'lobby';
+    this.plan = { kind: 'free' };
+    this.ready.clear();
+    this.returnAfter = false;
     this.race = null;
     this.mission = null;
     this.rules = { signal: false };
@@ -360,12 +493,14 @@ export class RoomLogic {
     const built = buildTrack(drawing);
     if (!built.ok) return refuse(`That track is not a road: ${built.message}`);
     if (this.map === 'custom' && this.track === msg.code) return none();
+    const host = this.notHost(conn, p);
+    if (host) return host;
     if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
     if (this.raceActive(this.lastNow)) return refuse('Finish or end the race first.');
     this.map = 'custom';
     this.track = msg.code;
     this.startFresh();
-    return { out: [{ to: 'all', msg: { type: 'map', id: 'custom', by: p.id, track: msg.code } }], close: [] };
+    return { out: [{ to: 'all', msg: { type: 'map', id: 'custom', by: p.id, track: msg.code } }, this.lobbyOut(undefined, p.id)], close: [] };
   }
 
   private toolsOut(event?: 'drop' | 'pickup' | 'reset' | 'refused', by?: string, kind?: string): Out {
@@ -427,45 +562,57 @@ export class RoomLogic {
     if (events.includes('complete')) {
       out.push(this.missionOut(now, 'complete', by));
       out.push(...this.restoreRules());
+      if (this.returnAfter) out.push(...this.toLobby());
     } else if (events.includes('stage')) out.push(this.missionOut(now, 'stage', by));
     else out.push(this.missionOut(now));
     return out;
+  }
+
+  /** Starts a mission (checked as for everyone): the start messages, or a refusal to the one who asked. */
+  private beginMission(conn: string, p: Player, id: string, now: number): Result {
+    const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'mission', mission: this.missionInfo(now), event: 'refused', reason } }], close: [] });
+    const def = missionById(id);
+    if (!def) return refuse('There is no such mission.');
+    if (this.mission?.status === 'running') return refuse('A mission is already running.');
+    if (this.raceActive(now)) return refuse('A race is on. Finish or end it first.');
+    if (this.players.size < def.minPlayers) return refuse(`${def.name} needs ${def.minPlayers} players.`);
+    if (!mapById(this.map)?.features.missions) return refuse('Missions are played in the backyard. Change the map first.');
+    const out: Out[] = [];
+    // The mission may need its own rules (restored when it ends).
+    const changes = def.rules && Object.entries(def.rules).some(([k, v]) => this.rules[k as keyof RoomRules] !== v);
+    const before = changes ? { ...this.rules } : null;
+    if (def.rules) this.rules = { ...this.rules, ...def.rules };
+    this.mission = startMission(def, now, p.id, before);
+    // Props that nobody holds go back to where they start, so every attempt begins the same way.
+    for (const prop of this.props.props.values()) {
+      if (prop.holders[0] || prop.holders[1]) continue;
+      const changed = this.props.reset(prop.id);
+      if (changed) out.push({ to: 'all', msg: { type: 'prop', prop: toInfo(changed) } });
+    }
+    if (changes) out.push({ to: 'all', msg: { type: 'rules', signal: this.rules.signal, by: p.id } });
+    // A full box and an empty yard, so every attempt begins the same way.
+    this.tools = newTools();
+    out.push(this.toolsOut('reset', p.id));
+    out.push(this.missionOut(now, 'start', p.id));
+    return { out, close: [] };
   }
 
   private missionMessage(conn: string, p: Player, msg: Extract<ClientMsg, { type: 'mission' }>, now: number): Result {
     const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'mission', mission: this.missionInfo(now), event: 'refused', reason } }], close: [] });
     switch (msg.op) {
       case 'start': {
-        const def = missionById(msg.id);
-        if (!def) return refuse('There is no such mission.');
-        if (this.mission?.status === 'running') return refuse('A mission is already running.');
-        if (this.raceActive(now)) return refuse('A race is on. Finish or end it first.');
-        if (this.players.size < def.minPlayers) return refuse(`${def.name} needs ${def.minPlayers} players.`);
-        if (!mapById(this.map)?.features.missions) return refuse('Missions are played in the backyard. Change the map first.');
-        const out: Out[] = [];
-        // The mission may need its own rules (restored when it ends).
-        const changes = def.rules && Object.entries(def.rules).some(([k, v]) => this.rules[k as keyof RoomRules] !== v);
-        const before = changes ? { ...this.rules } : null;
-        if (def.rules) this.rules = { ...this.rules, ...def.rules };
-        this.mission = startMission(def, now, p.id, before);
-        // Props that nobody holds go back to where they start, so every attempt begins the same way.
-        for (const prop of this.props.props.values()) {
-          if (prop.holders[0] || prop.holders[1]) continue;
-          const changed = this.props.reset(prop.id);
-          if (changed) out.push({ to: 'all', msg: { type: 'prop', prop: toInfo(changed) } });
-        }
-        if (changes) out.push({ to: 'all', msg: { type: 'rules', signal: this.rules.signal, by: p.id } });
-        // A full box and an empty yard, so every attempt begins the same way.
-        this.tools = newTools();
-        out.push(this.toolsOut('reset', p.id));
-        out.push(this.missionOut(now, 'start', p.id));
-        return { out, close: [] };
+        const host = this.notHost(conn, p);
+        if (host) return host;
+        return this.beginMission(conn, p, msg.id, now);
       }
       case 'abort': {
         if (!this.mission) return none();
+        const host = this.notHost(conn, p);
+        if (host) return host;
         const out = this.restoreRules();
         this.mission = null;
         out.push({ to: 'all', msg: { type: 'mission', mission: null, event: 'abort', by: p.id } });
+        if (this.returnAfter) out.push(...this.toLobby(p.id));
         return { out, close: [] };
       }
       case 'reset': {
@@ -511,24 +658,34 @@ export class RoomLogic {
     return { to: 'all', msg: { type: 'race', race: this.raceInfo(now), event, by } };
   }
 
+  /** Starts a race (checked as for everyone): the start message, or a refusal to the one who asked. */
+  private beginRace(conn: string, p: Player, id: string, mode: RaceMode, now: number): Result {
+    const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'race', race: this.raceInfo(now), event: 'refused', reason } }], close: [] });
+    const def = this.raceDef(id);
+    if (!def) return refuse('There is no such race.');
+    if (def.map !== this.map) return refuse(`${def.name} is on ${mapById(def.map)?.name ?? def.map}. Change the map first.`);
+    if (this.raceActive(now)) return refuse('A race is already on.');
+    if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
+    const racers = [...this.players.values()].sort((a, b) => a.id.localeCompare(b.id));
+    if (mode === 'class' && racers.some((r) => r.role !== racers[0]!.role)) return refuse('A class race is one kind of car. Everyone press the same number (1 to 4), or start a mixed race.');
+    this.race = startRace(def, mode, racers.map((r) => ({ id: r.id, role: r.role })), now, p.id);
+    return { out: [this.raceOut(now, 'start', p.id)], close: [] };
+  }
+
   private raceMessage(conn: string, p: Player, msg: Extract<ClientMsg, { type: 'race' }>, now: number): Result {
     const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'race', race: this.raceInfo(now), event: 'refused', reason } }], close: [] });
     switch (msg.op) {
       case 'start': {
-        const def = this.raceDef(msg.id);
-        if (!def) return refuse('There is no such race.');
-        if (def.map !== this.map) return refuse(`${def.name} is on ${mapById(def.map)?.name ?? def.map}. Change the map first.`);
-        if (this.raceActive(now)) return refuse('A race is already on.');
-        if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
-        const racers = [...this.players.values()].sort((a, b) => a.id.localeCompare(b.id));
-        if (msg.mode === 'class' && racers.some((r) => r.role !== racers[0]!.role)) return refuse('A class race is one kind of car. Everyone press the same number (1, 2 or 3), or start a mixed race.');
-        this.race = startRace(def, msg.mode, racers.map((r) => ({ id: r.id, role: r.role })), now, p.id);
-        return { out: [this.raceOut(now, 'start', p.id)], close: [] };
+        const host = this.notHost(conn, p);
+        if (host) return host;
+        return this.beginRace(conn, p, msg.id, msg.mode, now);
       }
       case 'abort': {
         if (!this.race) return none();
+        const host = this.notHost(conn, p);
+        if (host) return host;
         this.race = null;
-        return { out: [{ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } }], close: [] };
+        return { out: [{ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } }, ...(this.returnAfter ? this.toLobby(p.id) : [])], close: [] };
       }
       case 'car': {
         const def = this.race ? this.raceDef(this.race.id) : undefined;
@@ -547,7 +704,8 @@ export class RoomLogic {
         if (!r.changed) return none();
         this.race = r.state;
         const event: RaceNotice | undefined = r.events.includes('complete') ? 'complete' : r.events.includes('finish') ? 'finish' : r.events.includes('lap') ? 'lap' : undefined;
-        return { out: [this.raceOut(now, event, p.id)], close: [] };
+        // The last car is over the line: a race started from the lobby goes back to it, results and all.
+        return { out: [this.raceOut(now, event, p.id), ...(event === 'complete' && this.returnAfter ? this.toLobby() : [])], close: [] };
       }
     }
   }
@@ -562,8 +720,19 @@ export class RoomLogic {
     if (!p) return none(); // an already-replaced socket closing: nothing to announce
     this.players.delete(p.id);
     this.chargedAt.delete(p.id);
+    this.ready.delete(p.id);
     const stopped = [...this.stopWinch(p.id, now), ...this.stopWinchesOn(p.id, now)];
     const out: Out[] = [{ to: 'all', msg: { type: 'leave', id: p.id } }, ...stopped];
+    if (this.host === p.id) {
+      // The host left: the longest-standing player sets the room up now.
+      this.host = this.firstPlayer();
+      if (this.host) out.push(this.lobbyOut('host'));
+    }
+    if (this.players.size === 0) {
+      this.session = 'lobby';
+      this.plan = { kind: 'free' };
+      this.returnAfter = false;
+    }
     if (this.players.size === 0) this.tools = newTools();
     if (this.race) {
       if (this.players.size === 0) this.race = null;
@@ -571,6 +740,7 @@ export class RoomLogic {
         const r = racerLeft(this.race, p.id, now);
         this.race = r.state;
         if (r.changed) out.push(this.raceOut(now, r.events.includes('complete') ? 'complete' : undefined, p.id));
+        if (r.events.includes('complete') && this.returnAfter) out.push(...this.toLobby());
       }
     }
     // The mission goes on without them; an objective that needed everyone may now be met.

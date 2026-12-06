@@ -1,6 +1,7 @@
 import { menuOpen } from './menu-style';
 import { CARS, type CarRole } from '../../shared/cars';
 import type { NetStatus } from '../net/room-client';
+import type { LobbyInfo, LobbyPlan } from '../../shared/net/protocol';
 
 export interface PanelPlayer {
   id: string;
@@ -21,10 +22,14 @@ export interface PanelState {
   signal?: boolean;
   /** The maps on offer and the one this player is on. */
   map?: { list: Array<{ id: string; name: string }>; current: string; /** The player has a drawn track of their own that they could play or put in the room. */ ownTrack?: boolean; /** The map is a drawn track from a link or a room, which can be opened in the editor as a copy. */ copyable?: boolean };
-  /** The missions on offer, and which one is running (its id), if any. */
-  /** The race courses on this map, and whether a race is on (it can then be ended). */
-  races?: { list: Array<{ id: string; name: string; laps: number }>; on: boolean };
-  missions?: { list: Array<{ id: string; name: string; minPlayers: number }>; running: string | null };
+  /** The race courses on this map, for the host's plan. */
+  races?: { list: Array<{ id: string; name: string; laps: number }> };
+  /** The missions on this map, for the host's plan. */
+  missions?: { list: Array<{ id: string; name: string; minPlayers: number }> };
+  /** How the room stands: host, lobby or playing, the plan and who is ready. */
+  lobby?: LobbyInfo;
+  /** A line about the last race, shown in the lobby once it is over. */
+  lastRace?: string;
 }
 
 const NAME_KEY = 'blr-name';
@@ -40,6 +45,32 @@ function defaultName(): string {
 }
 
 /** The "play with friends" box: start a room, share the link, see who is here. */
+/** "Race: Proving Loop, mixed cars", for the lobby and the chip. */
+export function planLabel(plan: LobbyPlan, s: Pick<PanelState, 'races' | 'missions'>): string {
+  if (plan.kind === 'free') return 'Free roam';
+  if (plan.kind === 'race') return `Race: ${s.races?.list.find((r) => r.id === plan.id)?.name ?? plan.id}, ${plan.mode === 'class' ? 'same car' : 'mixed cars'}`;
+  return `Mission: ${s.missions?.list.find((m) => m.id === plan.id)?.name ?? plan.id}`;
+}
+
+const planKey = (p: LobbyPlan): string => (p.kind === 'free' ? 'free' : p.kind === 'race' ? `race:${p.id}:${p.mode}` : `mission:${p.id}`);
+
+export interface CoopActions {
+  start(): void;
+  leave(): void;
+  setSignal(on: boolean): void;
+  setMap(id: string): void;
+  shareTrack?(): void;
+  editCopy?(): void;
+  openEditor?(): void;
+  /** The host picks what the room plays next. */
+  setPlan(plan: LobbyPlan): void;
+  ready(on: boolean): void;
+  /** The host's Start. */
+  go(): void;
+  /** The host calls everyone back to the lobby. */
+  back(): void;
+}
+
 export class CoopPanel {
   private readonly root = document.createElement('div');
   private nameValue = defaultName();
@@ -54,7 +85,7 @@ export class CoopPanel {
     if (!open && this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
-  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; shareTrack?(): void; editCopy?(): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void; openEditor?(): void }) {
+  constructor(private readonly actions: CoopActions) {
     const css = document.createElement('style');
     css.textContent = `
       .coop{position:fixed;top:14px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:12}
@@ -74,14 +105,21 @@ export class CoopPanel {
       .coop .dot{width:10px;height:10px;border-radius:50%}
       .coop .rtt{margin-left:auto;opacity:.7;font-size:12px}
       .coop .note{opacity:.75;font-size:12px}
-      .coop .missions{margin:8px 0 2px;border-top:1px solid #ffffff22;padding-top:6px}
-      .coop .missions b{display:block;margin-bottom:4px}
-      .coop .missions button{display:block;width:100%;text-align:left}
-      .coop .missions button:disabled{opacity:.45;cursor:default}
-      .coop .races{margin:8px 0 2px;border-top:1px solid #ffffff22;padding-top:6px}
-      .coop .races b{display:block;margin-bottom:4px}
-      .coop .races .pair{display:flex;gap:4px}
-      .coop .races .pair button{flex:1;font-size:12px;padding:5px 4px}
+      .coop.lobby{width:270px}
+      .coop .head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+      .coop .head .code{font-size:22px;margin:2px 0 6px}
+      .coop .sect{margin:8px 0 2px;border-top:1px solid #ffffff22;padding-top:6px}
+      .coop .sect>b{display:block;margin-bottom:4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+      .coop .tag{font-size:11px;border-radius:999px;padding:1px 7px;background:#ffffff1f;margin-left:auto}
+      .coop .tag.host{background:#ffd23f;color:#1b1b1b;font-weight:700}
+      .coop .tag.ready{background:#2f9e6b}
+      .coop .tag.wait{opacity:.6}
+      .coop select.plan{width:100%;font:inherit;color:#fff;background:#0007;border:1px solid #fff3;border-radius:6px;padding:4px}
+      .coop .plan-now{font-weight:600}
+      .coop .go{display:block;width:100%;margin:8px 0 2px;padding:9px 10px;font-weight:700;font-size:14px;background:#2f9e6b}
+      .coop .go.off{background:#3a7bd5}
+      .coop .go:disabled{opacity:.5;cursor:default}
+      .coop .last{margin-top:6px;font-size:12px;opacity:.85}
       .coop label.rule{display:flex;align-items:center;gap:8px;margin:8px 0 2px;cursor:pointer}
       .coop label.rule input{width:auto;margin:0}
     `;
@@ -133,6 +171,7 @@ export class CoopPanel {
     };
     if (s.status === 'on') {
       parts.push(span(s.code, 'code'), span(`${s.players.length}/${s.max}`));
+      if (s.lobby?.session === 'lobby') parts.push(span('Lobby'));
       const self = s.players.find((p) => p.self);
       this.chipRtt = span(self?.rtt ? `${self.rtt} ms` : '');
       this.chipRtt.style.opacity = '.7';
@@ -143,7 +182,7 @@ export class CoopPanel {
     k.textContent = 'Tab';
     parts.push(k);
     this.chip.replaceChildren(...parts);
-    this.chip.title = s.status === 'on' ? 'The room: invite, map, missions, races (Tab)' : 'Change map, start a room (Tab)';
+    this.chip.title = s.status === 'on' ? 'The lobby: invite, players, map and what to play (Tab)' : 'Change map, start a room (Tab)';
   }
 
   /** The radio range switch: shared with everyone in a room, local when playing alone. */
@@ -224,6 +263,7 @@ export class CoopPanel {
     this.rttEl = null;
     this.chipRtt = null;
     this.renderChip(s);
+    this.root.classList.remove('lobby');
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = ''): HTMLElementTagNameMap[K] => {
       const n = document.createElement(tag);
       if (text) n.textContent = text;
@@ -255,7 +295,16 @@ export class CoopPanel {
       return;
     }
 
-    root.append(el('b', 'Room code'), el('div', s.code, 'code'));
+    const lobby = s.lobby ?? { host: null, session: 'live' as const, plan: { kind: 'free' } as LobbyPlan, ready: [] };
+    const selfId = s.players.find((p) => p.self)?.id ?? '';
+    const isHost = lobby.host === selfId;
+    const hostName = s.players.find((p) => p.id === lobby.host)?.name ?? 'the host';
+    const inLobby = lobby.session === 'lobby';
+    this.root.classList.toggle('lobby', inLobby);
+
+    const head = el('div', '', 'head');
+    head.append(el('b', inLobby ? 'Lobby' : 'Room'), el('div', s.code, 'code'));
+    root.append(head);
     const copy = el('button', 'Copy invite link');
     copy.addEventListener('click', () => {
       const link = `${location.origin}/?room=${s.code}`;
@@ -269,64 +318,89 @@ export class CoopPanel {
     leave.addEventListener('click', () => this.actions.leave());
     root.append(copy, leave);
 
+    // Players: the host wears the crown; in the lobby everyone else shows ready or not.
     const list = el('ul');
     for (const p of s.players) {
       const li = el('li');
       const dot = el('span', '', 'dot');
       dot.style.background = `#${CARS[p.role].color.toString(16).padStart(6, '0')}`;
+      li.append(dot, el('span', p.self ? `${p.name} (you)` : p.name));
       const rtt = el('span', p.self && p.rtt ? `${p.rtt} ms` : '', 'rtt');
       if (p.self) this.rttEl = rtt;
-      li.append(dot, el('span', p.self ? `${p.name} (you)` : p.name), rtt);
+      if (p.id === lobby.host) li.append(el('span', 'Host', 'tag host'));
+      else if (inLobby) li.append(lobby.ready.includes(p.id) ? el('span', 'Ready', 'tag ready') : el('span', 'Not ready', 'tag wait'));
+      li.append(rtt);
+      rtt.style.marginLeft = p.id === lobby.host || inLobby ? '0' : 'auto';
       list.append(li);
     }
     root.append(list, el('div', `${s.players.length} of ${s.max} drivers`, 'note'));
-    const mr2 = this.mapRow(s);
-    if (mr2) root.append(mr2);
-    if (s.map?.current === 'backyard' || !s.map) root.append(this.signalRow(s));
-    if (s.missions) {
-      const box = el('div', '', 'missions');
-      box.append(el('b', 'Missions'));
-      const running = s.missions.list.find((m) => m.id === s.missions!.running);
-      if (running) {
-        box.append(el('div', `Running: ${running.name}`, 'note'));
-        const abort = el('button', 'End the mission', 'ghost');
-        abort.addEventListener('click', () => this.actions.abortMission());
-        box.append(abort);
+
+    // The place and the rules: the host changes them, everyone sees them.
+    const where = el('div', '', 'sect');
+    if (isHost) {
+      const mr2 = this.mapRow(s);
+      if (mr2) where.append(mr2);
+      if (s.map?.current === 'backyard' || !s.map) where.append(this.signalRow(s));
+    } else {
+      where.append(el('b', 'Map'));
+      const name = s.map?.list.find((m) => m.id === s.map!.current)?.name ?? '';
+      where.append(el('div', name, 'plan-now'));
+      if (s.map?.current === 'backyard' && s.signal) where.append(el('div', 'Radio range is on: stay near the base or a Relay.', 'note'));
+      if (s.map?.copyable && this.actions.editCopy) {
+        const copyT = el('button', 'Edit a copy', 'ghost');
+        copyT.addEventListener('click', () => this.actions.editCopy!());
+        where.append(copyT);
+      }
+    }
+    root.append(where);
+
+    // What the room plays: the host picks; Start when everyone is ready.
+    const what = el('div', '', 'sect');
+    what.append(el('b', inLobby ? 'Next up' : 'Playing'));
+    const plans: LobbyPlan[] = [{ kind: 'free' }];
+    for (const r of s.races?.list ?? []) plans.push({ kind: 'race', id: r.id, mode: 'class' }, { kind: 'race', id: r.id, mode: 'mixed' });
+    for (const m of s.missions?.list ?? []) plans.push({ kind: 'mission', id: m.id });
+    if (isHost && inLobby && plans.length > 1) {
+      const sel = el('select', '', 'plan');
+      for (const p of plans) {
+        const o = el('option', planLabel(p, s));
+        o.value = planKey(p);
+        o.selected = planKey(p) === planKey(lobby.plan);
+        const need = p.kind === 'mission' ? s.missions!.list.find((m) => m.id === p.id)!.minPlayers : 0;
+        if (need > s.players.length) o.textContent += ` (needs ${need})`;
+        sel.append(o);
+      }
+      sel.addEventListener('change', () => {
+        const p = plans.find((x) => planKey(x) === sel.value);
+        if (p) this.actions.setPlan(p);
+      });
+      what.append(sel);
+    } else what.append(el('div', planLabel(lobby.plan, s), 'plan-now'));
+
+    if (inLobby) {
+      const others = s.players.filter((p) => p.id !== lobby.host);
+      const waiting = others.filter((p) => !lobby.ready.includes(p.id));
+      if (isHost) {
+        const go = el('button', waiting.length ? `Waiting for ${waiting.map((p) => p.name).join(', ')}` : 'Start', 'go');
+        go.disabled = waiting.length > 0;
+        go.title = others.length ? `${others.length - waiting.length} of ${others.length} ready` : 'You are on your own: start whenever you like';
+        go.addEventListener('click', () => this.actions.go());
+        what.append(go);
+        if (others.length) what.append(el('div', `${others.length - waiting.length} of ${others.length} ready`, 'note'));
       } else {
-        for (const m of s.missions.list) {
-          const need = s.players.length < m.minPlayers;
-          const b = el('button', need ? `${m.name} (needs ${m.minPlayers} players)` : `Start: ${m.name}`);
-          b.disabled = need;
-          b.addEventListener('click', () => this.actions.startMission(m.id));
-          box.append(b);
-        }
+        const me = lobby.ready.includes(selfId);
+        const ready = el('button', me ? 'Ready! (click to undo)' : 'Ready', me ? 'go off' : 'go');
+        ready.addEventListener('click', () => this.actions.ready(!me));
+        what.append(ready, el('div', `${hostName} starts when everyone is ready.`, 'note'));
       }
-      root.append(box);
+      if (s.lastRace) what.append(el('div', s.lastRace, 'last'));
+    } else if (isHost) {
+      const back = el('button', 'Back to the lobby', 'ghost');
+      back.title = 'Ends the race or mission for everyone';
+      back.addEventListener('click', () => this.actions.back());
+      what.append(back);
     }
-    if (s.races && s.races.list.length) {
-      const box = el('div', '', 'races');
-      box.append(el('b', 'Races'));
-      for (const r of s.races.list) {
-        if (s.races.on) continue;
-        box.append(el('div', `${r.name}, ${r.laps} laps`, 'note'));
-        const pair = el('div', '', 'pair');
-        const same = el('button', 'Same car');
-        same.title = 'Everyone drives the same kind of car (press 1, 2 or 3)';
-        same.addEventListener('click', () => this.actions.startRace(r.id, 'class'));
-        const mixed = el('button', 'Mixed cars');
-        mixed.title = 'Any cars; scored against each class';
-        mixed.addEventListener('click', () => this.actions.startRace(r.id, 'mixed'));
-        pair.append(same, mixed);
-        box.append(pair);
-      }
-      if (s.races.on) {
-        box.append(el('div', 'A race is on.', 'note'));
-        const end = el('button', 'End the race', 'ghost');
-        end.addEventListener('click', () => this.actions.abortRace());
-        box.append(end);
-      }
-      root.append(box);
-    }
+    root.append(what);
     if (s.lag) root.append(el('div', `Simulated lag: ${s.lag} ms each way`, 'note'));
   }
 }

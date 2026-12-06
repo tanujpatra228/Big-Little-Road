@@ -9,6 +9,8 @@ export interface PauseActions {
   /** The test run or time trial's "back to the start", when there is one. */
   restart: (() => void) | null;
   invite(): void;
+  /** The host's "back to the lobby" (ends the race or mission for everyone), or null when it is not theirs to call. */
+  toLobby(): (() => void) | null;
   /** The cars to switch between (with the key that does it), or null when the car cannot change (a class race). */
   cars(): Array<{ role: CarRole; label: string; key: string; on: boolean }> | null;
   pickCar(role: CarRole): void;
@@ -98,6 +100,12 @@ export class PauseMenu {
         restart();
       }));
     }
+    const back = a.toLobby();
+    if (back)
+      b.push(menuButton('Back to the lobby', 'Ends this for everyone', () => {
+        this.close();
+        back();
+      }));
     b.push(menuButton(online ? 'Invite friends' : 'Play with friends', online ? 'Copies the room link' : 'Opens a room on this map', () => {
       a.invite();
       if (online) this.render();
