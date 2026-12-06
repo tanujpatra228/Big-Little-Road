@@ -6,6 +6,10 @@ describe('settings', () => {
     for (const raw of [null, '', 'nope', '[]', '42', 'null', '{"quality":'])
       expect(parseSettings(raw)).toEqual(DEFAULT_SETTINGS);
   });
+  it('keeps a saved car order only if it is a real one', () => {
+    expect(parseSettings(JSON.stringify({ carOrder: ['f1', 'relay', 'hauler', 'scout'] })).carOrder).toEqual(['f1', 'relay', 'hauler', 'scout']);
+    expect(parseSettings(JSON.stringify({ carOrder: ['f1', 'f1', 'hauler', 'scout'] })).carOrder).toEqual(DEFAULT_SETTINGS.carOrder);
+  });
   it('keeps what is valid and drops what is not', () => {
     const s = parseSettings(JSON.stringify({ quality: 'low', fps: true, units: 'mph', hints: 'yes', camDistance: 'miles', speedFx: false, largeText: true, extra: 1 }));
     expect(s).toEqual({ ...DEFAULT_SETTINGS, quality: 'low', fps: true, units: 'mph', speedFx: false, largeText: true });

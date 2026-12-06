@@ -1,3 +1,4 @@
+import { DEFAULT_CAR_ORDER } from '../../shared/car-slots';
 import { setSettings, settings, type Settings } from '../settings';
 import { addMenuStyle, arrowNav, menuButton } from './menu-style';
 
@@ -115,21 +116,28 @@ export class SettingsScreen {
     return r;
   }
 
+  /** A small button that runs `fn` and says "Done" for a moment. */
+  private actionButton(label: string, fn: () => void): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'linkbtn';
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      fn();
+      b.textContent = 'Done';
+      window.setTimeout(() => (b.textContent = label), 1500);
+    });
+    return b;
+  }
+
   private build(): void {
     const h = (text: string): HTMLElement => {
       const e = document.createElement('h4');
       e.textContent = text;
       return e;
     };
-    const reset = document.createElement('button');
-    reset.type = 'button';
-    reset.className = 'linkbtn';
-    reset.textContent = 'Show all';
-    reset.addEventListener('click', () => {
-      this.hooks.resetHints();
-      reset.textContent = 'Done';
-      window.setTimeout(() => (reset.textContent = 'Show all'), 1500);
-    });
+    const reset = this.actionButton('Show all', () => this.hooks.resetHints());
+    const resetCars = this.actionButton('Reset', () => setSettings({ carOrder: [...DEFAULT_CAR_ORDER] }));
     this.rows.replaceChildren(
       h('Graphics'),
       this.row('Quality', 'Auto lowers detail when frames are slow', this.seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['high', 'High']])),
@@ -141,6 +149,7 @@ export class SettingsScreen {
       this.row('Speed in', null, this.seg('units', [['kmh', 'km/h'], ['mph', 'mph']])),
       this.row('Key hints', 'The few keys that matter, bottom right', this.seg('hints', ONOFF)),
       this.row('Learned hints', 'Hints go once you use a key', reset),
+      this.row('Car order', 'Drag the cars on the bar to rearrange; this puts them back', resetCars),
       h('Accessibility'),
       this.row('Larger text', 'Menus, HUD and panels', this.seg('largeText', ONOFF)),
       h('Sound'),

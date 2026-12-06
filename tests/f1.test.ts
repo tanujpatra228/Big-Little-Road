@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CARS, CAR_ORDER, CAR_KEYS } from '../src/shared/cars';
+import { CARS, CAR_ORDER } from '../src/shared/cars';
+import { carForKey, DEFAULT_CAR_ORDER, slotKey } from '../src/shared/car-slots';
 import { Surface } from '../src/shared/surfaces';
 import { createPhysicsWorld, initRapier, FIXED_DT } from '../src/client/physics/world';
 import { Vehicle } from '../src/client/physics/vehicle';
@@ -54,9 +55,9 @@ describe('the F1 car', () => {
   });
   it('is a real car everywhere the others are: its own engine, key, wire role and par laps', () => {
     expect(ENGINE_PROFILES.f1.minHz).toBeGreaterThan(ENGINE_PROFILES.scout.minHz); // a higher voice
-    expect(CAR_KEYS.f1).toBe('Digit4');
+    expect(carForKey(DEFAULT_CAR_ORDER, 'Digit4')).toBe('f1');
     // No key does two jobs: the four car keys and the six toolbox keys are all different.
-    const keys = [...Object.values(CAR_KEYS), ...TOOL_KEYS];
+    const keys = [...DEFAULT_CAR_ORDER.map((_, i) => slotKey(i)), ...TOOL_KEYS];
     expect(keys).toHaveLength(10);
     expect(new Set(keys).size).toBe(10);
     expect(TOOL_KEYS).toHaveLength(SLOTS);

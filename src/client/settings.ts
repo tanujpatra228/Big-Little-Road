@@ -1,3 +1,6 @@
+import { DEFAULT_CAR_ORDER, parseCarOrder } from '../shared/car-slots';
+import type { CarRole } from '../shared/cars';
+
 /**
  * The player's settings, kept in the browser (`blr-settings`). Read once at boot and applied live where the
  * game can (everything here can). Sound volumes live with the audio (`blr-volumes`), not here.
@@ -20,6 +23,8 @@ export interface Settings {
   speedFx: boolean;
   /** Bigger menus, HUD and panels. */
   largeText: boolean;
+  /** Which car sits in which slot of the car bar (slot 1 is key 1). */
+  carOrder: CarRole[];
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -30,6 +35,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   camDistance: 'normal',
   speedFx: true,
   largeText: false,
+  carOrder: [...DEFAULT_CAR_ORDER],
 };
 
 export const SETTINGS_KEY = 'blr-settings';
@@ -58,6 +64,7 @@ export function parseSettings(raw: string | null): Settings {
     camDistance: pick(o.camDistance, ['near', 'normal', 'far'] as const, d.camDistance),
     speedFx: bool(o.speedFx, d.speedFx),
     largeText: bool(o.largeText, d.largeText),
+    carOrder: parseCarOrder(o.carOrder),
   };
 }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
+import { CARS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
 import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
@@ -22,6 +22,9 @@ import { BatteryView } from '../shared/battery';
 import { RescueController } from './game/rescue';
 import { MissionController } from './game/missions';
 import { RaceController } from './game/race';
+import { CarBar } from './game/car-bar';
+import { renderCarThumbs } from './render/car-thumbs';
+import { slotLabel } from '../shared/car-slots';
 import { RacePanel } from './ui/race-panel';
 import { RaceGates } from './render/race-gates';
 import { TeamMarkers } from './ui/team-markers';
@@ -805,6 +808,16 @@ async function boot(): Promise<void> {
   }
   refreshPanel(); // so the map picker and this map's options are there before any room is joined
 
+  const carBar = new CarBar({
+    specs,
+    thumbs: renderCarThumbs(specs),
+    racing: () => raceCtl.active && raceCtl.isRacer,
+    mayChangeTo: (r, now) => raceCtl.checkSwitch(r, now).ok,
+    changeWait: (now) => raceCtl.carChangeIn(now),
+    pick: (r) => switchCar(r),
+    wasPressed: (c) => input.wasPressed(c),
+  });
+
   /** Alone, the pause menu stops the world; this is when it stopped, so a test run's clock can skip the pause. */
   /** When this player last pressed R to get back on their wheels (the cooldown in shared/reset.ts). */
   let lastResetAt = -Infinity;
@@ -830,7 +843,7 @@ async function boot(): Promise<void> {
     cars: () =>
       raceCtl.active && raceCtl.isRacer
         ? null
-        : CAR_ORDER.map((r) => ({ role: r, label: specs[r].label.split(' (')[0]!, key: CAR_KEYS[r].replace('Digit', ''), on: r === role })),
+        : carBar.order.map((r, i) => ({ role: r, label: specs[r].label.split(' (')[0]!, key: slotLabel(i), on: r === role })),
     pickCar: (r) => switchCar(r),
     settings: {
       soundBox(host) {
@@ -950,7 +963,7 @@ async function boot(): Promise<void> {
     acc += frame;
     const cpuStart = performance.now();
 
-    for (const r of CAR_ORDER) if (input.wasPressed(CAR_KEYS[r])) switchCar(r);
+    carBar.pollKeys();
     if (params.has('debug') && input.wasPressed('KeyK')) vehicle.debugFlip();
     if (input.wasPressed('KeyR')) {
       const now = performance.now();
@@ -1130,6 +1143,7 @@ async function boot(): Promise<void> {
     panel.setDriving(Math.abs(vehicle.speed) > 1.5);
     hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped });
     toolbar.setVisible(map.features.missions || net.status === 'on');
+    carBar.update(role, now);
     grass.update(now / 1000, camera);
     const submitStart = performance.now();
     stage.renderer.info.reset();

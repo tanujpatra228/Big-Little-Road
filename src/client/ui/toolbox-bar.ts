@@ -16,7 +16,7 @@ export class ToolboxBar {
   ) {
     const css = document.createElement('style');
     css.textContent = `
-      .toolbar{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:15;font:600 11px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a;pointer-events:none}
+      .toolbar{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:15;font:600 11px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a;pointer-events:none}
       .toolbar .row{display:flex;gap:6px}
       .toolbar .slot{position:relative;width:44px;height:44px;border-radius:10px;background:#0009;border:2px solid #fff3;display:grid;place-items:center;pointer-events:auto;cursor:pointer}
       .toolbar .slot.sel{border-color:#ffd23f;background:#000c}

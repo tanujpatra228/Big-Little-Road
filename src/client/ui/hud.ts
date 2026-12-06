@@ -79,8 +79,8 @@ export class Hud {
       .hud .teamlinks span.lost{border-color:#ff5a4d;color:#ff5a4d;animation:sigblink .8s steps(2) infinite}
       .hud .nitrolabel{position:relative;font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.9;display:none}
       .hud .nitro.run i{background:linear-gradient(90deg,#ffd23f,#fff3b0)}
-      .hud .prompt{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);font-size:15px;font-weight:600;background:#000a;padding:7px 16px;border-radius:999px;display:none}
-      .hud .sound{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-size:13px;opacity:.85;background:#0006;padding:5px 12px;border-radius:999px}
+      .hud .prompt{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);font-size:15px;font-weight:600;background:#000a;padding:7px 16px;border-radius:999px;display:none}
+      .hud .sound{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);font-size:13px;opacity:.85;background:#0006;padding:5px 12px;border-radius:999px}
     `;
     document.head.appendChild(css);
     this.root.className = 'hud';
