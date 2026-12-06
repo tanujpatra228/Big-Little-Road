@@ -1,5 +1,5 @@
 import type { MissionInfo, MissionDef } from '../../shared/mission-logic';
-import { starsFor } from '../../shared/mission-logic';
+import { starsFor, stagesOf } from '../../shared/mission-logic';
 import { goalById, reached } from '../../shared/goals';
 import { missionById } from '../../shared/missions';
 import type { MissionNotice } from '../../shared/net/protocol';
@@ -86,10 +86,10 @@ export class MissionController {
     if (key !== this.stageKey) this.sentAt.clear();
     this.stageKey = key;
     const def = info ? missionById(info.id) : undefined;
-    if (event === 'start' && def) this.d.toast(`Mission: ${def.name}`, `${who} started it. ${def.stages[0]?.title ?? ''}`, 4500);
+    if (event === 'start' && def) this.d.toast(`Mission: ${def.name}`, `${who} started it${info?.solo ? ' (solo)' : ''}. ${stagesOf(def, info)[0]?.title ?? ''}`, 4500);
     else if (event === 'stage' && def && info) {
       this.d.audio.ping('go', 0.8, 0);
-      const next = def.stages[info.stage];
+      const next = stagesOf(def, info)[info.stage];
       this.d.toast('Stage complete', next ? `Next: ${next.title}` : '', 3500);
     } else if (event === 'complete' && def && info) {
       this.completedAt = now;
@@ -115,7 +115,7 @@ export class MissionController {
     const info = this.info;
     const def = this.def;
     if (!info || !def || info.status !== 'running') return;
-    const stage = def.stages[info.stage];
+    const stage = stagesOf(def, info)[info.stage];
     if (!stage) return;
     for (const obj of stage.objectives) {
       if (info.done.includes(obj.id)) continue;
@@ -145,7 +145,7 @@ export class MissionController {
     const def = this.def;
     if (!info || !def) return null;
     const elapsed = this.elapsedMs(now);
-    const stages: MissionView['stages'] = def.stages.map((st, i) => {
+    const stages: MissionView['stages'] = stagesOf(def, info).map((st, i) => {
       const state: 'done' | 'current' | 'todo' = info.status === 'complete' || i < info.stage ? 'done' : i === info.stage ? 'current' : 'todo';
       return {
         title: st.title,

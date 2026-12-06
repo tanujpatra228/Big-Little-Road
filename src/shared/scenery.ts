@@ -3,7 +3,6 @@ import { Surface } from './surfaces';
 import type { MapDef } from './maps';
 import { PLATFORM, SPAWN, WATER_LEVEL, ZONES, type Terrain } from './terrain';
 import { DEAD_CAR, GOALS, MUD_SHORE } from './goals';
-import { CRAWL_ENTRY, CRAWL_FAR } from './crawl';
 import { PROPS } from './net/props';
 import { TrackField, startPath, type TrackDef } from './tracks';
 import { HOSE, POOL_R, SANDPIT_HALF, YARD, type Spot } from './yard-layout';
@@ -437,10 +436,6 @@ export function yardKeepOut(): Keep[] {
     { x: ZONES.pond.x, z: ZONES.pond.z, r: ZONES.pond.r + 2 },
     { x: ZONES.mud.x, z: ZONES.mud.z, r: ZONES.mud.r + 2 },
   ];
-  // The crawl's line through the rock field, and a little past each end.
-  for (let t = -0.15; t <= 1.15; t += 0.05) {
-    out.push({ x: CRAWL_ENTRY.x + (CRAWL_FAR.x - CRAWL_ENTRY.x) * t, z: CRAWL_ENTRY.z + (CRAWL_FAR.z - CRAWL_ENTRY.z) * t, r: 5 });
-  }
   return out;
 }
 

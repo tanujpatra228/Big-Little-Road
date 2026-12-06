@@ -582,7 +582,7 @@ export class RoomLogic {
     const changes = def.rules && Object.entries(def.rules).some(([k, v]) => this.rules[k as keyof RoomRules] !== v);
     const before = changes ? { ...this.rules } : null;
     if (def.rules) this.rules = { ...this.rules, ...def.rules };
-    this.mission = startMission(def, now, p.id, before);
+    this.mission = startMission(def, now, p.id, before, this.players.size === 1);
     // Props that nobody holds go back to where they start, so every attempt begins the same way.
     for (const prop of this.props.props.values()) {
       if (prop.holders[0] || prop.holders[1]) continue;

@@ -51,7 +51,6 @@ import { PingController } from './game/pings';
 import { buildTerrace } from './render/terrace';
 import { Fireworks } from './render/fireworks';
 import { GOALS, GOAL_COOLDOWN_MS, goalById, reached } from '../shared/goals';
-import { CrawlController } from './game/crawl';
 import { ToolsController } from './game/tools';
 import { DeadSignalController } from './game/deadsignal';
 import { WinchController } from './game/winch';
@@ -602,6 +601,8 @@ async function boot(): Promise<void> {
       if (net.status === 'on') pings.send('tow', performance.now());
     },
   });
+  /** What the tutorial has seen this player do. Cleared whenever the tutorial is not running. */
+  const learned = { drive: false, hop: false, boost: false, drift: false };
   const missions = new MissionController({
     net: () => net,
     selfId: () => (net.status === 'on' ? net.selfId : 'me'),
@@ -616,6 +617,12 @@ async function boot(): Promise<void> {
       'far-linked': () => signal.strengthAt(DEAD_CAR.x, DEAD_CAR.z) >= 0.25,
       'car-revived': () => deadSignal.isRevived,
       'plank-held': () => tether.plank.state.holders.every(Boolean),
+      'plank-hooked': () => tether.plank.state.holders.some(Boolean),
+      // The tutorial's first lessons: each is remembered once seen while the tutorial runs.
+      'learn-drive': () => learned.drive,
+      'learn-hop': () => learned.hop,
+      'learn-boost': () => learned.boost,
+      'learn-drift': () => learned.drift,
       'plank-ramp': () => !tether.plank.state.holders[0] && !tether.plank.state.holders[1] && isRampPose(tether.plank.state.pose),
     },
     celebrate: (goalId, who) => celebrate(goalId, who),
@@ -634,16 +641,6 @@ async function boot(): Promise<void> {
     onChange: () => placedObjects.sync(toolsCtl.placed),
   });
   const toolbar = new ToolboxBar((slot) => toolsCtl.select(slot), (slot) => TOOL_KEY_LABELS[slot] ?? '');
-  const crawl = new CrawlController({
-    scene,
-    terrain,
-    boulders,
-    role: () => role,
-    vehicle: () => vehicle,
-    mission: () => ({ active: missions.running && missions.info?.id === 'rockcrawl', stage: missions.info?.stage ?? 0 }),
-    toast: (title, sub, ms) => hud.toast(title, sub, ms),
-    onLost: () => missions.reportReset(),
-  });
   const missionPanel = new MissionPanel();
   const teamMarkers = new TeamMarkers();
   const racePanel = new RacePanel(() => raceCtl.abort());
@@ -917,7 +914,6 @@ async function boot(): Promise<void> {
     rescue,
     missions,
     race: raceCtl,
-    crawl,
     map,
     terrain,
     terrainBake: terrainGroup.userData.bake,
@@ -1014,7 +1010,6 @@ async function boot(): Promise<void> {
       stepTestRun(performance.now());
       racePanel.update(raceCtl.view(performance.now()));
     }
-    crawl.update(frame);
     effects.update(frame);
     winchCtl.update(performance.now());
     mud.update(frame);
@@ -1032,6 +1027,12 @@ async function boot(): Promise<void> {
     }
     terrace.update(now / 1000, Math.max(0, Math.min(1, (celebrateUntil - performance.now()) / 2000)));
     yardBodies?.keep();
+    if (missions.running && missions.info?.id === 'tutorial') {
+      if (Math.hypot(here.x - SPAWN.x, here.z - SPAWN.z) > 16) learned.drive = true;
+      if (vehicle.jumpCooldownLeft > 0) learned.hop = true;
+      if (vehicle.nitro.active) learned.boost = true;
+      if (vehicle.drift.active && Math.abs(vehicle.speed) > 3) learned.drift = true;
+    } else if (learned.drive || learned.hop || learned.boost || learned.drift) Object.assign(learned, { drive: false, hop: false, boost: false, drift: false });
     {
       const v = vehicle.body.linvel();
       const movers = [{ x: here.x, y: here.y, z: here.z, vx: v.x, vz: v.z }];
@@ -1041,7 +1042,7 @@ async function boot(): Promise<void> {
       sceneryView.update(frame, movers);
     }
     fireworks.update(frame);
-    hud.setPrompt(tether.prompt ?? crawl.warn ?? winchCtl.prompt ?? toolsCtl.prompt());
+    hud.setPrompt(tether.prompt ?? winchCtl.prompt ?? toolsCtl.prompt());
     hud.setStuck(mud.banner);
     deadSignal.update(missions.info?.id === 'deadsignal', missions.info?.id === 'deadsignal' && missions.info.status === 'complete', frame);
     hud.setTeamLinks(signal.team());

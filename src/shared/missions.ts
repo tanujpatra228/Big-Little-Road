@@ -6,13 +6,23 @@ import type { MissionDef } from './mission-logic';
  */
 export const MISSIONS: readonly MissionDef[] = [
   {
-    id: 'terrace',
-    name: 'The Terrace',
-    blurb: 'A walled platform, and the only way up is a plank. Two cars carry it over and lean it on the wall.',
-    minPlayers: 2,
-    parSeconds: 240,
+    id: 'tutorial',
+    name: 'Tutorial: The Terrace',
+    blurb: 'Learn the controls, then get up onto the walled Terrace. The only way up is a plank: drag it over and lean it on the wall.',
+    minPlayers: 1,
+    parSeconds: 300,
     celebrate: 'terrace',
     stages: [
+      {
+        id: 'basics',
+        title: 'Learn to drive',
+        objectives: [
+          { id: 'learn-drive', kind: 'flag', text: 'Drive off the patio (W, A, S, D)' },
+          { id: 'learn-hop', kind: 'flag', text: 'Jump (Space)' },
+          { id: 'learn-boost', kind: 'flag', text: 'Nitro boost (Shift)' },
+          { id: 'learn-drift', kind: 'flag', text: 'Drift: hold the handbrake (C) in a turn' },
+        ],
+      },
       {
         id: 'hook',
         title: 'Hook the plank',
@@ -29,32 +39,42 @@ export const MISSIONS: readonly MissionDef[] = [
         objectives: [{ id: 'reach-terrace', kind: 'reach', goal: 'terrace', who: 'any', text: 'Drive a car up the ramp onto the Terrace' }],
       },
     ],
-  },
-  {
-    id: 'rockcrawl',
-    name: 'Rock Crawl',
-    blurb: 'A field of boulders and a dust cloud. Only the Scout can see the safe line; the Hauler has to be talked through it in low range.',
-    minPlayers: 2,
-    parSeconds: 300,
-    celebrate: 'rock-far',
-    stages: [
-      {
-        id: 'gate',
-        title: 'Meet at the gate',
-        objectives: [{ id: 'reach-gate', kind: 'reach', goal: 'rock-gate', who: 'all', text: 'Both cars at the Rock Field gate (west of the house). Scout in the lead, Hauler behind.' }],
-      },
-      {
-        id: 'crawl',
-        title: 'Cross the rocks',
-        objectives: [{ id: 'reach-far', kind: 'reach', goal: 'rock-far', who: 'all', text: 'Both cars through to the far side. Stray off the glowing line and you go back to the last checkpoint. Hauler: G is low range.' }],
-      },
-    ],
+    solo: {
+      blurb: 'Learn the controls, then get up onto the walled Terrace: drag the plank over on your own and lean it on the wall.',
+      stages: [
+        {
+          id: 'basics',
+          title: 'Learn to drive',
+          objectives: [
+            { id: 'learn-drive', kind: 'flag', text: 'Drive off the patio (W, A, S, D)' },
+            { id: 'learn-hop', kind: 'flag', text: 'Jump (Space)' },
+            { id: 'learn-boost', kind: 'flag', text: 'Nitro boost (Shift)' },
+            { id: 'learn-drift', kind: 'flag', text: 'Drift: hold the handbrake (C) in a turn' },
+          ],
+        },
+        {
+          id: 'hook',
+          title: 'Hook the plank',
+          objectives: [{ id: 'plank-hooked', kind: 'flag', text: 'Back up to one end of the plank and hook it (F). It drags behind you' }],
+        },
+        {
+          id: 'ramp',
+          title: 'Make a ramp',
+          objectives: [{ id: 'plank-ramp', kind: 'flag', text: 'Drag it to the Terrace wall, plank pointing at the wall, and let go (F)' }],
+        },
+        {
+          id: 'climb',
+          title: 'Climb up',
+          objectives: [{ id: 'reach-terrace', kind: 'reach', goal: 'terrace', who: 'any', text: 'Drive up the ramp onto the Terrace' }],
+        },
+      ],
+    },
   },
   {
     id: 'deadsignal',
     name: 'Dead Signal',
     blurb: 'A lost car sits far out on the lawn, past the base radio. Run a radio link out to it, drive out, and charge its flat battery from the Relay truck.',
-    minPlayers: 2,
+    minPlayers: 1,
     parSeconds: 360,
     celebrate: 'dead-car',
     rules: { signal: true },
@@ -75,6 +95,26 @@ export const MISSIONS: readonly MissionDef[] = [
         objectives: [{ id: 'car-revived', kind: 'flag', text: 'The Relay truck (key 3) parks next to it and charges it (B)' }],
       },
     ],
+    solo: {
+      blurb: 'A lost car sits far out on the lawn, past the base radio. Lay a chain of beacons out to it, then drive the Relay truck out along it and charge the flat battery.',
+      stages: [
+        {
+          id: 'link',
+          title: 'Lay a beacon chain',
+          objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage to the lost car, far out to the north east: drop both beacons (5 or 6 to pick, E to drop) in a chain from the base' }],
+        },
+        {
+          id: 'reach',
+          title: 'Find the lost car',
+          objectives: [{ id: 'reach-dead', kind: 'reach', goal: 'dead-car', who: 'any', text: 'Switch to the Relay truck (key 3) and drive out along the beacons. Outside their reach you lose control' }],
+        },
+        {
+          id: 'revive',
+          title: 'Charge it',
+          objectives: [{ id: 'car-revived', kind: 'flag', text: 'Park the Relay next to it and charge it (B)' }],
+        },
+      ],
+    },
   },
   {
     id: 'mudbog',

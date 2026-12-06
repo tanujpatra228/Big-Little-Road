@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { MISSIONS, missionById } from '../src/shared/missions';
 import { GOALS, goalById } from '../src/shared/goals';
 import { ROCK } from '../src/shared/terrain';
-import { CRAWL_ENTRY, CRAWL_FAR } from '../src/shared/crawl';
 
 describe('every mission definition', () => {
   it('has unique ids and a few players needed', () => {
@@ -31,27 +30,9 @@ describe('every mission definition', () => {
   });
 });
 
-describe('the Rock Crawl goals', () => {
-  it('are mission-only, inside the rock field, on opposite sides', () => {
-    const gate = goalById('rock-gate')!;
-    const far = goalById('rock-far')!;
-    expect(gate.missionOnly).toBe(true);
-    expect(far.missionOnly).toBe(true);
-    expect(Math.hypot(gate.x - ROCK.x, gate.z - ROCK.z)).toBeLessThan(ROCK.r);
-    expect(Math.hypot(far.x - ROCK.x, far.z - ROCK.z)).toBeLessThan(ROCK.r);
-    expect(Math.hypot(gate.x - far.x, gate.z - far.z)).toBeGreaterThan(ROCK.r);
-    expect([gate.x, gate.z]).toEqual([CRAWL_ENTRY.x, CRAWL_ENTRY.z]);
-    expect([far.x, far.z]).toEqual([CRAWL_FAR.x, CRAWL_FAR.z]);
-  });
-
-  it('free play never fires them (only the terrace is a free goal)', () => {
+describe('free play goals', () => {
+  it('only the terrace fires outside a mission', () => {
     expect(GOALS.filter((g) => !g.missionOnly).map((g) => g.id)).toEqual(['terrace']);
-  });
-
-  it('Rock Crawl needs both cars at each stage, so one player cannot finish it alone', () => {
-    const m = missionById('rockcrawl')!;
-    expect(m.minPlayers).toBe(2);
-    for (const st of m.stages) for (const o of st.objectives) if (o.kind === 'reach') expect(o.who).toBe('all');
   });
 });
 
@@ -67,10 +48,17 @@ describe('Dead Signal', () => {
   };
   const dist = Math.hypot(DEAD_CAR.x - BASE.x, DEAD_CAR.z - BASE.z);
 
-  it('needs two players and turns the radio range on by itself', () => {
-    expect(m.minPlayers).toBe(2);
+  it('can be played alone or as a crew, and turns the radio range on by itself', () => {
+    expect(m.minPlayers).toBe(1);
     expect(m.rules).toEqual({ signal: true });
     expect(m.stages.map((s) => s.id)).toEqual(['link', 'reach', 'revive']);
+    expect(m.solo?.stages.map((s) => s.id)).toEqual(['link', 'reach', 'revive']);
+  });
+
+  it('alone, two beacons and the base can reach the lost car', () => {
+    const a = toward(BASE_RANGE - 2);
+    const b = toward(BASE_RANGE - 2 + BEACON_RANGE - 2);
+    expect(signalAt(DEAD_CAR, [{ id: 'beacon:o1', ...a, range: BEACON_RANGE }, { id: 'beacon:o2', ...b, range: BEACON_RANGE }])).toBeGreaterThan(0);
   });
 
   it('the lost car is inside the yard, on the lawn, and well past the base radio', () => {
