@@ -1,3 +1,4 @@
+import { menuOpen } from './menu-style';
 import { CARS, type CarRole } from '../../shared/cars';
 import type { NetStatus } from '../net/room-client';
 
@@ -43,11 +44,26 @@ export class CoopPanel {
   private readonly root = document.createElement('div');
   private nameValue = defaultName();
   private rttEl: HTMLElement | null = null;
+  private readonly chip = document.createElement('button');
+  private readonly body = document.createElement('div');
+  private chipRtt: HTMLElement | null = null;
+
+  /** Open or close the room box under the chip. */
+  toggle(open = !this.root.classList.contains('open')): void {
+    this.root.classList.toggle('open', open);
+    if (!open && this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  }
 
   constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; shareTrack?(): void; editCopy?(): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void; openEditor?(): void }) {
     const css = document.createElement('style');
     css.textContent = `
-      .coop{position:fixed;top:36px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#10151cb8;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;text-shadow:none;backdrop-filter:blur(6px)}
+      .coop{position:fixed;top:14px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:12}
+      .coop .chip{font:600 13px/1 system-ui,sans-serif;color:#fff;background:#10151cb8;border:1px solid #ffffff2a;border-radius:999px;padding:8px 12px;margin:0;cursor:pointer;backdrop-filter:blur(6px);display:flex;gap:8px;align-items:center}
+      .coop .chip:hover{border-color:#ffd23f}
+      .coop .chip .code{font:700 14px/1 ui-monospace,monospace;letter-spacing:.12em;margin:0}
+      .coop .chip kbd{font:700 10px/1 ui-monospace,monospace;background:#ffffff26;border-radius:4px;padding:2px 4px;opacity:.8}
+      .coop .body{width:100%;box-sizing:border-box;background:#10151cd9;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;text-shadow:none;backdrop-filter:blur(6px);display:none}
+      .coop.open .body{display:block}
       .coop b{font-size:13px}
       .coop .code{font:700 26px/1 ui-monospace,monospace;letter-spacing:.18em;margin:4px 0 8px}
       .coop button{font:inherit;color:#fff;background:#3a7bd5;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;margin:2px 4px 2px 0}
@@ -72,6 +88,17 @@ export class CoopPanel {
     document.head.appendChild(css);
     this.root.className = 'coop';
     this.root.addEventListener('keydown', (e) => e.stopPropagation());
+    this.chip.type = 'button';
+    this.chip.className = 'chip';
+    this.chip.addEventListener('click', () => this.toggle());
+    this.body.className = 'body';
+    this.root.append(this.chip, this.body);
+    // Tab opens and closes it, like a scoreboard.
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Tab' || e.repeat || e.target instanceof HTMLInputElement || menuOpen()) return;
+      e.preventDefault();
+      this.toggle();
+    });
     document.body.appendChild(this.root);
     this.render({ status: 'off', code: '', max: 4, players: [] });
   }
@@ -92,6 +119,31 @@ export class CoopPanel {
   /** Updates only the ping readout, so buttons and hover state are not rebuilt under the player's cursor. */
   setRtt(ms: number): void {
     if (this.rttEl) this.rttEl.textContent = ms ? `${ms} ms` : '';
+    if (this.chipRtt) this.chipRtt.textContent = ms ? `${ms} ms` : '';
+  }
+
+  /** The chip: the room at a glance (code, drivers, ping), or the way to the options when alone. */
+  private renderChip(s: PanelState): void {
+    const parts: Array<string | HTMLElement> = [];
+    const span = (text: string, cls = ''): HTMLElement => {
+      const e = document.createElement('span');
+      e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    if (s.status === 'on') {
+      parts.push(span(s.code, 'code'), span(`${s.players.length}/${s.max}`));
+      const self = s.players.find((p) => p.self);
+      this.chipRtt = span(self?.rtt ? `${self.rtt} ms` : '');
+      this.chipRtt.style.opacity = '.7';
+      parts.push(this.chipRtt);
+    } else if (s.status === 'connecting' || s.status === 'reconnecting') parts.push(span(s.status === 'connecting' ? 'Connecting...' : 'Reconnecting...'));
+    else parts.push(span(s.status === 'failed' ? 'Could not connect' : s.status === 'full' ? 'Room full' : 'Map and friends'));
+    const k = document.createElement('kbd');
+    k.textContent = 'Tab';
+    parts.push(k);
+    this.chip.replaceChildren(...parts);
+    this.chip.title = s.status === 'on' ? 'The room: invite, map, missions, races (Tab)' : 'Change map, start a room (Tab)';
   }
 
   /** The radio range switch: shared with everyone in a room, local when playing alone. */
@@ -167,9 +219,11 @@ export class CoopPanel {
   }
 
   render(s: PanelState): void {
-    const root = this.root;
+    const root = this.body;
     root.replaceChildren();
     this.rttEl = null;
+    this.chipRtt = null;
+    this.renderChip(s);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = ''): HTMLElementTagNameMap[K] => {
       const n = document.createElement(tag);
       if (text) n.textContent = text;
@@ -179,6 +233,7 @@ export class CoopPanel {
 
     if (s.status === 'off' || s.status === 'failed' || s.status === 'full') {
       root.append(el('b', 'Play with friends'));
+      if (s.status === 'full' || s.status === 'failed') this.toggle(true);
       if (s.status === 'full') root.append(el('div', 'That room is full (4 players).', 'note'));
       if (s.status === 'failed') root.append(el('div', 'Could not connect. Check your connection and try again.', 'note'));
       const input = el('input');

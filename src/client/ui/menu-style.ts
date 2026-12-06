@@ -62,3 +62,9 @@ export function arrowNav(root: HTMLElement): void {
     e.stopPropagation();
   });
 }
+
+/** True while a full-screen menu (pause, controls, title) is showing, so game keys such as Tab leave it alone. */
+export function menuOpen(): boolean {
+  for (const el of document.querySelectorAll<HTMLElement>('.mscreen')) if (getComputedStyle(el).display !== 'none' && el.dataset.screen !== 'loading') return true;
+  return false;
+}

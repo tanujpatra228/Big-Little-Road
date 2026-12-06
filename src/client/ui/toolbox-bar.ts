@@ -61,6 +61,12 @@ export class ToolboxBar {
     });
   }
 
+  /** The toolbox is shown where it is any use: the backyard, and any map in a room. */
+  setVisible(on: boolean): void {
+    const d = on ? 'flex' : 'none';
+    if (this.root.style.display !== d) this.root.style.display = d;
+  }
+
   setHint(text: string): void {
     this.hint.textContent = text;
   }

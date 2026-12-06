@@ -1,6 +1,6 @@
-# Menus: Title, Loading, Pause (U1)
+# Menus and the HUD (U1, U2)
 
-The first step of `docs/ui-flow.md`. The page no longer opens straight into the backyard.
+The first two steps of `docs/ui-flow.md`. The page no longer opens straight into the backyard.
 
 ## What there is
 
@@ -32,6 +32,22 @@ The routing is `src/client/app-route.ts` (pure, `tests/app-route.test.ts`).
 
 None. Menus are static files; Create a room makes the same one request it always did.
 
+## The HUD (U2)
+
+Five zones and nothing else:
+
+| Zone | What |
+|---|---|
+| Top left | One mode panel: the race, the mission or the test run. Nothing in free drive. |
+| Top centre | Messages (toasts). |
+| Top right | The room chip: code, drivers, ping. Alone it reads "Map and friends". Click it or press Tab for the room box (invite, map, missions, races, radio range). |
+| Bottom left | The car: team links, gear, signal, nitro, the car you are in (with its colour) and the ground, speed. One stack, so a hidden line leaves no gap. |
+| Bottom right | At most three keys that matter now, then "Esc menu". |
+
+- **Key hints** (`src/client/ui/key-hints.ts`, tested): drive, jump and nitro first; the car's own keys (B charge for the Relay in a room, Z winch for the Hauler in a room, G low range); then drift, change car, ping (in a room), orbit camera. In a race, R (back to the last gate) comes first and the car change is hidden. A hint goes once its key has been used two or three times, remembered in `blr-keys-used`, so a returning player sees only "Esc menu".
+- **Gone from the HUD:** the four car buttons (keys 1 to 4, or the row of cars in Pause), the wall of every key (Controls), the FPS counter (F3), the Sound button (Pause, Sound: volumes and mute; M still mutes).
+- **The toolbox** shows on the backyard and in a room, where it is any use.
+
 ## Next
 
-U2 clears the in-game HUD into five zones. U3 turns Play's list into map cards and a car choice.
+U3 turns Play's list into map cards and a car choice. U5 moves the room box into a Lobby with a host.

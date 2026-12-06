@@ -34,7 +34,7 @@ export class RacePanel {
   constructor(private readonly onClose: () => void) {
     const css = document.createElement('style');
     css.textContent = `
-      .race{position:fixed;left:14px;top:58px;width:250px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none;pointer-events:none}
+      .race{position:fixed;left:14px;top:14px;width:250px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none;pointer-events:none}
       .race.on{display:block}
       .race .big{font:700 22px/1.1 system-ui,sans-serif}
       .race .clock{font:600 20px ui-monospace,Menlo,Consolas,monospace;margin:2px 0}

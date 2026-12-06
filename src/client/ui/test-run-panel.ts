@@ -24,7 +24,7 @@ export class TestRunPanel {
   private lastKey = '';
 
   constructor(onStart: () => void) {
-    this.root.style.cssText = 'position:fixed;left:14px;top:58px;width:250px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none';
+    this.root.style.cssText = 'position:fixed;left:14px;top:14px;width:250px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none';
     this.title.style.cssText = 'font-weight:700;margin-bottom:2px';
     this.line.style.cssText = 'font-size:22px;font-variant-numeric:tabular-nums';
     this.hint.style.cssText = 'opacity:.75;margin:2px 0 6px';

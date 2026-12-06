@@ -68,6 +68,7 @@ import { runTitleScene } from './game/title-scene';
 import { TitleScreen } from './ui/title-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PauseMenu } from './ui/pause-menu';
+import { KeyHints } from './ui/key-hints';
 
 const params = new URLSearchParams(location.search);
 
@@ -187,7 +188,7 @@ async function boot(): Promise<void> {
   // Browsers only start audio after a gesture, so unlock on the first key, click or touch.
   const audio = new GameAudio();
   audio.setVacuum(lunar);
-  const audioPanel = new AudioPanel(audio);
+  let audioPanel!: AudioPanel; // its sliders live in the pause menu, made with it below
   const unlock = (): void => audio.unlock();
   for (const ev of ['keydown', 'pointerdown', 'touchstart'] as const) addEventListener(ev, unlock, { passive: true });
 
@@ -274,7 +275,7 @@ async function boot(): Promise<void> {
       )
     : null;
 
-  const hud = new Hud(switchCar, lunar ? { scout: specs.scout.label, hauler: specs.hauler.label, relay: specs.relay.label, f1: specs.f1.label } : undefined);
+  const hud = new Hud(lunar ? { scout: specs.scout.label, hauler: specs.hauler.label, relay: specs.relay.label, f1: specs.f1.label } : undefined);
 
   // ---- Multiplayer: every browser drives its own car; the room just relays poses.
   const remotes = new Map<string, RemoteCar>();
@@ -750,10 +751,13 @@ async function boot(): Promise<void> {
         () => hud.toast(`Room ${net.code}`, link, 6000),
       );
     },
-    muted: () => audio.isMuted,
-    toggleMute() {
-      audio.toggleMute();
-      audioPanel.sync();
+    cars: () =>
+      raceCtl.active && raceCtl.isRacer
+        ? null
+        : CAR_ORDER.map((r) => ({ role: r, label: specs[r].label.split(' (')[0]!, key: CAR_KEYS[r].replace('Digit', ''), on: r === role })),
+    pickCar: (r) => switchCar(r),
+    soundBox(host) {
+      audioPanel = new AudioPanel(audio, host);
     },
     leave() {
       net.leave();
@@ -772,6 +776,8 @@ async function boot(): Promise<void> {
       }
     },
   });
+
+  const hints = new KeyHints();
 
   addEventListener('resize', () => {
     stage.resize();
@@ -995,7 +1001,9 @@ async function boot(): Promise<void> {
     else chase.update(pose, vehicle.speed, frame, boostNow);
     stage.followSun(new THREE.Vector3(pose.x, pose.y, pose.z));
     hud.setAudio(!audio.running ? 'locked' : audio.isMuted ? 'muted' : 'on');
-    hud.update(vehicle, role, frame, stage.quality());
+    hud.update(vehicle, role);
+    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role) });
+    toolbar.setVisible(map.features.missions || net.status === 'on');
     grass.update(now / 1000, camera);
     const submitStart = performance.now();
     stage.renderer.info.reset();

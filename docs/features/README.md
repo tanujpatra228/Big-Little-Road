@@ -29,7 +29,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Track editor (E3)](track-editor.md): draw a road with the pen, lay stickers on it, pick Field or Moon, and drive it.
 - [Sharing a drawn track (E4)](track-sharing.md): the track as a short code, held by the room and carried by a link; the race on it.
 - [Test run and time trial (E5c)](test-run.md): drive a drawn track round on your own; finishing your own proves it and unlocks sharing.
-- [Menus (U1)](menus.md): the Title over a live scene, Continue, Play, Play with friends, Loading with real progress, and the Esc pause menu.
+- [Menus and the HUD (U1, U2)](menus.md): the Title over a live scene, Loading, the Esc pause menu; the HUD in five zones with key hints that fade once learned.
 - [Races](races.md): the race runtime on the Proving Ground: countdown, gates, 3 laps, positions, results, personal nitro tanks, class and mixed races.
 - [Rally Cross](rally-cross.md): the mixed track: tarmac, then dirt with a mud pit, a ford and jumps, then tarmac; the surface changes at two seams.
 - [The Dirt Circuit](dirt-circuit.md): the off-road track: a mud pit, two jumps, a ford and a boost-only gap jump, on a new Dirt surface; plus the fix that lets cars keep their speed flying over water.

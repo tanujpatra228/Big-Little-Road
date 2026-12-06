@@ -1,5 +1,5 @@
 import { SURFACE_NAMES } from '../../shared/surfaces';
-import { CARS, CAR_KEY_LABEL, CAR_ORDER, type CarRole } from '../../shared/cars';
+import { CARS, type CarRole } from '../../shared/cars';
 import type { Vehicle } from '../physics/vehicle';
 
 export class Hud {
@@ -7,8 +7,6 @@ export class Hud {
   private readonly speed = document.createElement('div');
   private readonly info = document.createElement('div');
   private readonly banner = document.createElement('div');
-  private readonly cars = document.createElement('div');
-  private readonly fps = document.createElement('div');
   private readonly sound = document.createElement('div');
   private readonly prompt = document.createElement('div');
   private readonly toastEl = document.createElement('div');
@@ -26,33 +24,33 @@ export class Hud {
   /** Set while a teammate is flipping us back over, to replace the usual flipped message. */
   rescueText: string | null = null;
   private audioState = '';
-  private frames = 0;
-  private acc = 0;
+  private infoText = '';
 
-  /** `labels` names the cars when they are not the usual ones (the Moon's rovers). */
-  constructor(onPick: (role: CarRole) => void, labels?: Partial<Record<CarRole, string>>) {
+  /**
+   * The in-game overlay, in fixed zones: the car (speed, nitro, signal, gear, which car, the ground) bottom left,
+   * messages top centre, prompts bottom centre. `labels` names the cars when they are not the usual ones (the Moon's rovers).
+   */
+  constructor(private readonly labels?: Partial<Record<CarRole, string>>) {
     const css = document.createElement('style');
     css.textContent = `
       .hud{position:fixed;inset:0;pointer-events:none;font:14px/1.35 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a}
-      .hud .speed{position:absolute;left:20px;bottom:20px;font-size:44px;font-weight:700}
+      .hud .speed{position:relative;line-height:1;font-size:44px;font-weight:700}
       .hud .speed small{font-size:16px;font-weight:500;opacity:.85;margin-left:6px}
-      .hud .info{position:absolute;left:20px;bottom:80px;opacity:.9}
-      .hud .cars{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}
-      .hud .cars button{font:inherit;color:#fff;background:#0007;border:2px solid #fff3;border-radius:8px;padding:6px 12px;cursor:pointer}
-      .hud .cars button.on{border-color:#fff;background:#000a}
-      .hud .help{position:absolute;right:16px;bottom:16px;text-align:right;opacity:.75;font-size:12px}
+      .hud .info{position:relative;opacity:.9}
       .hud .banner{position:absolute;top:30%;left:50%;transform:translateX(-50%);font-size:26px;font-weight:700;text-align:center;display:none}
-      .hud .fps{position:absolute;right:16px;top:12px;font-size:12px;opacity:.7}
-      .hud .toast{position:absolute;top:92px;left:50%;transform:translateX(-50%) scale(.9);text-align:center;background:#10151ce6;border:2px solid #ffd23f;border-radius:16px;padding:12px 26px;opacity:0;transition:opacity .25s,transform .25s}
+      .hud .cluster{position:absolute;left:20px;bottom:20px;display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+      .hud .info b{font-weight:700}
+      .hud .info b::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--car,#fff);box-shadow:0 0 0 2px #0006}
+      .hud .toast{position:absolute;top:16px;left:50%;transform:translateX(-50%) scale(.9);text-align:center;background:#10151ce6;border:2px solid #ffd23f;border-radius:16px;padding:12px 26px;opacity:0;transition:opacity .25s,transform .25s}
       .hud .toast.show{opacity:1;transform:translateX(-50%) scale(1)}
       .hud .toast b{display:block;font-size:24px;color:#ffd23f}
       .hud .toast span{font-size:14px;opacity:.9}
-      .hud .nitro{position:absolute;left:20px;bottom:128px;width:150px;height:10px;border-radius:999px;background:#0008;border:1px solid #fff4;overflow:hidden}
+      .hud .nitro{position:relative;width:150px;height:10px;border-radius:999px;background:#0008;border:1px solid #fff4;overflow:hidden}
       .hud .nitro i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff7a1a,#ffd23f);transform-origin:left;transition:background .2s}
       .hud .nitro.low i{background:#e0412f}
       .hud .nitro.team i{background:linear-gradient(90deg,#2bb3ff,#7ef0d8)}
       .hud .nitro.team.run i{background:linear-gradient(90deg,#7ef0d8,#e6fff8)}
-      .hud .signal{position:absolute;left:20px;bottom:166px;display:none;align-items:flex-end;gap:8px;font-size:11px;font-weight:600;letter-spacing:.04em}
+      .hud .signal{position:relative;display:none;align-items:flex-end;gap:8px;font-size:11px;font-weight:600;letter-spacing:.04em}
       .hud .signal .bars{display:flex;align-items:flex-end;gap:2px;height:18px}
       .hud .signal .bars i{display:block;width:5px;border-radius:1px;background:#fff3}
       .hud .signal .bars i.on{background:var(--sc,#6dff9e)}
@@ -60,14 +58,14 @@ export class Hud {
       .hud .signal.lost{--sc:#ff5a4d}
       .hud .signal.lost .txt{animation:sigblink .8s steps(2) infinite}
       @keyframes sigblink{50%{opacity:.35}}
-      .hud .gear{position:absolute;left:20px;bottom:190px;display:none;font-size:11px;font-weight:700;letter-spacing:.05em;background:#000a;padding:3px 10px;border-radius:999px;border:1px solid #fff4}
+      .hud .gear{position:relative;display:none;font-size:11px;font-weight:700;letter-spacing:.05em;background:#000a;padding:3px 10px;border-radius:999px;border:1px solid #fff4}
       .hud .gear.low{border-color:#ffd23f;color:#ffd23f}
       .hud .stuck{position:absolute;top:22%;left:50%;transform:translateX(-50%);display:none;font-size:20px;font-weight:700;text-align:center;background:#3b2412e6;border:2px solid #c9964f;color:#ffd9a0;border-radius:14px;padding:8px 20px;max-width:80vw}
-      .hud .teamlinks{position:absolute;left:20px;bottom:216px;display:none;flex-direction:column;gap:2px;font-size:11px;font-weight:600}
+      .hud .teamlinks{position:relative;display:none;flex-direction:column;gap:2px;font-size:11px;font-weight:600}
       .hud .teamlinks span{background:#000a;padding:2px 9px;border-radius:999px;border:1px solid #fff3;width:max-content}
       .hud .teamlinks span.weak{border-color:#ffc247;color:#ffc247}
       .hud .teamlinks span.lost{border-color:#ff5a4d;color:#ff5a4d;animation:sigblink .8s steps(2) infinite}
-      .hud .nitrolabel{position:absolute;left:20px;bottom:142px;font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.9;display:none}
+      .hud .nitrolabel{position:relative;font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.9;display:none}
       .hud .nitro.run i{background:linear-gradient(90deg,#ffd23f,#fff3b0)}
       .hud .prompt{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);font-size:15px;font-weight:600;background:#000a;padding:7px 16px;border-radius:999px;display:none}
       .hud .sound{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-size:13px;opacity:.85;background:#0006;padding:5px 12px;border-radius:999px}
@@ -77,8 +75,6 @@ export class Hud {
     this.speed.className = 'speed';
     this.info.className = 'info';
     this.banner.className = 'banner';
-    this.cars.className = 'cars';
-    this.fps.className = 'fps';
     this.sound.className = 'sound';
     this.prompt.className = 'prompt';
     this.toastEl.className = 'toast';
@@ -100,17 +96,11 @@ export class Hud {
     });
     this.signalText.className = 'txt';
     this.signalBox.append(bars, this.signalText);
-    const help = document.createElement('div');
-    help.className = 'help';
-    help.innerHTML = 'W/S throttle &middot; A/D steer &middot; Space jump &middot; Shift nitro &middot; C handbrake<br>Q ping wheel &middot; V orbit camera &middot; 1 2 3 4 switch car (4 is the F1) &middot; H horn &middot; F hook plank &middot; G low range (Hauler, Relay) &middot; 5-9 and 0 toolbox slot, E drop, X pick up &middot; B Relay charges the battery &middot; Z Hauler winch &middot; T return plank &middot; M mute &middot; R reset (when flipped 10 s)';
-    CAR_ORDER.forEach((role) => {
-      const b = document.createElement('button');
-      b.dataset.role = role;
-      b.textContent = `${CAR_KEY_LABEL[role]}  ${labels?.[role] ?? CARS[role].label}`;
-      b.onclick = () => onPick(role);
-      this.cars.appendChild(b);
-    });
-    this.root.append(this.speed, this.info, this.banner, this.cars, help, this.fps, this.sound, this.prompt, this.toastEl, this.nitroBar, this.nitroLabel, this.signalBox, this.gearBox, this.teamBox, this.stuckBox);
+    // The car, bottom left, as one stack: whatever is hidden leaves no gap.
+    const cluster = document.createElement('div');
+    cluster.className = 'cluster';
+    cluster.append(this.teamBox, this.gearBox, this.signalBox, this.nitroLabel, this.nitroBar, this.info, this.speed);
+    this.root.append(cluster, this.banner, this.sound, this.prompt, this.toastEl, this.stuckBox);
     document.body.appendChild(this.root);
   }
 
@@ -199,27 +189,29 @@ export class Hud {
     this.sound.textContent = state === 'locked' ? 'Press any key to turn on sound' : 'Sound off (M to turn on)';
   }
 
-  update(v: Vehicle, role: CarRole, dt: number, quality = ''): void {
+  update(v: Vehicle, role: CarRole): void {
     // Toy-scale numbers: show units/s * 3.6 so top speeds read like km/h.
     this.speed.innerHTML = `${Math.abs(v.speed * 3.6).toFixed(0)}<small>km/h</small>`;
-    this.info.textContent = `${SURFACE_NAMES[v.surface]}${v.grounded === 0 ? ' (airborne)' : ''}`;
+    // Which car you are in and the ground under it: the four car buttons used to say the first.
+    const car = this.labels?.[role] ?? CARS[role].label;
+    const info = `${car}|${SURFACE_NAMES[v.surface]}${v.grounded === 0 ? ' (airborne)' : ''}`;
+    if (info !== this.infoText) {
+      this.infoText = info;
+      const [name, ground] = info.split('|');
+      const b = document.createElement('b');
+      b.textContent = name!;
+      this.info.replaceChildren(b, ` · ${ground}`);
+      this.info.style.setProperty('--car', `#${CARS[role].color.toString(16).padStart(6, '0')}`);
+    }
     this.nitroFill.style.transform = `scaleX(${v.nitro.level.toFixed(3)})`;
     this.nitroBar.classList.toggle('run', v.nitro.active);
     this.nitroBar.classList.toggle('low', v.nitro.level < 0.2);
-    for (const b of this.cars.querySelectorAll('button')) b.classList.toggle('on', b.dataset.role === role);
     if (v.isFlipped) {
       const left = Math.ceil(v.resetSecondsLeft);
       this.banner.style.display = 'block';
       this.banner.textContent = this.rescueText ?? (left > 0 ? `Flipped. A teammate who drives up to you will flip you back, or reset in ${left}s (R)` : 'Press R to reset');
     } else {
       this.banner.style.display = 'none';
-    }
-    this.frames++;
-    this.acc += dt;
-    if (this.acc >= 0.5) {
-      this.fps.textContent = `${Math.round(this.frames / this.acc)} fps${quality ? ` · ${quality}` : ''}`;
-      this.frames = 0;
-      this.acc = 0;
     }
   }
 }

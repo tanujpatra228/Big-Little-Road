@@ -1,3 +1,4 @@
+import type { CarRole } from '../../shared/cars';
 import { ControlsSheet } from './controls-sheet';
 import { addMenuStyle, arrowNav, menuButton } from './menu-style';
 
@@ -8,8 +9,11 @@ export interface PauseActions {
   /** The test run or time trial's "back to the start", when there is one. */
   restart: (() => void) | null;
   invite(): void;
-  muted(): boolean;
-  toggleMute(): void;
+  /** The cars to switch between (with the key that does it), or null when the car cannot change (a class race). */
+  cars(): Array<{ role: CarRole; label: string; key: string; on: boolean }> | null;
+  pickCar(role: CarRole): void;
+  /** Fills the box the volume sliders live in. */
+  soundBox(host: HTMLElement): void;
   leave(): void;
   /** Told when the menu opens and closes, so the game can freeze or hold the car. */
   onChange(open: boolean): void;
@@ -20,6 +24,8 @@ export class PauseMenu {
   private readonly root = document.createElement('div');
   private readonly list = document.createElement('div');
   private readonly sub = document.createElement('p');
+  private readonly carRow = document.createElement('div');
+  private readonly sound = document.createElement('div');
   private readonly controls = new ControlsSheet();
   private openNow = false;
 
@@ -30,7 +36,7 @@ export class PauseMenu {
     this.root.style.cssText += ';align-items:center;justify-content:center;display:none';
     const panel = document.createElement('div');
     panel.className = 'mpanel';
-    panel.style.cssText = 'width:min(340px,calc(100vw - 32px))';
+    panel.style.cssText = 'width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto';
     const h = document.createElement('h2');
     h.className = 'mh';
     h.textContent = 'Paused';
@@ -38,7 +44,10 @@ export class PauseMenu {
     this.sub.style.margin = '-8px 0 14px';
     this.list.className = 'mbtns';
     this.list.style.minWidth = '0';
-    panel.append(h, this.sub, this.list);
+    this.carRow.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px';
+    this.sound.style.cssText = 'display:none;margin-top:10px';
+    a.soundBox(this.sound);
+    panel.append(h, this.sub, this.carRow, this.list, this.sound);
     this.root.appendChild(panel);
     arrowNav(this.root);
     this.root.addEventListener('pointerdown', (e) => {
@@ -46,7 +55,7 @@ export class PauseMenu {
     });
     addEventListener('keydown', (e) => {
       if (e.code !== 'Escape' || e.repeat) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if ((e.target instanceof HTMLInputElement && e.target.type !== 'range') || e.target instanceof HTMLSelectElement) return;
       e.preventDefault();
       if (this.openNow) this.close();
       else this.open();
@@ -72,6 +81,7 @@ export class PauseMenu {
     this.controls.close();
     this.openNow = false;
     this.root.style.display = 'none';
+    this.sound.style.display = 'none';
     (document.activeElement as HTMLElement | null)?.blur?.();
     this.a.onChange(false);
   }
@@ -94,12 +104,35 @@ export class PauseMenu {
       else this.close();
     }));
     b.push(menuButton('Controls', null, () => this.controls.open(() => this.list.querySelector<HTMLButtonElement>('button')?.focus())));
-    b.push(menuButton(a.muted() ? 'Sound: off' : 'Sound: on', 'M also mutes', () => {
-      a.toggleMute();
-      this.render();
-      this.list.querySelectorAll('button')[b.length - 2]?.focus();
+    b.push(menuButton('Sound', 'Volume and mute', () => {
+      this.sound.style.display = this.sound.style.display === 'none' ? 'block' : 'none';
     }));
     b.push(menuButton(online ? 'Leave the room' : 'Main menu', online ? 'Back to the main menu' : null, () => a.leave()));
     this.list.replaceChildren(...b);
+    this.renderCars();
+  }
+
+  private renderCars(): void {
+    const cars = this.a.cars();
+    this.carRow.style.display = cars ? 'grid' : 'none';
+    this.carRow.replaceChildren(
+      ...(cars ?? []).map((c) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = c.on ? 'mbtn primary' : 'mbtn';
+        btn.style.cssText = 'padding:9px 6px;text-align:center;font-size:13px';
+        btn.textContent = c.label;
+        const k = document.createElement('small');
+        k.textContent = c.key;
+        btn.appendChild(k);
+        btn.title = `Change to the ${c.label} (${c.key})`;
+        btn.addEventListener('click', () => {
+          this.a.pickCar(c.role);
+          this.renderCars();
+          btn.focus();
+        });
+        return btn;
+      }),
+    );
   }
 }

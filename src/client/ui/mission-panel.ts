@@ -21,7 +21,7 @@ export class MissionPanel {
   constructor() {
     const css = document.createElement('style');
     css.textContent = `
-      .mission{position:fixed;left:14px;top:58px;width:268px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none;pointer-events:none}
+      .mission{position:fixed;left:14px;top:14px;width:268px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none;pointer-events:none}
       .mission.on{display:block}
       .mission .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;margin-bottom:6px}
       .mission .head .clock{font:600 13px ui-monospace,Menlo,Consolas,monospace;opacity:.9}
