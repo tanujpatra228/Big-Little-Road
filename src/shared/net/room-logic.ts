@@ -11,7 +11,7 @@ import { raceFromCode } from '../custom-race';
 import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
 import { buildTrack } from '../track-build';
 import { decodeDrawing } from '../track-share';
-import { DROP_REACH, PICKUP_RANGE, REFUSALS, dropItem, newTools, pickUp, toWire, type Tools } from '../toolbox';
+import { DROP_REACH, ITEM_KINDS, ITEMS, PICKUP_RANGE, REFUSALS, dropItem, newTools, pickUp, restoreTools, toWire, toolsFor, type Tools } from '../toolbox';
 
 /**
  * All room rules in one pure state machine: no sockets, no timers, no clock of its own.
@@ -113,7 +113,7 @@ export class RoomLogic {
     room.race = race && room.raceDef(race.id) && Array.isArray(race.racers) ? { ...race, racers: race.racers.map((r) => ({ ...r, adjMs: r.adjMs ?? 0, adjAt: r.adjAt ?? 0, switchAt: r.switchAt ?? null })) } : null;
     room.props = PropsLogic.restore(props);
     room.rules = { signal: !!rules.signal };
-    room.tools = tools && Array.isArray(tools.slots) && Array.isArray(tools.placed) ? { slots: [...tools.slots], placed: tools.placed.map((p) => ({ ...p })), next: tools.next } : newTools();
+    room.tools = restoreTools(tools);
     const live = new Set(liveConns);
     for (const p of saved) {
       if (!live.has(p.conn)) continue; // their socket died while we slept
@@ -164,7 +164,7 @@ export class RoomLogic {
   }
 
   saveTools(): Tools {
-    return { slots: [...this.tools.slots], placed: this.tools.placed.map((p) => ({ ...p })), next: this.tools.next };
+    return { stock: { ...this.tools.stock }, placed: this.tools.placed.map((p) => ({ ...p })), next: this.tools.next };
   }
 
   saveRules(): RoomRules {
@@ -516,7 +516,10 @@ export class RoomLogic {
       if (Math.abs(x) > reach || Math.abs(z) > reach) return refuse('That is outside the map.');
       // A drop must be near the car that makes it (checked when the room knows where the car is).
       if (p.pos && Math.hypot(p.pos.x - x, p.pos.z - z) > DROP_REACH) return refuse('That is too far from your car.');
-      const r = dropItem(this.tools, msg.slot, { x, z, yaw: msg.yaw / 1000 }, p.id);
+      const kind = ITEM_KINDS.find((k) => ITEMS[k].letter === msg.kind);
+      if (!kind) return refuse(REFUSALS['bad-kind']);
+      if (!toolsFor(this.missionDef()?.tools).includes(kind)) return refuse(REFUSALS['not-offered']);
+      const r = dropItem(this.tools, kind, { x, z, yaw: msg.yaw / 1000 }, p.id);
       if ('error' in r) return refuse(REFUSALS[r.error]);
       this.tools = r.tools;
       return { out: [this.toolsOut('drop', p.id, r.placed.kind)], close: [] };

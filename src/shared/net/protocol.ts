@@ -99,8 +99,8 @@ export type ClientMsg =
   | { type: 'race'; op: 'reset' }
   /** Change car in a mixed race (the room checks the cooldown). */
   | { type: 'race'; op: 'car'; role: CarRole }
-  /** The crew toolbox: drop what is in a slot at x, z (cm) facing yaw (mrad), or pick up a placed item. */
-  | { type: 'tool'; op: 'drop'; slot: number; x: number; z: number; yaw: number }
+  /** The crew tools: drop one of a kind (a letter from ITEMS) at x, z (cm) facing yaw (mrad), or pick up a placed item. */
+  | { type: 'tool'; op: 'drop'; kind: string; x: number; z: number; yaw: number }
   | { type: 'tool'; op: 'pickup'; id: string }
   /** Change the room's map. Everyone is told, and reloads into it. */
   | { type: 'map'; id: string }
@@ -246,8 +246,8 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
     case 'tool': {
       if (m.op === 'pickup') return typeof m.id === 'string' && /^[a-z0-9]{1,12}$/.test(m.id) ? { type: 'tool', op: 'pickup', id: m.id } : null;
       if (m.op === 'drop') {
-        if (!isInt(m.slot, 0, 5) || !isInt(m.x, -POS_LIMIT_CM, POS_LIMIT_CM) || !isInt(m.z, -POS_LIMIT_CM, POS_LIMIT_CM) || !isInt(m.yaw, -7000, 7000)) return null;
-        return { type: 'tool', op: 'drop', slot: m.slot, x: m.x, z: m.z, yaw: m.yaw };
+        if (typeof m.kind !== 'string' || !/^[a-z]$/.test(m.kind) || !isInt(m.x, -POS_LIMIT_CM, POS_LIMIT_CM) || !isInt(m.z, -POS_LIMIT_CM, POS_LIMIT_CM) || !isInt(m.yaw, -7000, 7000)) return null;
+        return { type: 'tool', op: 'drop', kind: m.kind, x: m.x, z: m.z, yaw: m.yaw };
       }
       return null;
     }

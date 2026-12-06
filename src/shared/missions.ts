@@ -48,11 +48,12 @@ export const MISSIONS: readonly MissionDef[] = [
     parSeconds: 360,
     celebrate: 'dead-car',
     rules: { signal: true },
+    tools: ['beacon'],
     stages: [
       {
         id: 'link',
         title: 'Run a radio link',
-        objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage to the lost car, far out to the north east: put beacons down (5-9 or 0 pick, E drop) and park a Relay truck as a link' }],
+        objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage to the lost car, far out to the north east: press E to drop a beacon (you have two, X picks one back up) and park a Relay truck as a link' }],
       },
       {
         id: 'reach',
@@ -73,6 +74,7 @@ export const MISSIONS: readonly MissionDef[] = [
     minPlayers: 2,
     parSeconds: 300,
     celebrate: 'mud-shore',
+    tools: ['stake'],
     stages: [
       {
         id: 'sink',
@@ -82,7 +84,7 @@ export const MISSIONS: readonly MissionDef[] = [
       {
         id: 'hook',
         title: 'Hook the winch',
-        objectives: [{ id: 'winch-on', kind: 'flag', text: 'The Hauler (key 2) parks on firm ground within 25 m and hooks the stuck car (Z)' }],
+        objectives: [{ id: 'winch-on', kind: 'flag', text: 'The Hauler (key 2) parks on firm ground within 25 m and hooks the stuck car (Z). A stake (E to drop, X to pick up) gives it something firm to pull on' }],
       },
       {
         id: 'free',

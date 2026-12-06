@@ -553,43 +553,44 @@ describe('the crew toolbox in the room', () => {
     return room;
   };
   const tools = (r: Result, conn = 'c2'): Extract<ServerMsg, { type: 'tools' }>[] => to(r, conn).filter((m): m is Extract<ServerMsg, { type: 'tools' }> => m.type === 'tools');
-  const drop = (slot: number, x = 300, z = 400): ClientMsg => ({ type: 'tool', op: 'drop', slot, x, z, yaw: 500 });
+  const drop = (kind: 'b' | 's', x = 300, z = 400): ClientMsg => ({ type: 'tool', op: 'drop', kind, x, z, yaw: 500 });
 
-  it('a new player is welcomed with the box and the yard', () => {
+  it('a new player is welcomed with the stock and the yard', () => {
     const room = two();
-    room.message('c1', drop(0), 10);
+    room.message('c1', drop('b'), 10);
     const r = room.hello('c3', hello('Cy', 'key-cccccccc', 'relay'), 20);
     const w = to(r, 'c3').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
-    expect(w.tools?.s).toBe('-bsscc');
+    expect(w.tools?.s).toBe('b1s2');
     expect(w.tools?.p).toHaveLength(1);
   });
 
   it('a drop is told to everyone, including the one who dropped it', () => {
     const room = two();
-    const r = room.message('c1', drop(0), 10);
+    const r = room.message('c1', drop('b'), 10);
     for (const conn of ['c1', 'c2']) {
       const t = tools(r, conn);
       expect(t).toHaveLength(1);
       expect(t[0]).toMatchObject({ event: 'drop', by: 'p1', kind: 'beacon' });
       expect(t[0]!.tools.p[0]).toMatchObject({ k: 'b', x: 300, z: 400, b: 'p1' });
-      expect(t[0]!.tools.s[0]).toBe('-');
+      expect(t[0]!.tools.s).toBe('b1s2');
     }
   });
 
-  it('another player can pick it up into the box', () => {
+  it('another player can pick it up back into the stock', () => {
     const room = two();
-    room.message('c1', drop(0), 10);
+    room.message('c1', drop('b'), 10);
     const id = room.tools.placed[0]!.id;
     const r = room.message('c2', { type: 'tool', op: 'pickup', id }, 20);
     expect(tools(r, 'c1')[0]).toMatchObject({ event: 'pickup', by: 'p2', kind: 'beacon' });
     expect(room.tools.placed).toHaveLength(0);
-    expect(room.tools.slots[0]).toBe('beacon');
+    expect(room.tools.stock.beacon).toBe(2);
   });
 
-  it('refuses, to the sender only, an empty slot, a missing item and a full yard', () => {
+  it('refuses, to the sender only, a kind that has run out and a missing item', () => {
     const room = two();
-    room.message('c1', drop(0), 10);
-    let r = room.message('c2', drop(0), 11);
+    room.message('c1', drop('b'), 10);
+    room.message('c1', drop('b'), 10);
+    let r = room.message('c2', drop('b'), 11);
     expect(tools(r, 'c2')[0]).toMatchObject({ event: 'refused' });
     expect(to(r, 'c1').filter((m) => m.type === 'tools')).toHaveLength(0);
     r = room.message('c2', { type: 'tool', op: 'pickup', id: 'o99' }, 12);
@@ -599,16 +600,16 @@ describe('the crew toolbox in the room', () => {
   it('a drop far from the car is refused once the room knows where the car is', () => {
     const room = two();
     room.message('c1', { ...pose, x: 0, z: 0 }, 5);
-    const r = room.message('c1', drop(0, 5000, 5000), 10);
+    const r = room.message('c1', drop('b', 5000, 5000), 10);
     expect(tools(r, 'c1')[0]).toMatchObject({ event: 'refused' });
     expect(room.tools.placed).toHaveLength(0);
-    const near = room.message('c1', drop(0, 200, 100), 11);
+    const near = room.message('c1', drop('b', 200, 100), 11);
     expect(tools(near, 'c1')[0]).toMatchObject({ event: 'drop' });
   });
 
   it('picking up from across the yard is refused, nearby is fine', () => {
     const room = two();
-    room.message('c1', drop(0, 200, 0), 10);
+    room.message('c1', drop('b', 200, 0), 10);
     const id = room.tools.placed[0]!.id;
     room.message('c2', { ...pose, x: 6000, z: 0 }, 11);
     expect(tools(room.message('c2', { type: 'tool', op: 'pickup', id }, 12), 'c2')[0]).toMatchObject({ event: 'refused' });
@@ -616,28 +617,42 @@ describe('the crew toolbox in the room', () => {
     expect(tools(room.message('c2', { type: 'tool', op: 'pickup', id }, 14), 'c2')[0]).toMatchObject({ event: 'pickup' });
   });
 
+  it('a mission that offers only some tools refuses the others', () => {
+    const room = two();
+    room.message('c1', { type: 'mission', op: 'start', id: 'deadsignal' }, 5);
+    const stake = tools(room.message('c1', drop('s'), 10), 'c1')[0]!;
+    expect(stake).toMatchObject({ event: 'refused' });
+    expect(tools(room.message('c1', drop('b'), 11), 'c1')[0]).toMatchObject({ event: 'drop' });
+  });
+
+  it('an unknown tool letter is refused', () => {
+    const room = two();
+    const r = room.message('c1', { type: 'tool', op: 'drop', kind: 'q', x: 300, z: 400, yaw: 0 }, 10);
+    expect(tools(r, 'c1')[0]).toMatchObject({ event: 'refused' });
+  });
+
   it('refuses a drop outside the yard', () => {
     const room = two();
-    const r = room.message('c1', drop(0, 9500, 0), 10);
+    const r = room.message('c1', drop('b', 9500, 0), 10);
     expect(tools(r, 'c1')[0]).toMatchObject({ event: 'refused' });
   });
 
   it('starting a mission gives a full box and an empty yard', () => {
     const room = two();
-    room.message('c1', drop(0), 10);
+    room.message('c1', drop('b'), 10);
     const r = room.message('c1', { type: 'mission', op: 'start', id: 'tutorial' }, 20);
     expect(tools(r, 'c2')[0]).toMatchObject({ event: 'reset' });
     expect(room.tools.placed).toHaveLength(0);
-    expect(room.tools.slots.every(Boolean)).toBe(true);
+    expect(room.tools.stock).toEqual({ beacon: 2, stake: 2 });
   });
 
   it('survives a hibernation with the players still there', () => {
     const room = two();
-    room.message('c1', drop(0), 10);
-    room.message('c1', drop(2), 11);
+    room.message('c1', drop('b'), 10);
+    room.message('c1', drop('s'), 11);
     const back = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 100, room.saveProps(), room.saveRules(), room.saveMission(), room.saveTools());
     expect(back.tools.placed).toHaveLength(2);
-    expect(back.tools.slots).toEqual(room.tools.slots);
+    expect(back.tools.stock).toEqual(room.tools.stock);
     expect(back.tools.next).toBe(room.tools.next);
     const r = back.message('c2', { type: 'tool', op: 'pickup', id: back.tools.placed[0]!.id }, 101);
     expect(tools(r, 'c1')[0]).toMatchObject({ event: 'pickup' });
@@ -645,12 +660,12 @@ describe('the crew toolbox in the room', () => {
 
   it('an empty room hands the next group a fresh box', () => {
     const room = two();
-    room.message('c1', drop(0), 10);
+    room.message('c1', drop('b'), 10);
     room.close('c1', 20);
     room.close('c2', 21);
     expect(room.tools.placed).toHaveLength(0);
-    expect(room.tools.slots.every(Boolean)).toBe(true);
-    const back = RoomLogic.restore('ABCD', [], [], 200, [], { signal: false }, null, { slots: [null, null, null, null, null, null], placed: [{ id: 'o1', kind: 'cone', x: 1, z: 1, yaw: 0, by: 'p1' }], next: 2 });
+    expect(room.tools.stock).toEqual({ beacon: 2, stake: 2 });
+    const back = RoomLogic.restore('ABCD', [], [], 200, [], { signal: false }, null, { slots: [null, null], placed: [{ id: 'o1', kind: 'cone', x: 1, z: 1, yaw: 0, by: 'p1' }], next: 2 } as never);
     expect(back.tools.placed).toHaveLength(0);
   });
 });
@@ -743,7 +758,7 @@ describe('the Hauler winch in the room', () => {
 
   it('can hook a stake that has been put down, and lets go when the stake is picked up', () => {
     const room = crew();
-    room.message('c2', { type: 'tool', op: 'drop', slot: 2, x: 500, z: 500, yaw: 0 }, 500); // a stake
+    room.message('c2', { type: 'tool', op: 'drop', kind: 's', x: 500, z: 500, yaw: 0 }, 500); // a stake
     const id = room.tools.placed[0]!.id;
     expect(winches(room.message('c1', { type: 'winch', op: 'start', target: id }, 1000), 'c2')[0]).toMatchObject({ on: true, target: id });
     const r = room.message('c2', { type: 'tool', op: 'pickup', id }, 2000);
@@ -753,7 +768,7 @@ describe('the Hauler winch in the room', () => {
 
   it('a beacon is not an anchor', () => {
     const room = crew();
-    room.message('c2', { type: 'tool', op: 'drop', slot: 0, x: 500, z: 500, yaw: 0 }, 500); // a beacon
+    room.message('c2', { type: 'tool', op: 'drop', kind: 'b', x: 500, z: 500, yaw: 0 }, 500); // a beacon
     const r = room.message('c1', { type: 'winch', op: 'start', target: room.tools.placed[0]!.id }, 1000);
     expect(winches(r, 'c1')[0]).toMatchObject({ on: false });
   });
@@ -841,12 +856,12 @@ describe('the room map', () => {
   it('a new place starts clean: no radio rule, a full box, the plank where it starts', () => {
     const room = two();
     room.message('c1', { type: 'rules', signal: true }, 50);
-    room.message('c1', { type: 'tool', op: 'drop', slot: 0, x: 300, z: 300, yaw: 0 }, 60);
+    room.message('c1', { type: 'tool', op: 'drop', kind: 'b', x: 300, z: 300, yaw: 0 }, 60);
     room.message('c1', { type: 'attach', prop: 'plank1', end: 0 }, 70);
     room.message('c1', { type: 'map', id: 'field' }, 100);
     expect(room.rules.signal).toBe(false);
     expect(room.tools.placed).toHaveLength(0);
-    expect(room.tools.slots.every(Boolean)).toBe(true);
+    expect(room.tools.stock).toEqual({ beacon: 2, stake: 2 });
     expect(room.props.holding('p1')).toBeNull();
     expect(room.mission).toBeNull();
   });
@@ -864,9 +879,9 @@ describe('the room map', () => {
   it('the toolbox reaches the whole of a big map but not beyond it', () => {
     const room = two();
     room.message('c1', { type: 'map', id: 'field' }, 100);
-    const far = room.message('c1', { type: 'tool', op: 'drop', slot: 0, x: 20000, z: 0, yaw: 0 }, 200);
+    const far = room.message('c1', { type: 'tool', op: 'drop', kind: 'b', x: 20000, z: 0, yaw: 0 }, 200);
     expect(to(far, 'c1').some((m) => m.type === 'tools' && m.event === 'drop')).toBe(true); // 200 m out is inside a 450 m map
-    const out = room.message('c1', { type: 'tool', op: 'drop', slot: 1, x: 23000, z: 0, yaw: 0 }, 300);
+    const out = room.message('c1', { type: 'tool', op: 'drop', kind: 'b', x: 23000, z: 0, yaw: 0 }, 300);
     expect(to(out, 'c1').some((m) => m.type === 'tools' && m.event === 'refused')).toBe(true);
   });
 

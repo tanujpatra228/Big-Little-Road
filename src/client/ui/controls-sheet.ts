@@ -32,11 +32,11 @@ export const CONTROL_GROUPS: ReadonlyArray<{ title: string; keys: ReadonlyArray<
     ],
   },
   {
-    title: 'Toolbox',
+    title: 'Tools',
     keys: [
-      ['5 to 0', 'Pick a slot'],
-      ['E', 'Drop it'],
-      ['X', 'Pick up'],
+      ['5, 6', 'Choose a tool (when there are two)'],
+      ['E', 'Drop one'],
+      ['X', 'Pick it back up'],
     ],
   },
   {

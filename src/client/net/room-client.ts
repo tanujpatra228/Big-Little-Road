@@ -284,9 +284,9 @@ export class RoomClient {
     this.send(encode({ type: 'lobby', ...m }));
   }
 
-  sendTool(m: { op: 'drop'; slot: number; x: number; z: number; yaw: number } | { op: 'pickup'; id: string }): void {
+  sendTool(m: { op: 'drop'; kind: string; x: number; z: number; yaw: number } | { op: 'pickup'; id: string }): void {
     if (m.op === 'pickup') this.send(encode({ type: 'tool', op: 'pickup', id: m.id }));
-    else this.send(encode({ type: 'tool', op: 'drop', slot: m.slot, x: Math.round(m.x * 100), z: Math.round(m.z * 100), yaw: Math.round(m.yaw * 1000) }));
+    else this.send(encode({ type: 'tool', op: 'drop', kind: m.kind, x: Math.round(m.x * 100), z: Math.round(m.z * 100), yaw: Math.round(m.yaw * 1000) }));
   }
 
   sendMap(id: string): void {

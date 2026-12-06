@@ -62,9 +62,9 @@ import { EffectsController } from './game/effects';
 import { MudController } from './game/mud';
 import { DEAD_CAR } from '../shared/goals';
 import { PlacedObjects } from './render/placed-objects';
-import { ToolboxBar } from './ui/toolbox-bar';
+import { ToolTiles } from './ui/tool-tiles';
 import { hasLowRange } from '../shared/gear';
-import { TOOL_KEYS, TOOL_KEY_LABELS } from '../shared/toolbox';
+import { TOOL_KEYS } from '../shared/toolbox';
 import { nextPoseDelay } from '../shared/net/pose';
 import { ROOM_CODE, type LobbyInfo, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
@@ -639,7 +639,7 @@ async function boot(): Promise<void> {
     audio,
     onChange: () => placedObjects.sync(toolsCtl.placed),
   });
-  const toolbar = new ToolboxBar((slot) => toolsCtl.select(slot), (slot) => TOOL_KEY_LABELS[slot] ?? '');
+  const toolTiles = new ToolTiles((i) => toolsCtl.select(i));
   const missionPanel = new MissionPanel();
   const teamMarkers = new TeamMarkers();
   const racePanel = new RacePanel(() => raceCtl.abort());
@@ -1059,7 +1059,8 @@ async function boot(): Promise<void> {
     hud.setStuck(mud.banner);
     deadSignal.update(missions.info?.id === 'deadsignal', missions.info?.id === 'deadsignal' && missions.info.status === 'complete', frame);
     hud.setTeamLinks(signal.team());
-    toolbar.update(toolsCtl.tools.slots, toolsCtl.selected);
+    toolsCtl.setOffered(missions.def?.tools);
+    toolTiles.update(toolsCtl.offered, toolsCtl.tools.stock, toolsCtl.selected, map.features.missions || net.status === 'on');
     placedObjects.update(frame);
     hud.setGear(hasLowRange(role) ? (vehicle.gear === 'low' ? 'LOW RANGE (G)' : 'HIGH RANGE (G for low)') : null, vehicle.gear === 'low');
 
@@ -1142,7 +1143,6 @@ async function boot(): Promise<void> {
     hud.update(vehicle, role);
     panel.setDriving(Math.abs(vehicle.speed) > 1.5);
     hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped });
-    toolbar.setVisible(map.features.missions || net.status === 'on');
     carBar.update(role, now);
     grass.update(now / 1000, camera);
     const submitStart = performance.now();

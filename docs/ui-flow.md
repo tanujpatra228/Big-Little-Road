@@ -179,7 +179,7 @@ Grouped and illustrated, with the current car's keys first:
 - **Driving:** W/S, A/D, Space jump, Shift nitro, C handbrake, R reset
 - **Your car:** G low range (Hauler, Relay), B charge (Relay), Z winch (Hauler)
 - **Team:** Q ping wheel, H horn, F hook plank, T return plank
-- **Toolbox:** 5 to 0 pick a slot, E drop, X pick up
+- **Tools:** 5 and 6 choose a kind (when two are on offer), E drop, X pick up
 - **Camera and system:** V orbit camera, M mute, Esc menu, Tab scoreboard
 
 ## 5. How it is built

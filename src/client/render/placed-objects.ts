@@ -6,18 +6,13 @@ import type { Terrain } from '../../shared/terrain';
 /** A small procedural model for each kind of placed item. Geometry and materials are shared. */
 function makeShared() {
   const wood = new THREE.MeshStandardMaterial({ color: 0xa87b45, roughness: 0.9 });
-  const orange = new THREE.MeshStandardMaterial({ color: ITEMS.cone.color, roughness: 0.6 });
-  const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.6 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 });
   const bulb = new THREE.MeshBasicMaterial({ color: ITEMS.beacon.color, toneMapped: false, fog: false });
   const halo = new THREE.MeshBasicMaterial({ color: ITEMS.beacon.color, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
   return {
-    wood, orange, white, metal, bulb, halo,
+    wood, metal, bulb, halo,
     stake: new THREE.CylinderGeometry(0.07, 0.04, 1.0, 8).translate(0, 0.5, 0),
     stakeCap: new THREE.TorusGeometry(0.1, 0.03, 6, 12).rotateX(Math.PI / 2).translate(0, 0.9, 0),
-    coneBody: new THREE.ConeGeometry(0.24, 0.55, 12).translate(0, 0.275, 0),
-    coneBase: new THREE.BoxGeometry(0.5, 0.04, 0.5).translate(0, 0.02, 0),
-    coneStripe: new THREE.CylinderGeometry(0.135, 0.17, 0.09, 12, 1, true).translate(0, 0.26, 0),
     pole: new THREE.CylinderGeometry(0.04, 0.07, 2.0, 8).translate(0, 1.0, 0),
     bulbGeo: new THREE.SphereGeometry(0.15, 12, 8).translate(0, 2.1, 0),
     haloGeo: new THREE.RingGeometry(0.5, 0.65, 32).rotateX(-Math.PI / 2).translate(0, 0.06, 0),
@@ -38,10 +33,6 @@ function build(kind: ItemKind, s: Shared): THREE.Group {
   if (kind === 'stake') {
     add(s.stake, s.wood);
     add(s.stakeCap, s.metal);
-  } else if (kind === 'cone') {
-    add(s.coneBase, s.orange);
-    add(s.coneBody, s.orange);
-    add(s.coneStripe, s.white);
   } else {
     add(s.foot, s.metal);
     add(s.pole, s.metal);

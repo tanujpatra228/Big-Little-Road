@@ -10,6 +10,7 @@
  * Players report what they see; the runtime keeps the books, from whatever clock it is given.
  */
 import type { CarRole } from './cars';
+import type { ItemKind } from './toolbox';
 import type { RoomRules } from './net/protocol';
 
 export type Objective =
@@ -30,6 +31,8 @@ export interface MissionDef {
   minPlayers: number;
   /** Rules the mission needs while it runs (restored afterwards), for example radio range. */
   rules?: Partial<RoomRules>;
+  /** The tools the crew gets, shown as counters; every tool when left out. */
+  tools?: ItemKind[];
   /** Finish within this many seconds for the time star. */
   parSeconds: number;
   /** A goal id from goals.ts whose fireworks play when the mission is done. */

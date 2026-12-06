@@ -11,7 +11,7 @@ import { speedwayTrack } from './lap-tracks';
 import { steadyCircle } from './turn-sim';
 import { ENGINE_PROFILES } from '../src/shared/audio-model';
 import { isRole } from '../src/shared/net/protocol';
-import { SLOTS, TOOL_KEYS, TOOL_KEY_LABELS } from '../src/shared/toolbox';
+import { TOOL_KEYS, TOOL_KEY_LABELS } from '../src/shared/toolbox';
 
 beforeAll(initRapier);
 
@@ -56,12 +56,11 @@ describe('the F1 car', () => {
   it('is a real car everywhere the others are: its own engine, key, wire role and par laps', () => {
     expect(ENGINE_PROFILES.f1.minHz).toBeGreaterThan(ENGINE_PROFILES.scout.minHz); // a higher voice
     expect(carForKey(DEFAULT_CAR_ORDER, 'Digit4')).toBe('f1');
-    // No key does two jobs: the four car keys and the six toolbox keys are all different.
+    // No key does two jobs: the four car keys and the two tool keys are all different.
     const keys = [...DEFAULT_CAR_ORDER.map((_, i) => slotKey(i)), ...TOOL_KEYS];
-    expect(keys).toHaveLength(10);
-    expect(new Set(keys).size).toBe(10);
-    expect(TOOL_KEYS).toHaveLength(SLOTS);
-    expect(TOOL_KEY_LABELS).toHaveLength(SLOTS);
+    expect(keys).toHaveLength(6);
+    expect(new Set(keys).size).toBe(6);
+    expect(TOOL_KEY_LABELS).toHaveLength(TOOL_KEYS.length);
     expect(isRole('f1')).toBe(true);
     for (const id of ['proving-loop', 'speedway', 'dirt']) {
       const def = raceById(id)!;

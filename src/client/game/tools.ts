@@ -1,7 +1,7 @@
 import type { RoomClient } from '../net/room-client';
 import type { Vehicle } from '../physics/vehicle';
 import type { ToolNotice } from '../../shared/net/protocol';
-import { ITEMS, PICKUP_RANGE, dropItem, dropSpot, fromWire, nearestPlaced, newTools, pickUp, toWire, REFUSALS, type ItemKind, type Placed, type Tools, type ToolsInfo } from '../../shared/toolbox';
+import { ITEMS, ITEM_KINDS, PICKUP_RANGE, dropItem, dropSpot, fromWire, nearestPlaced, newTools, pickUp, toWire, toolsFor, REFUSALS, type ItemKind, type Placed, type Tools, type ToolsInfo } from '../../shared/toolbox';
 import type { GameAudio } from '../audio/game-audio';
 
 export interface ToolsDeps {
@@ -21,7 +21,9 @@ export interface ToolsDeps {
  */
 export class ToolsController {
   tools: Tools = newTools();
-  selected = 0;
+  /** The kinds on offer now (a mission may offer only some), in key order. */
+  offered: readonly ItemKind[] = ITEM_KINDS;
+  private choice: ItemKind = 'beacon';
 
   constructor(private readonly d: ToolsDeps) {}
 
@@ -48,12 +50,23 @@ export class ToolsController {
   /** Left the room: back to a private box. */
   reset(): void {
     this.tools = newTools();
-    this.selected = 0;
+    this.choice = 'beacon';
     this.d.onChange();
   }
 
-  select(slot: number): void {
-    if (slot >= 0 && slot < this.tools.slots.length) this.selected = slot;
+  /** What E drops: the chosen kind if it is on offer, otherwise the first on offer. */
+  get selected(): ItemKind {
+    return this.offered.includes(this.choice) ? this.choice : (this.offered[0] ?? 'beacon');
+  }
+
+  /** The mission (or free roam) says which kinds are on offer. */
+  setOffered(kinds: readonly ItemKind[] | undefined): void {
+    this.offered = toolsFor(kinds);
+  }
+
+  /** A key: choose the kind at this place in the offer. With one kind on offer there is nothing to choose. */
+  select(index: number): void {
+    if (this.offered.length > 1 && index >= 0 && index < this.offered.length) this.choice = this.offered[index]!;
   }
 
   private car(): { x: number; z: number; yaw: number } {
@@ -63,14 +76,15 @@ export class ToolsController {
     return { x: t.x, z: t.z, yaw: Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z)) };
   }
 
-  /** E: put the selected item down in front of the car. */
+  /** E: put one of the selected kind down in front of the car. */
   drop(): void {
     const c = this.car();
     const at = dropSpot(c.x, c.z, c.yaw);
     if (this.online) {
-      this.d.net().sendTool({ op: 'drop', slot: this.selected, x: at.x, z: at.z, yaw: at.yaw });
+      this.d.net().sendTool({ op: 'drop', kind: ITEMS[this.selected].letter, x: at.x, z: at.z, yaw: at.yaw });
       return;
     }
+    if (!this.offered.includes(this.selected)) return;
     const r = dropItem(this.tools, this.selected, at, this.d.selfId());
     if ('error' in r) {
       this.d.toast('Cannot do that', REFUSALS[r.error], 2200);

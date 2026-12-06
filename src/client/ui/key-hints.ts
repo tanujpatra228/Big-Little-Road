@@ -105,10 +105,10 @@ export class KeyHints {
     this.used = parseUsed(raw);
     const css = document.createElement('style');
     css.textContent = `
-      .keyhints{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:10;pointer-events:none;font:600 13px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a}
-      .keyhints div{display:flex;align-items:center;gap:8px;background:#10151c99;padding:5px 10px 5px 6px;border-radius:999px;animation:khin .3s ease-out}
+      .keyhints{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;z-index:10;pointer-events:none;opacity:.8;font:600 11px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a}
+      .keyhints div{display:flex;align-items:center;gap:7px;background:#10151c99;padding:4px 9px 4px 5px;border-radius:999px;animation:khin .3s ease-out}
       .keyhints div.esc{opacity:.7;background:#10151c66}
-      .keyhints kbd{font:700 11px/1 ui-monospace,monospace;background:#ffffff26;border:1px solid #ffffff40;border-bottom-width:2px;border-radius:5px;padding:3px 6px}
+      .keyhints kbd{font:700 10px/1 ui-monospace,monospace;background:#ffffff26;border:1px solid #ffffff40;border-bottom-width:2px;border-radius:4px;padding:2px 5px}
       @keyframes khin{from{opacity:0;transform:translateX(10px)}}
     `;
     document.head.appendChild(css);

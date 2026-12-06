@@ -12,7 +12,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Car abilities](car-abilities.md): plan for drift, jump and nitro on all cars, with per-car tuning, guard rails, controls and order of work.
 - [Rescue, not reset](rescue.md): R puts a flipped car back on its wheels at once (a reset in a mission), and a teammate who drives up can roll it back over for free; why plain pushing was not enough.
 - [Mission runtime](missions.md): data-driven missions run by the room, persisted, with a shared checklist, clock and stars; every mission is for two players; the Tutorial (the Terrace) comes first.
-- [The crew toolbox](toolbox.md): a shared six-slot box and things to put down in the yard and pick up again; beacons and stakes get their jobs in the next steps.
+- [The crew toolbox](toolbox.md): a shared stock (a count per kind, only what the mission needs) and things to put down in the yard and pick up again; beacons and stakes get their jobs in the next steps.
 - [Dead Signal, beacons and the Relay's charge](dead-signal.md): a lost car out past the radio; beacons carry the signal, the Relay tops up the team battery and wakes the car.
 - [The winch, the mud trap and Mud Bog Rescue](winch-and-mud.md): the middle of the bog sinks cars, the Hauler's winch pulls them out and spends the team battery.
 - [Effects](effects.md): dust, sand, mud, splash and gravel per surface, tyre smoke, tyre marks, hop dust and the nitro trail; scaled by the quality ladder.
