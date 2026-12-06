@@ -8,6 +8,8 @@ import { missionById } from '../missions';
 import { canSwitch, carReset, gatePassed, phaseOf, racerLeft, startRace, switchCar as raceSwitchCar, toInfo as raceToInfo, type RaceInfo, type RaceState } from '../race-logic';
 import { raceById } from '../races';
 import { DEFAULT_MAP, mapById, parseMapId, type MapId } from '../maps';
+import { buildTrack } from '../track-build';
+import { decodeDrawing } from '../track-share';
 import { DROP_REACH, PICKUP_RANGE, REFUSALS, dropItem, newTools, pickUp, toWire, type Tools } from '../toolbox';
 
 /**
@@ -66,6 +68,8 @@ export class RoomLogic {
   race: RaceState | null = null;
   /** Which map the room is on. Saved with the room, so a room that slept wakes on the same ground. */
   map: MapId = DEFAULT_MAP;
+  /** The drawn track the room is on (its code, see track-share.ts), when the map is 'custom'. Saved with the room. */
+  track: string | null = null;
   /** The shared toolbox and what has been put down from it. Saved with the room. */
   tools: Tools = newTools();
   /** When each Relay last charged the battery (room clock, ms). Not saved: a slept room has cooled down. */
@@ -77,9 +81,14 @@ export class RoomLogic {
 
   constructor(readonly code: string) {}
 
-  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null, race: RaceState | null = null): RoomLogic {
+  static restore(code: string, saved: SavedPlayer[], liveConns: Iterable<string>, now: number, props: PropState[] = [], rules: RoomRules = { signal: false }, mission: MissionState | null = null, tools: Tools | null = null, map: string | null = null, race: RaceState | null = null, track: string | null = null): RoomLogic {
     const room = new RoomLogic(code);
     room.map = parseMapId(map);
+    // A room on a drawn track needs the track: without a good one it goes back to the default map.
+    if (room.map === 'custom') {
+      if (track && decodeDrawing(track)) room.track = track;
+      else room.map = DEFAULT_MAP;
+    }
     room.mission = mission && missionById(mission.id) ? mission : null;
     room.race = race && raceById(race.id) && Array.isArray(race.racers) ? { ...race, racers: race.racers.map((r) => ({ ...r, adjMs: r.adjMs ?? 0, adjAt: r.adjAt ?? 0, switchAt: r.switchAt ?? null })) } : null;
     room.props = PropsLogic.restore(props);
@@ -117,6 +126,10 @@ export class RoomLogic {
 
   saveMap(): string {
     return this.map;
+  }
+
+  saveTrack(): string | null {
+    return this.track;
   }
 
   saveTools(): Tools {
@@ -173,7 +186,7 @@ export class RoomLogic {
 
   private welcomeAndJoin(p: Player, conn: string, now: number): Out[] {
     return [
-      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map, race: this.raceInfo(now) } },
+      { to: { conn }, msg: { type: 'welcome', id: p.id, code: this.code, max: MAX_PLAYERS, players: [...this.players.values()].map((q) => this.info(q)), props: [...this.props.props.values()].map(toInfo), battery: toBatteryInfo(this.battery.snapshot(now)), rules: { ...this.rules }, mission: this.missionInfo(now), tools: toWire(this.tools), map: this.map, ...(this.track ? { track: this.track } : {}), race: this.raceInfo(now) } },
       { to: { except: conn }, msg: { type: 'join', player: this.info(p) } },
     ];
   }
@@ -238,6 +251,8 @@ export class RoomLogic {
         return this.toolMessage(conn, p, msg);
       case 'map':
         return this.mapMessage(conn, p, msg);
+      case 'track':
+        return this.trackMessage(conn, p, msg);
       case 'charge':
         return this.charge(conn, p, msg, now);
       case 'winch':
@@ -316,18 +331,40 @@ export class RoomLogic {
     const def = mapById(msg.id);
     const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'map', id: this.map, reason } }], close: [] });
     if (!def) return refuse('There is no such map.');
+    if (def.id === 'custom') return refuse('A drawn track is shared from the editor, not picked from the list.');
     if (def.id === this.map) return none();
     if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
     if (this.raceActive(this.lastNow)) return refuse('Finish or end the race first.');
     this.map = def.id;
+    this.track = null;
+    this.startFresh();
+    return { out: [{ to: 'all', msg: { type: 'map', id: def.id, by: p.id } }], close: [] };
+  }
+
+  /** A new place starts clean: no race, no mission, no radio rule, a full toolbox, the plank where it starts. */
+  private startFresh(): void {
     this.race = null;
-    // A new place starts clean: no mission, no radio rule, a full toolbox, the plank where it starts.
     this.mission = null;
     this.rules = { signal: false };
     this.props = new PropsLogic();
     this.tools = newTools();
     this.winches.clear();
-    return { out: [{ to: 'all', msg: { type: 'map', id: def.id, by: p.id } }], close: [] };
+  }
+
+  /** Anyone can put a drawn track in the room, under the same rules as a map change. The room checks the track builds, as it must for everyone. */
+  private trackMessage(conn: string, p: Player, msg: Extract<ClientMsg, { type: 'track' }>): Result {
+    const refuse = (reason: string): Result => ({ out: [{ to: { conn }, msg: { type: 'map', id: this.map, reason, ...(this.track ? { track: this.track } : {}) } }], close: [] });
+    const drawing = decodeDrawing(msg.code);
+    if (!drawing) return refuse('That is not a track.');
+    const built = buildTrack(drawing);
+    if (!built.ok) return refuse(`That track is not a road: ${built.message}`);
+    if (this.map === 'custom' && this.track === msg.code) return none();
+    if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
+    if (this.raceActive(this.lastNow)) return refuse('Finish or end the race first.');
+    this.map = 'custom';
+    this.track = msg.code;
+    this.startFresh();
+    return { out: [{ to: 'all', msg: { type: 'map', id: 'custom', by: p.id, track: msg.code } }], close: [] };
   }
 
   private toolsOut(event?: 'drop' | 'pickup' | 'reset' | 'refused', by?: string, kind?: string): Out {

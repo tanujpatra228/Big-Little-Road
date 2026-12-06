@@ -60,13 +60,14 @@ export class Room extends DurableObject<Env> {
     const tools = (await this.ctx.storage.get<Tools>('tools')) ?? null;
     const map = (await this.ctx.storage.get<string>('map')) ?? null;
     const race = (await this.ctx.storage.get<RaceState>('race')) ?? null;
-    this.logic = RoomLogic.restore(storedCode, saved, live, Date.now(), props, rules, mission, tools, map, race);
+    const track = (await this.ctx.storage.get<string>('track')) ?? null;
+    this.logic = RoomLogic.restore(storedCode, saved, live, Date.now(), props, rules, mission, tools, map, race, track);
     return this.logic;
   }
 
   private async persist(): Promise<void> {
     if (!this.logic) return;
-    await this.ctx.storage.put({ players: this.logic.save(), props: this.logic.saveProps(), rules: this.logic.saveRules(), mission: this.logic.saveMission(), tools: this.logic.saveTools(), map: this.logic.saveMap(), race: this.logic.saveRace() });
+    await this.ctx.storage.put({ players: this.logic.save(), props: this.logic.saveProps(), rules: this.logic.saveRules(), mission: this.logic.saveMission(), tools: this.logic.saveTools(), map: this.logic.saveMap(), track: this.logic.saveTrack(), race: this.logic.saveRace() });
   }
 
   private dispatch(result: Result): void {
@@ -115,7 +116,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const result = msg.type === 'hello' ? logic.hello(att.conn, msg, now) : logic.message(att.conn, msg, now);
     this.dispatch(result);
-    if (msg.type === 'hello' || msg.type === 'car' || msg.type === 'attach' || msg.type === 'detach' || msg.type === 'reset' || msg.type === 'rules' || msg.type === 'mission' || msg.type === 'tool' || msg.type === 'map') await this.persist();
+    if (msg.type === 'hello' || msg.type === 'car' || msg.type === 'attach' || msg.type === 'detach' || msg.type === 'reset' || msg.type === 'rules' || msg.type === 'mission' || msg.type === 'tool' || msg.type === 'map' || msg.type === 'track') await this.persist();
     else if (msg.type === 'race') await this.ctx.storage.put('race', logic.saveRace()); // one small row: gates are frequent
   }
 

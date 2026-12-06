@@ -322,6 +322,28 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
   for (const x of [p, q, late]) try { x.close(); } catch {}
 }
 
+// ---- a drawn track held by the room (a stadium with a sand stretch and a jump)
+{
+  const TRACK = 'AQAKU21va2UgcmluZxnXBJcCsAkAOgY4EkowJiweMhZUA1gfUjVESTBTFs0JAjkFNxFJLyUrHTEVUwRXIFE2Q0ovVBUCA8gBPAR4';
+  const tc = (await fetch(`${base}/api/rooms`, { method: 'POST' }).then((r) => r.json())).code;
+  const p = new Client(tc, 'Tia'); await p.hello(); await sleep(250);
+  const q = new Client(tc, 'Uli'); await q.hello(); await sleep(250);
+  p.send({ type: 'track', code: 'AAAAAAAA' }); await sleep(250);
+  check('text that is not a track is refused, to the sender only', p.of('map').some((m) => m.reason) && !q.of('map').length);
+  q.send({ type: 'map', id: 'custom' }); await sleep(250);
+  check('the drawn map cannot be picked from the list', q.of('map').some((m) => m.reason));
+  p.send({ type: 'track', code: TRACK }); await sleep(300);
+  check('a track put in the room tells everyone, with its code', p.of('map').some((m) => m.id === 'custom' && m.track === TRACK && m.by === 'p1') && q.of('map').some((m) => m.id === 'custom' && m.track === TRACK));
+  const near = new Client(tc, 'Vic'); await near.hello(); await sleep(300);
+  check('a later joiner is welcomed with the map and the code', near.of('welcome')[0]?.map === 'custom' && near.of('welcome')[0]?.track === TRACK);
+  await sleep(14000); // the room sleeps: it must wake holding the track
+  const late = new Client(tc, 'Wes'); await late.hello(); await sleep(400);
+  check('after the room has slept it is still on the track', late.of('welcome')[0]?.map === 'custom' && late.of('welcome')[0]?.track === TRACK, JSON.stringify(late.of('welcome')[0]?.map));
+  late.send({ type: 'map', id: 'field' }); await sleep(300);
+  check('another map can replace the track', p.of('map').some((m) => m.id === 'field'));
+  for (const x of [p, q, near, late]) try { x.close(); } catch {}
+}
+
 // ---- a race, in a room of its own
 {
   const rc = (await fetch(`${base}/api/rooms`, { method: 'POST' }).then((r) => r.json())).code;

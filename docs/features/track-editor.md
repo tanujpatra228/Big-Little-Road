@@ -11,16 +11,16 @@ Draw a road with a pen, lay stickers on it, and drive it. Open it with the blue 
 - **Undo.** Ctrl+Z, 60 steps. **Clear** empties the drawing.
 - **Theme.** Field (width 14 m, tightest bend 30 m) or Moon (width 16 m, 40 m, lunar gravity). Switching drops stickers the theme cannot hold.
 - **Info panel.** Circuit or Sprint, length, tightest bend, crossings, sticker count, and warnings.
-- **Drive it.** Saves the drawing and loads `?map=custom`. The drawing lives in `localStorage` (`blr-track`) and is built by `src/shared/track-build.ts`.
+- **Drive it.** Saves the drawing and loads `?map=custom`. The drawing lives in `localStorage` (`blr-track`) and is built by `src/shared/track-build.ts`. It is driven in its shared form (see `track-sharing.md`), so you drive the road your friends get.
+- **Copy link.** Puts a link on the clipboard that opens the track for anyone.
 
 ## What it does not do yet
 
 - **No live 3D preview.** The editor is a 2D map; "Drive it" is the preview. Planned as a later polish step.
-- **Rooms do not know the custom map.** Starting a room while on `?map=custom` falls back to the room's own map. E4 puts the drawing in the room and shares it by link.
 - **No run-up on open roads.** The grid sits on the verge behind the pen-down point.
 - **No race or par on custom tracks.** E5 adds the validation run and optional pars.
 - **No mud or water on the Moon.** The Moon generator has no such surfaces, so those stickers are hidden there.
 
 ## Tests
 
-`tests/track-build.test.ts` (19): stickers to surfaces and features, placement refusals, theme limits, parsing of untrusted data, round trip.
+The room, link and codec are in `track-sharing.md`. `tests/track-build.test.ts` (19): stickers to surfaces and features, placement refusals, theme limits, parsing of untrusted data, round trip.

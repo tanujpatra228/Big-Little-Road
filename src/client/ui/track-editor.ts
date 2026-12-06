@@ -15,7 +15,8 @@ import {
   type Theme,
 } from '../../shared/track-build';
 import { featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tracks';
-import { loadDrawing, saveDrawing } from '../game/custom-track';
+import { loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
+import { prepareShare, type ShareResult } from '../../shared/track-share';
 
 /**
  * The track editor (PLAN.md section 0f, step E3): a page where you draw a track with the pen. The stroke is the road;
@@ -51,6 +52,8 @@ export class TrackEditor {
   private readonly undoBtn = document.createElement('button');
   private doc: Drawing = emptyDrawing();
   private built: BuildResult | null = null;
+  /** The drawing as it would be shared (thinned, as text, read back): what "Drive it" and the link give. */
+  private share: ShareResult | null = null;
   private undoStack: Drawing[] = [];
   private tool: Tool = { kind: 'pen' };
   private pen: Array<[number, number]> | null = null;
@@ -132,6 +135,10 @@ export class TrackEditor {
     go.className = 'go';
     go.textContent = 'Drive it';
     go.addEventListener('click', () => this.drive());
+    const link = document.createElement('button');
+    link.textContent = 'Copy link';
+    link.title = 'A link that opens this track for anyone';
+    link.addEventListener('click', () => this.copyLink());
     const back = document.createElement('button');
     back.textContent = 'Back to the game';
     back.addEventListener('click', () => location.assign(location.pathname));
@@ -142,7 +149,7 @@ export class TrackEditor {
     tools.className = 'grp';
     tools.append(this.undoBtn, clear);
 
-    side.append(title, hint, this.nameInput, this.themeSelect, tools, this.palette, this.lengthLabel, this.lengthInput, this.info, this.note, go, back);
+    side.append(title, hint, this.nameInput, this.themeSelect, tools, this.palette, this.lengthLabel, this.lengthInput, this.info, this.note, go, link, back);
     const area = document.createElement('div');
     area.className = 'area';
     area.appendChild(this.canvas);
@@ -173,6 +180,7 @@ export class TrackEditor {
 
   private build(): void {
     this.built = this.doc.stroke.length >= 2 ? buildTrack(this.doc) : null;
+    this.share = this.built?.ok ? prepareShare(this.doc) : null;
   }
 
   private save(): void {
@@ -227,12 +235,28 @@ export class TrackEditor {
 
   private drive(): void {
     this.save();
-    if (!this.built || !this.built.ok) {
-      this.message = this.built && !this.built.ok ? this.built.message : 'Draw a road first.';
+    if (!this.share || !this.share.ok) {
+      this.message = this.built && !this.built.ok ? this.built.message : this.share && !this.share.ok ? this.share.message : 'Draw a road first.';
       this.refresh();
       return;
     }
     location.assign(`${location.pathname}?map=custom`);
+  }
+
+  /** Put the link to this track on the clipboard (or show it, where the browser will not allow that). */
+  private copyLink(): void {
+    if (!this.share || !this.share.ok) {
+      this.message = this.built && !this.built.ok ? this.built.message : this.share && !this.share.ok ? this.share.message : 'Draw a road first.';
+      this.refresh();
+      return;
+    }
+    const link = trackLink(this.share.code);
+    const done = (text: string): void => {
+      this.message = text;
+      this.refresh();
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => done('Link copied. Anyone who opens it can drive your track.'), () => done(link));
+    else done(link);
   }
 
   // ---- the palette ----
@@ -464,6 +488,8 @@ export class TrackEditor {
       line(`Tightest bend ${Number.isFinite(t.minRadius) ? `${Math.round(t.minRadius)} m` : 'none'}${t.crossings.length ? `, ${t.crossings.length} crossing${t.crossings.length === 1 ? '' : 's'}` : ''}`);
       line(`${this.doc.stickers.length} sticker${this.doc.stickers.length === 1 ? '' : 's'}`);
       for (const w of this.built.warnings) line(w, 'warn');
+      if (this.share && !this.share.ok) line(this.share.message, 'err');
+      else if (this.share) line(`Share link: ${this.share.code.length} characters`);
     }
     this.note.textContent = this.message;
   }

@@ -19,7 +19,7 @@ export interface PanelState {
   /** Radio range (signal web) is on. */
   signal?: boolean;
   /** The maps on offer and the one this player is on. */
-  map?: { list: Array<{ id: string; name: string }>; current: string };
+  map?: { list: Array<{ id: string; name: string }>; current: string; /** The player has a drawn track of their own that they could play or put in the room. */ ownTrack?: boolean };
   /** The missions on offer, and which one is running (its id), if any. */
   /** The race courses on this map, and whether a race is on (it can then be ended). */
   races?: { list: Array<{ id: string; name: string; laps: number }>; on: boolean };
@@ -44,7 +44,7 @@ export class CoopPanel {
   private nameValue = defaultName();
   private rttEl: HTMLElement | null = null;
 
-  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void; openEditor?(): void }) {
+  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; shareTrack?(): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void; openEditor?(): void }) {
     const css = document.createElement('style');
     css.textContent = `
       .coop{position:fixed;top:36px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#10151cb8;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;text-shadow:none;backdrop-filter:blur(6px)}
@@ -136,6 +136,16 @@ export class CoopPanel {
       draw.style.cssText = 'font:inherit;color:#fff;background:#3a7bd5;border:0;border-radius:6px;padding:2px 8px;cursor:pointer';
       draw.addEventListener('click', () => this.actions.openEditor!());
       label.append(draw);
+    }
+    // Play the track they drew: alone it loads it, in a room it becomes the room's map for everyone.
+    if (s.map.ownTrack && this.actions.shareTrack) {
+      const mine = document.createElement('button');
+      mine.type = 'button';
+      mine.textContent = 'My track';
+      mine.title = 'Play your drawn track (in a room, everyone plays it)';
+      mine.style.cssText = 'font:inherit;color:#fff;background:#2f9e6b;border:0;border-radius:6px;padding:2px 8px;cursor:pointer';
+      mine.addEventListener('click', () => this.actions.shareTrack!());
+      label.append(mine);
     }
     return label;
   }

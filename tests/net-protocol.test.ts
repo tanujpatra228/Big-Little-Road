@@ -198,3 +198,17 @@ describe('race frames', () => {
       expect(parse(bad)).toBeNull();
   });
 });
+
+describe('the track message', () => {
+  const frame = (o: object): string => JSON.stringify({ type: 'track', ...o });
+  it('accepts a code well over the usual frame limit, and nothing else may be that long', () => {
+    const code = 'A'.repeat(2000);
+    expect(parseClientMessage(frame({ code }))).toEqual({ type: 'track', code });
+    expect(parseClientMessage(JSON.stringify({ type: 'map', id: 'field', pad: 'x'.repeat(2000) }))).toBeNull();
+  });
+
+  it('refuses a code that is empty, too long, not text or not URL-safe, and a frame past the track limit', () => {
+    for (const code of ['', 'abc', 'A'.repeat(2801), 12, null, 'has space!', 'a/b+c==']) expect(parseClientMessage(frame({ code }))).toBeNull();
+    expect(parseClientMessage(frame({ code: 'A'.repeat(2800), pad: 'x'.repeat(2000) }))).toBeNull();
+  });
+});

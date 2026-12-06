@@ -10,9 +10,9 @@ import type { ToolsInfo } from '../../shared/toolbox';
 export type NetStatus = 'off' | 'connecting' | 'on' | 'reconnecting' | 'full' | 'failed';
 
 export interface RoomHandlers {
-  welcome(id: string, code: string, players: PlayerInfo[], props: PropInfo[], battery?: BatteryInfo, rules?: RoomRules, mission?: MissionInfo | null, tools?: ToolsInfo, map?: string, race?: RaceInfo | null): void;
+  welcome(id: string, code: string, players: PlayerInfo[], props: PropInfo[], battery?: BatteryInfo, rules?: RoomRules, mission?: MissionInfo | null, tools?: ToolsInfo, map?: string, race?: RaceInfo | null, track?: string): void;
   /** The room's map changed (everyone reloads into it), or a change was refused (`reason`). */
-  map(id: string, by: string | undefined, reason: string | undefined): void;
+  map(id: string, by: string | undefined, reason: string | undefined, track?: string): void;
   /** The toolbox or the placed items changed. `reason` says why a request was refused. */
   tools(info: ToolsInfo, event: ToolNotice | undefined, by: string | undefined, kind: string | undefined, reason: string | undefined): void;
   /** The mission changed (or ended: null). `event` says what just happened, `reason` why a request was refused. */
@@ -182,7 +182,7 @@ export class RoomClient {
         this.selfId = msg.id;
         this.tries = 0;
         this.setStatus('on');
-        this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools, msg.map, msg.race);
+        this.h.welcome(msg.id, msg.code, msg.players, msg.props ?? [], msg.battery, msg.rules, msg.mission, msg.tools, msg.map, msg.race, msg.track);
         break;
       case 'join':
         this.h.join(msg.player);
@@ -211,7 +211,7 @@ export class RoomClient {
         this.h.race(msg.race, msg.event, msg.by, msg.reason);
         break;
       case 'map':
-        this.h.map(msg.id, msg.by, msg.reason);
+        this.h.map(msg.id, msg.by, msg.reason, msg.track);
         break;
       case 'winch':
         this.h.winch(msg.by, msg.on, msg.target, msg.reason);
@@ -281,6 +281,11 @@ export class RoomClient {
 
   sendMap(id: string): void {
     this.send(encode({ type: 'map', id }));
+  }
+
+  /** Put a drawn track (its code) in the room as its map. */
+  sendTrack(code: string): void {
+    this.send(encode({ type: 'track', code }));
   }
 
   sendWinch(m: { op: 'start'; target: string } | { op: 'stop' }): void {

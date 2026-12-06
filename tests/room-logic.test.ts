@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RoomLogic, type Result } from '../src/shared/net/room-logic';
 import type { ClientMsg, ServerMsg } from '../src/shared/net/protocol';
+import { encodeDrawing, prepareShare } from '../src/shared/track-share';
+import { emptyDrawing, type Drawing } from '../src/shared/track-build';
 
 const hello = (name: string, key: string, role: 'scout' | 'hauler' | 'relay' = 'scout'): Extract<ClientMsg, { type: 'hello' }> => ({ type: 'hello', name, role, key });
 const pose: ClientMsg = { type: 'pose', s: 1, t: 1, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 10000, v: 0, st: 0 };
@@ -840,6 +842,110 @@ describe('the room map', () => {
     expect(back.map).toBe('field');
     expect(RoomLogic.restore('ABCD', [], [], 0, [], { signal: false }, null, null, 'gone').map).toBe('backyard');
     expect(RoomLogic.restore('ABCD', [], [], 0).map).toBe('backyard');
+  });
+});
+
+describe('a drawn track in the room', () => {
+  const stadium = (): Array<[number, number]> => {
+    const out: Array<[number, number]> = [];
+    const R = 70;
+    for (let i = 0; i <= 60; i++) out.push([-150 + (i / 60) * 300, -R]);
+    for (let a = 0; a <= 180; a += 6) out.push([150 + Math.sin((a * Math.PI) / 180) * R, -R + R - Math.cos((a * Math.PI) / 180) * R]);
+    for (let i = 0; i <= 60; i++) out.push([150 - (i / 60) * 300, R]);
+    for (let a = 0; a <= 174; a += 6) out.push([-150 - Math.sin((a * Math.PI) / 180) * R, R - R + Math.cos((a * Math.PI) / 180) * R]);
+    return out;
+  };
+  const drawing: Drawing = { ...emptyDrawing('field'), name: 'Ring', stroke: stadium() };
+  const shared = prepareShare(drawing);
+  if (!shared.ok) throw new Error(shared.message);
+  const code = shared.code;
+  const two = (): RoomLogic => {
+    const room = new RoomLogic('ABCD');
+    room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0);
+    room.hello('c2', hello('Bo', 'key-bbbbbbbb', 'hauler'), 0);
+    return room;
+  };
+  const maps = (r: Result, conn: string) => to(r, conn).filter((m): m is Extract<ServerMsg, { type: 'map' }> => m.type === 'map');
+
+  it('puts the track in the room and tells everyone, with the code', () => {
+    const room = two();
+    const r = room.message('c1', { type: 'track', code }, 100);
+    for (const conn of ['c1', 'c2']) expect(maps(r, conn)[0]).toEqual({ type: 'map', id: 'custom', by: 'p1', track: code });
+    expect(room.map).toBe('custom');
+    expect(room.track).toBe(code);
+  });
+
+  it('a later joiner is welcomed with the map and the code', () => {
+    const room = two();
+    room.message('c1', { type: 'track', code }, 100);
+    const r = room.hello('c3', hello('Cy', 'key-cccccccc', 'relay'), 200);
+    const w = to(r, 'c3').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
+    expect(w.map).toBe('custom');
+    expect(w.track).toBe(code);
+  });
+
+  it('a normal welcome has no track', () => {
+    const room = new RoomLogic('ABCD');
+    const w = to(room.hello('c1', hello('Ada', 'key-aaaaaaaa'), 0), 'c1').find((m) => m.type === 'welcome') as Extract<ServerMsg, { type: 'welcome' }>;
+    expect(w.track).toBeUndefined();
+  });
+
+  it('putting the same track again says nothing; a different one replaces it', () => {
+    const room = two();
+    room.message('c1', { type: 'track', code }, 100);
+    expect(room.message('c2', { type: 'track', code }, 200).out).toEqual([]);
+    const other = prepareShare({ ...drawing, theme: 'moon' });
+    if (!other.ok) throw new Error(other.message);
+    const r = room.message('c2', { type: 'track', code: other.code }, 300);
+    expect(maps(r, 'c1')[0]).toMatchObject({ id: 'custom', track: other.code });
+    expect(room.track).toBe(other.code);
+  });
+
+  it('refuses text that is not a track, and a drawing that is not a road, to the sender only', () => {
+    const room = two();
+    const bad = room.message('c1', { type: 'track', code: 'AAAAAAAA' }, 100);
+    expect(maps(bad, 'c1')[0]).toMatchObject({ id: 'backyard', reason: expect.stringMatching(/not a track/i) });
+    expect(maps(bad, 'c2')).toHaveLength(0);
+    const tiny = encodeDrawing({ ...drawing, stroke: [[0, 0], [10, 0], [20, 0]] });
+    const r = room.message('c1', { type: 'track', code: tiny }, 100);
+    expect(maps(r, 'c1')[0]).toMatchObject({ reason: expect.stringMatching(/not a road/i) });
+    expect(room.map).toBe('backyard');
+    expect(room.track).toBeNull();
+  });
+
+  it('the map list cannot pick the drawn map, and any other map clears the track', () => {
+    const room = two();
+    expect(maps(room.message('c1', { type: 'map', id: 'custom' }, 50), 'c1')[0]).toMatchObject({ reason: expect.stringMatching(/editor/i) });
+    room.message('c1', { type: 'track', code }, 100);
+    expect(maps(room.message('c1', { type: 'map', id: 'custom' }, 150), 'c1')[0]).toMatchObject({ id: 'custom', reason: expect.any(String) });
+    const r = room.message('c2', { type: 'map', id: 'field' }, 200);
+    expect(maps(r, 'c1')[0]).toEqual({ type: 'map', id: 'field', by: 'p2' });
+    expect(room.map).toBe('field');
+    expect(room.track).toBeNull();
+  });
+
+  it('is refused while a mission runs, and starts the new place clean', () => {
+    const room = two();
+    room.message('c1', { type: 'mission', op: 'start', id: 'terrace' }, 100);
+    expect(room.mission?.status).toBe('running');
+    expect(maps(room.message('c1', { type: 'track', code }, 200), 'c1')[0]).toMatchObject({ reason: expect.stringMatching(/mission/i) });
+    expect(room.map).toBe('backyard');
+    const fresh = two();
+    fresh.rules = { signal: true };
+    fresh.message('c1', { type: 'track', code }, 100);
+    expect(fresh.rules.signal).toBe(false);
+  });
+
+  it('survives a hibernation; a room whose track was lost falls back to the backyard', () => {
+    const room = two();
+    room.message('c1', { type: 'track', code }, 100);
+    const back = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 500, room.saveProps(), room.saveRules(), room.saveMission(), room.saveTools(), room.saveMap(), room.saveRace(), room.saveTrack());
+    expect(back.map).toBe('custom');
+    expect(back.track).toBe(code);
+    const lost = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 500, [], { signal: false }, null, null, 'custom', null, null);
+    expect(lost.map).toBe('backyard');
+    expect(lost.track).toBeNull();
+    expect(RoomLogic.restore('ABCD', [], [], 0, [], { signal: false }, null, null, 'custom', null, 'not a track').map).toBe('backyard');
   });
 });
 

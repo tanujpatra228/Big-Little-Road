@@ -1,5 +1,6 @@
 import { CAR_ORDER, type CarRole } from '../cars';
-import { MAX_FRAME_BYTES } from '../constants';
+import { MAX_FRAME_BYTES, MAX_TRACK_FRAME_BYTES } from '../constants';
+import { MAX_CODE } from '../track-share';
 import type { BatteryInfo } from '../battery';
 import type { MissionInfo } from '../mission-logic';
 import type { RaceInfo, RaceMode } from '../race-logic';
@@ -87,6 +88,8 @@ export type ClientMsg =
   | { type: 'tool'; op: 'pickup'; id: string }
   /** Change the room's map. Everyone is told, and reloads into it. */
   | { type: 'map'; id: string }
+  /** Put a drawn track (its code, see track-share.ts) in the room as its map. Everyone is told, and reloads into it. */
+  | { type: 'track'; code: string }
   /** A Relay truck tops up the team battery (cooldown, Relay only). x, z (cm) is where it is, so the lost car can tell it is close. */
   | { type: 'charge'; x: number; z: number }
   /** The Hauler's winch: hook a car (p1..p4) or a stake (o1..) and reel, which spends the team battery; or stop. */
@@ -103,7 +106,7 @@ export type ClientMsg =
   | { type: 'goal'; id: string };
 
 export type ServerMsg =
-  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string; race?: RaceInfo | null }
+  | { type: 'welcome'; id: string; code: string; max: number; players: PlayerInfo[]; props: PropInfo[]; battery?: BatteryInfo; rules?: RoomRules; mission?: MissionInfo | null; tools?: ToolsInfo; map?: string; track?: string; race?: RaceInfo | null }
   | { type: 'join'; player: PlayerInfo }
   | { type: 'leave'; id: string }
   | ({ type: 'pose'; id: string } & PoseFrame)
@@ -126,7 +129,7 @@ export type ServerMsg =
   /** A Relay charged the team battery (`ok`), at x, z (cm); or the room says no, and for how many more seconds. */
   | { type: 'charge'; by: string; ok: boolean; x: number; z: number; wait?: number; reason?: string }
   /** The room's map changed (`by` is who changed it), or the room refused (`reason`, to the sender only, with the map it is on). */
-  | { type: 'map'; id: string; by?: string; reason?: string }
+  | { type: 'map'; id: string; by?: string; reason?: string; track?: string }
   /** A winch started (`on`, with its target) or stopped, or the room refused (`reason`, to the sender only). */
   | { type: 'winch'; by: string; on: boolean; target?: string; reason?: string }
   | { type: 'full' }
@@ -166,7 +169,7 @@ export function parsePose(o: Record<string, unknown>): PoseFrame | null {
 
 /** Validates one client frame. Returns null for anything malformed, oversized or out of range. */
 export function parseClientMessage(text: unknown): ClientMsg | null {
-  if (typeof text !== 'string' || text.length > MAX_FRAME_BYTES || byteLength(text) > MAX_FRAME_BYTES) return null;
+  if (typeof text !== 'string' || text.length > MAX_TRACK_FRAME_BYTES) return null;
   let o: unknown;
   try {
     o = JSON.parse(text);
@@ -175,6 +178,8 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
   }
   if (typeof o !== 'object' || o === null) return null;
   const m = o as Record<string, unknown>;
+  // Only a track may be long; everything else stays within the small frame limit.
+  if (m.type !== 'track' && (text.length > MAX_FRAME_BYTES || byteLength(text) > MAX_FRAME_BYTES)) return null;
   switch (m.type) {
     case 'hello': {
       const name = cleanName(m.name);
@@ -212,6 +217,8 @@ export function parseClientMessage(text: unknown): ClientMsg | null {
       return null;
     case 'map':
       return typeof m.id === 'string' && MAP_ID.test(m.id) ? { type: 'map', id: m.id } : null;
+    case 'track':
+      return typeof m.code === 'string' && m.code.length >= 4 && m.code.length <= MAX_CODE && /^[A-Za-z0-9_-]+$/.test(m.code) ? { type: 'track', code: m.code } : null;
     case 'charge':
       if (!isInt(m.x, -POS_LIMIT_CM, POS_LIMIT_CM) || !isInt(m.z, -POS_LIMIT_CM, POS_LIMIT_CM)) return null;
       return { type: 'charge', x: m.x, z: m.z };

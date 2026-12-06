@@ -126,9 +126,9 @@ export const CRATER_MAP: MapDef = {
 };
 
 /**
- * The map a player's own drawn track is laid on (the track editor). It is not in `MAPS`: the room does not know it
- * (the track lives in the player's browser until step E4), so it can only be reached by `?map=custom`. The spawn and
- * whether it is the Moon come from the drawing.
+ * The map a drawn track is laid on (the track editor). It is not in `MAPS`, so the map picker never lists it: a room
+ * gets onto it by someone sharing a track (the room then holds the track's code), and a player alone gets onto it with
+ * `?map=custom`. The spawn and whether it is the Moon come from the drawing.
  */
 export const CUSTOM_MAP: MapDef = {
   id: 'custom',
@@ -148,6 +148,7 @@ export const DEFAULT_MAP: MapId = 'backyard';
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;
 
 export function mapById(id: string | null | undefined): MapDef | undefined {
+  if (id === CUSTOM_MAP.id) return CUSTOM_MAP;
   return MAPS.find((m) => m.id === id);
 }
 

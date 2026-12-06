@@ -3,7 +3,8 @@ import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from
 import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
-import { resolveCustomMap } from './game/custom-track';
+import { keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, type CustomMap } from './game/custom-track';
+import { prepareShare } from '../shared/track-share';
 import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
@@ -67,6 +68,18 @@ async function boot(): Promise<void> {
     new TrackEditor().open();
     return;
   }
+  // A link to a track: keep the track for this tab and open it as the map.
+  if (params.has('track')) {
+    const url = new URL(location.href);
+    const ok = keepSharedTrack(params.get('track') ?? '');
+    url.searchParams.delete('track');
+    if (ok) {
+      url.searchParams.set('map', 'custom');
+      url.searchParams.set('src', 'shared');
+    }
+    location.replace(url);
+    return;
+  }
   await initRapier();
   const stage = createStage(params);
   if (params.has('showcase')) {
@@ -76,15 +89,24 @@ async function boot(): Promise<void> {
   const { scene, camera } = stage;
   // Which map this is. The room has the last word: joining a room on another map reloads into that map.
   let map: MapDef;
+  let custom: CustomMap | null = null;
   if (params.get('map') === 'custom') {
-    // The player's own drawn track, from their browser. With none saved there is nothing to drive: the editor is the place to start.
-    const custom = resolveCustomMap();
+    // A drawn track: the one a room or a link gave this tab, or else the player's own from their browser. With none
+    // there is nothing to drive: back to the game for a shared one, to the editor for the player's own.
+    const shared = params.get('src') === 'shared';
+    custom = shared ? resolveSharedMap() : resolveOwnMap();
     if (!custom) {
-      location.replace(`${location.pathname}?editor`);
+      const url = new URL(location.href);
+      url.searchParams.delete('map');
+      url.searchParams.delete('src');
+      location.replace(shared ? url : `${location.pathname}?editor`);
       return;
     }
     map = custom.map;
   } else map = mapById(parseMapId(params.get('map')))!;
+  /** The player's own drawing as a track others can drive too, if there is one (so the room can be offered it). */
+  const ownDrawing = params.get('src') === 'shared' || !custom ? loadDrawing() : null;
+  const own = custom && !ownDrawing && params.get('src') !== 'shared' ? { ok: true as const, code: custom.code } : ownDrawing ? prepareShare(ownDrawing) : null;
   const lunar = !!map.lunar;
   stage.setAtmosphere(lunar ? 'moon' : 'earth');
   const SPAWN = map.spawn;
@@ -94,10 +116,19 @@ async function boot(): Promise<void> {
   camera.updateProjectionMatrix();
   const boulders = map.features.boulders ? generateBoulders(terrain) : [];
   /** Reload into another map, keeping the room. */
-  const loadMap = (id: string): void => {
+  const loadMap = (id: string, src: 'shared' | 'own' = 'shared'): void => {
     const url = new URL(location.href);
     url.searchParams.set('map', id);
+    if (id === 'custom' && src === 'shared') url.searchParams.set('src', 'shared');
+    else url.searchParams.delete('src');
     location.assign(url);
+  };
+  /** A room or a friend put a drawn track in the room: keep it for this tab and reload into it. */
+  const joinTrack = (code: string, who: string | null): boolean => {
+    if (!keepSharedTrack(code)) return false;
+    hud.toast('Loading the drawn track...', who ? `${who} changed the map` : 'The room is on a drawn track', 4000);
+    window.setTimeout(() => loadMap('custom', 'shared'), who ? 600 : 0);
+    return true;
   };
   const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders);
   const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
@@ -231,7 +262,7 @@ async function boot(): Promise<void> {
       players,
       lag: net.lagMs,
       signal: signalRule,
-      map: { list: MAPS.map((m) => ({ id: m.id, name: m.name })), current: map.id },
+      map: { list: [...MAPS.map((m) => ({ id: m.id, name: m.name })), ...(custom ? [{ id: 'custom', name: map.name }] : [])], current: map.id, ownTrack: !!own?.ok && own.code !== custom?.code },
       races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })), on: raceCtl.active } : undefined,
       missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })), running: missions.running ? missions.info!.id : null },
     });
@@ -256,15 +287,21 @@ async function boot(): Promise<void> {
   };
   const net: RoomClient = new RoomClient(
     {
-      welcome(id, code, list, props, bat, rules, mission, toolsInfo, roomMap, race) {
+      welcome(id, code, list, props, bat, rules, mission, toolsInfo, roomMap, race, roomTrack) {
         tether.onWelcome(props);
         toolsCtl.receive(toolsInfo);
         // The room decides the map. Alone in a new room we set it to ours; otherwise we load the room's.
-        if (roomMap && roomMap !== map.id) {
-          if (list.length <= 1) net.sendMap(map.id);
-          else {
+        // A drawn track is told apart by its code: two players' tracks are both the 'custom' map.
+        const elsewhere = roomMap === 'custom' ? !!roomTrack && roomTrack !== custom?.code : !!roomMap && roomMap !== map.id;
+        if (elsewhere) {
+          if (list.length <= 1) {
+            if (custom) net.sendTrack(custom.code);
+            else net.sendMap(map.id);
+          } else if (roomMap === 'custom') {
+            if (!joinTrack(roomTrack!, null)) hud.toast('Cannot load the room\'s track', 'It is not a track this game can read.', 4000);
+          } else {
             hud.toast(`Loading ${mapById(roomMap)?.name ?? roomMap}...`, 'The room is on another map', 4000);
-            loadMap(roomMap);
+            loadMap(roomMap!);
           }
         }
         missions.onWelcome(mission, performance.now());
@@ -349,13 +386,17 @@ async function boot(): Promise<void> {
         missions.onMessage(info, event, by, reason, performance.now());
         refreshPanel();
       },
-      map(id, by, reason) {
+      map(id, by, reason, track) {
         if (reason) {
           hud.toast('Cannot change the map', reason, 3200);
           return;
         }
-        if (id === map.id) return;
         const who = by === net.selfId ? 'You' : roster.get(by ?? '')?.name ?? 'Someone';
+        if (id === 'custom') {
+          if (track && track !== custom?.code) joinTrack(track, who);
+          return;
+        }
+        if (id === map.id) return;
         hud.toast(`Loading ${mapById(id)?.name ?? id}...`, `${who} changed the map`, 4000);
         window.setTimeout(() => loadMap(id), 600);
       },
@@ -560,6 +601,11 @@ async function boot(): Promise<void> {
       if (id === map.id) return;
       if (net.status === 'on') net.sendMap(id);
       else loadMap(id);
+    },
+    shareTrack() {
+      if (!own?.ok || own.code === custom?.code) return;
+      if (net.status === 'on') net.sendTrack(own.code);
+      else loadMap('custom', 'own'); // alone: play it; start a room from there and the room gets it
     },
     abortMission() {
       missions.abort();
