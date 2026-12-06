@@ -10,7 +10,7 @@ export const CONTROL_GROUPS: ReadonlyArray<{ title: string; keys: ReadonlyArray<
       ['Space', 'Jump'],
       ['Shift', 'Nitro'],
       ['C', 'Handbrake (drift)'],
-      ['R', 'Reset (flipped for 10 s, or back to a gate in a race)'],
+      ['R', 'Back on your wheels at once (costs a reset in a mission), or back to the last gate in a race'],
     ],
   },
   {

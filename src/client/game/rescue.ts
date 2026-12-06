@@ -5,21 +5,18 @@ import type { Vehicle } from '../physics/vehicle';
 export interface RescueDeps {
   vehicle: () => Vehicle;
   remotes: () => Map<string, RemoteCar>;
-  /** Called once each time we become flipped, e.g. to ping the team for help. */
-  onFlipped: () => void;
 }
 
 /**
  * Rescue, not reset. While you are stuck on your roof, a teammate who drives up close for a moment
- * flips you back over (the rules are in shared/rescue.ts). Alone, the old reset after 10 s still
- * applies. The first time you flip, the team is pinged automatically so they know to come.
+ * flips you back over (the rules are in shared/rescue.ts). R puts you back at once, at the
+ * cost of a reset in a mission.
  */
 export class RescueController {
   private readonly progress = new RescueProgress();
   private rolling = false;
   private rollTime = 0;
   private prefer: 1 | -1 = 1;
-  private pinged = false;
   /** Banner text while a rescue is under way, or null. */
   text: string | null = null;
 
@@ -53,11 +50,6 @@ export class RescueController {
     }
     const near = this.nearest();
     const flipped = v.isFlipped;
-    if (flipped && !this.pinged) {
-      this.pinged = true;
-      this.d.onFlipped();
-    }
-    if (!flipped && v.upright > 0.5) this.pinged = false;
     const event = this.progress.update(dt, flipped, near ? near.dist : null);
     this.text = flipped && this.progress.progress > 0 ? `Being rescued... ${Math.round(this.progress.progress * 100)}%` : null;
     if (event === 'roll') {
@@ -86,6 +78,5 @@ export class RescueController {
     this.rolling = false;
     this.progress.reset();
     this.text = null;
-    this.pinged = false;
   }
 }

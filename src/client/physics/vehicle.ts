@@ -11,7 +11,6 @@ import { JumpState, airLevel, jumpImpulse, jumpSpeed } from '../../shared/jump';
 import type { PhysicsWorld } from './world';
 
 const WHEELS = 4;
-export const FLIP_RESET_SECONDS = 10;
 const FIXED_STEP = 1 / 60;
 /** How fast the front wheels swing toward where the driver points (rad/s): quicker means a sharper turn-in. */
 const STEER_RATE = 5;
@@ -478,10 +477,6 @@ export class Vehicle {
 
   get isFlipped(): boolean {
     return this.flippedFor > 1.2;
-  }
-
-  get resetSecondsLeft(): number {
-    return Math.max(0, FLIP_RESET_SECONDS - this.flippedFor);
   }
 
   private readPose(): Pose {

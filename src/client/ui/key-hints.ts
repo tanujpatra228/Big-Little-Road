@@ -9,6 +9,8 @@ export interface HintContext {
   online: boolean;
   racing: boolean;
   lowRange: boolean;
+  /** The car is on its roof (or on its side) and cannot drive. */
+  flipped: boolean;
 }
 
 export interface Hint {
@@ -17,7 +19,9 @@ export interface Hint {
   label: string;
 }
 
-interface HintDef extends Hint {
+interface HintDef extends Omit<Hint, 'label'> {
+  /** What the key does; a function when it depends on where you are (R in a race, or flipped). */
+  label: string | ((c: HintContext) => string);
   /** The key codes that count as using it. */
   codes: readonly string[];
   /** Uses after which it is learned. */
@@ -28,7 +32,7 @@ interface HintDef extends Hint {
 const always = (): boolean => true;
 
 const DEFS: readonly HintDef[] = [
-  { id: 'gate', key: 'R', label: 'back to the last gate', codes: ['KeyR'], learn: 2, when: (c) => c.racing },
+  { id: 'reset', key: 'R', label: (c) => (c.racing ? 'back to the last gate' : 'back on your wheels'), codes: ['KeyR'], learn: 2, when: (c) => c.racing || c.flipped },
   { id: 'drive', key: 'W A S D', label: 'drive', codes: ['KeyW', 'ArrowUp'], learn: 2, when: always },
   { id: 'jump', key: 'Space', label: 'jump', codes: ['Space'], learn: 3, when: always },
   { id: 'nitro', key: 'Shift', label: 'nitro', codes: ['ShiftLeft', 'ShiftRight'], learn: 3, when: always },
@@ -49,7 +53,7 @@ export function pickHints(c: HintContext, used: Readonly<Record<string, number>>
   for (const d of DEFS) {
     if (out.length >= MAX_HINTS) break;
     if (!d.when(c) || (used[d.id] ?? 0) >= d.learn) continue;
-    out.push({ id: d.id, key: d.key, label: d.label });
+    out.push({ id: d.id, key: d.key, label: typeof d.label === 'function' ? d.label(c) : d.label });
   }
   return out;
 }

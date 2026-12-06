@@ -221,9 +221,8 @@ export class Hud {
     this.nitroBar.classList.toggle('run', v.nitro.active);
     this.nitroBar.classList.toggle('low', v.nitro.level < 0.2);
     if (v.isFlipped) {
-      const left = Math.ceil(v.resetSecondsLeft);
       this.banner.style.display = 'block';
-      this.banner.textContent = this.rescueText ?? (left > 0 ? `Flipped. A teammate who drives up to you will flip you back, or reset in ${left}s (R)` : 'Press R to reset');
+      this.banner.textContent = this.rescueText ?? 'Flipped. Press R, or a teammate who drives up to you can roll you back over';
     } else {
       this.banner.style.display = 'none';
     }

@@ -11,7 +11,8 @@ import { sceneryFor } from '../shared/scenery';
 import { SceneryView } from './render/scenery';
 import { createYardBodies } from './physics/yard-bodies';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
-import { FLIP_RESET_SECONDS, Vehicle } from './physics/vehicle';
+import { Vehicle } from './physics/vehicle';
+import { resetAction } from '../shared/reset';
 import { buildBoulderMesh, buildTerrainMesh } from './render/terrain-mesh';
 import { buildGrass } from './render/grass';
 import { CarTransformer } from './render/car-transformer';
@@ -596,10 +597,6 @@ async function boot(): Promise<void> {
   const rescue = new RescueController({
     vehicle: () => vehicle,
     remotes: () => remotes,
-    // A flipped car asks the team for help, once, by itself (only in a room: alone there is no one to ask).
-    onFlipped: () => {
-      if (net.status === 'on') pings.send('tow', performance.now());
-    },
   });
   /** What the tutorial has seen this player do. Cleared whenever the tutorial is not running. */
   const learned = { drive: false, hop: false, boost: false, drift: false };
@@ -809,6 +806,8 @@ async function boot(): Promise<void> {
   refreshPanel(); // so the map picker and this map's options are there before any room is joined
 
   /** Alone, the pause menu stops the world; this is when it stopped, so a test run's clock can skip the pause. */
+  /** When this player last pressed R to get back on their wheels (the cooldown in shared/reset.ts). */
+  let lastResetAt = -Infinity;
   let frozenAt: number | null = null;
   let redraw = true;
   const pause = new PauseMenu({
@@ -953,10 +952,12 @@ async function boot(): Promise<void> {
 
     for (const r of CAR_ORDER) if (input.wasPressed(CAR_KEYS[r])) switchCar(r);
     if (params.has('debug') && input.wasPressed('KeyK')) vehicle.debugFlip();
-    if (input.wasPressed('KeyR') && raceCtl.active && raceCtl.isRacer) {
-      raceCtl.resetToGate(performance.now()); // in a race a reset is back to the last gate, with a time penalty
-    } else if (input.wasPressed('KeyR')) {
-      if (vehicle.flippedFor >= FLIP_RESET_SECONDS || params.has('debug') || params.has('tune')) {
+    if (input.wasPressed('KeyR')) {
+      const now = performance.now();
+      const action = resetAction({ racing: raceCtl.active && raceCtl.isRacer, sinceLast: (now - lastResetAt) / 1000 });
+      if (action === 'gate') raceCtl.resetToGate(now); // in a race: back to the last gate, with a time penalty
+      else if (action === 'upright') {
+        lastResetAt = now;
         vehicle.resetUpright();
         missions.reportReset();
       }
@@ -1127,7 +1128,7 @@ async function boot(): Promise<void> {
     hud.setAudio(!audio.running ? 'locked' : audio.isMuted ? 'muted' : 'on');
     hud.update(vehicle, role);
     panel.setDriving(Math.abs(vehicle.speed) > 1.5);
-    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role) });
+    hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role), flipped: vehicle.isFlipped });
     toolbar.setVisible(map.features.missions || net.status === 'on');
     grass.update(now / 1000, camera);
     const submitStart = performance.now();

@@ -4,10 +4,9 @@ Phase 3 item 4. A flipped car should be a social moment, not a menu. The plan sa
 
 ## How it plays
 
-- Flip over and stay on your roof for about a second and a banner appears: "Flipped. A teammate who drives up to you will flip you back, or reset in Ns (R)".
-- **In a room, the team is pinged automatically** ("Tow me" marker from you, once per flip), so they know to come.
+- Flip over and stay on your roof for about a second and a banner appears: "Flipped. Press R, or a teammate who drives up to you can roll you back over".
 - **A teammate who drives up close (within 3.6 m) and stays for one second flips you back over.** The banner shows "Being rescued... 50%" while they are there; if they drive off, the progress drains twice as fast as it filled. The car then rolls over by itself (it does not teleport) and drives away.
-- **Alone, nothing changed:** after 10 s the R key resets you upright where you stand.
+- **R puts you back on your wheels at once**, wherever you are (no wait; 1.5 s between presses). In a mission it costs a reset, and the "no resets" star, so a teammate's roll-over is the free way out. In a race R still goes back to the last gate. The rule is `shared/reset.ts`.
 - Debug (`?debug`): K flips your own car, to try this.
 
 ## Why a rule, not just a nudge (the finding)

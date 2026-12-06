@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_HINTS, hintOfKey, parseUsed, pickHints, type HintContext } from '../src/client/ui/key-hints';
 
-const ctx = (over: Partial<HintContext> = {}): HintContext => ({ role: 'scout', online: false, racing: false, lowRange: false, ...over });
+const ctx = (over: Partial<HintContext> = {}): HintContext => ({ role: 'scout', online: false, racing: false, lowRange: false, flipped: false, ...over });
 const ids = (c: HintContext, used: Record<string, number> = {}): string[] => pickHints(c, used).map((h) => h.id);
 
 describe('which keys the HUD shows', () => {
@@ -25,14 +25,24 @@ describe('which keys the HUD shows', () => {
 
   it('in a race puts the gate reset first and hides the car change', () => {
     const r = ids(ctx({ racing: true }), { jump: 9, nitro: 9, drift: 9 });
-    expect(r[0]).toBe('gate');
+    expect(r[0]).toBe('reset');
     expect(r).not.toContain('cars');
   });
 
   it('shows nothing but Esc to a player who knows every key', () => {
     const all: Record<string, number> = {};
-    for (const id of ['gate', 'drive', 'jump', 'nitro', 'charge', 'winch', 'low', 'drift', 'cars', 'ping', 'camera']) all[id] = 99;
+    for (const id of ['reset', 'drive', 'jump', 'nitro', 'charge', 'winch', 'low', 'drift', 'cars', 'ping', 'camera']) all[id] = 99;
     expect(ids(ctx({ role: 'hauler', online: true, lowRange: true, racing: true }), all)).toEqual([]);
+  });
+});
+
+describe('the reset hint', () => {
+  it('shows only while racing or flipped, and says what R does there', () => {
+    const learned = { drive: 9, jump: 9, nitro: 9 };
+    expect(ids(ctx(), learned)).not.toContain('reset');
+    const flipped = pickHints(ctx({ flipped: true }), learned)[0]!;
+    expect(flipped).toMatchObject({ id: 'reset', key: 'R', label: 'back on your wheels' });
+    expect(pickHints(ctx({ racing: true }), learned)[0]).toMatchObject({ id: 'reset', label: 'back to the last gate' });
   });
 });
 
@@ -42,6 +52,7 @@ describe('counting key uses', () => {
     expect(hintOfKey('ArrowUp')).toBe('drive');
     expect(hintOfKey('ShiftRight')).toBe('nitro');
     expect(hintOfKey('Digit3')).toBe('cars');
+    expect(hintOfKey('KeyR')).toBe('reset');
     expect(hintOfKey('KeyL')).toBeNull();
   });
 

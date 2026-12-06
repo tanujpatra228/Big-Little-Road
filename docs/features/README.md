@@ -10,7 +10,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Audio](audio.md): all sound synthesized live with Web Audio, engine voices per car, surface-driven tyre noise, impacts, horn, ambience.
 - [Multiplayer](multiplayer.md): rooms on Durable Objects, join by link, smoothed remote cars, message budget, tests.
 - [Car abilities](car-abilities.md): plan for drift, jump and nitro on all cars, with per-car tuning, guard rails, controls and order of work.
-- [Rescue, not reset](rescue.md): a flipped car pings the team, and a teammate who drives up rolls it back over; why plain pushing was not enough.
+- [Rescue, not reset](rescue.md): R puts a flipped car back on its wheels at once (a reset in a mission), and a teammate who drives up can roll it back over for free; why plain pushing was not enough.
 - [Mission runtime](missions.md): data-driven missions run by the room, persisted, with a shared checklist, clock and stars; every mission is for two players; the Tutorial (the Terrace) comes first.
 - [The crew toolbox](toolbox.md): a shared six-slot box and things to put down in the yard and pick up again; beacons and stakes get their jobs in the next steps.
 - [Dead Signal, beacons and the Relay's charge](dead-signal.md): a lost car out past the radio; beacons carry the signal, the Relay tops up the team battery and wakes the car.
