@@ -32,7 +32,9 @@ describe('the themes', () => {
     for (const t of Object.values(THEMES)) {
       expect(t.surfaces).toContain(t.base);
       expect(t.width).toBeGreaterThan(10);
-      expect(t.minRadius).toBeGreaterThan(20);
+      // Tight enough for a drift hairpin, but the inside edge of the road never folds over.
+      expect(t.minRadius).toBeGreaterThan(t.width / 2 + 4);
+      expect(t.minRadius).toBeLessThanOrEqual(16);
     }
     expect(THEMES.moon.features).not.toContain('water');
     expect(THEMES.moon.features).not.toContain('mud');
@@ -281,3 +283,23 @@ function compileStrokeLength(): number {
   const r = must(buildTrack(doc()));
   return r.drawn.length - (r.drawn.runup ?? 0);
 }
+
+describe('hairpins', () => {
+  // A long thin stadium: two 300 m straights joined by half circles of radius r.
+  const stadium = (r: number): Drawing => {
+    const stroke: Array<[number, number]> = [];
+    const L = 300;
+    for (let x = -L / 2; x <= L / 2; x += 3) stroke.push([x, -r]);
+    for (let a = -Math.PI / 2; a <= Math.PI / 2; a += 0.08) stroke.push([L / 2 + Math.cos(a) * r, Math.sin(a) * r]);
+    for (let x = L / 2; x >= -L / 2; x -= 3) stroke.push([x, r]);
+    for (let a = Math.PI / 2; a <= (3 * Math.PI) / 2 + 0.2; a += 0.08) stroke.push([-L / 2 + Math.cos(a) * r, Math.sin(a) * r]);
+    return { ...emptyDrawing(), name: 'Hairpins', stroke };
+  };
+  it('a drift hairpin of 16 m is a road; one tighter than the road can turn is not', () => {
+    const ok = buildTrack(stadium(16));
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.drawn.minRadius).toBeLessThan(25);
+    const bad = buildTrack(stadium(5));
+    expect(bad.ok).toBe(false);
+  });
+});

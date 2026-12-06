@@ -644,6 +644,18 @@ async function boot(): Promise<void> {
   const raceGates = new RaceGates(scene, terrain);
   // A drawn track can be driven round on your own: your own track as the test run that proves it, a friend's as a time trial.
   const ownTrack = !!custom && params.get('src') !== 'shared';
+  /** Back to the editor from a drawn track: your own opens as it is, someone else's as a copy of your own. */
+  const editCopyOfTrack = (): void => {
+    const d = custom ? decodeDrawing(custom.code) : null;
+    if (!d) return;
+    addTrack({ ...d, name: copyName(d.name) }); // a new track in the library: the player's own are untouched
+    location.assign(`${location.pathname}?editor&edit`);
+  };
+  const editTrack: { label: string; go: () => void } | null = !custom
+    ? null
+    : ownTrack
+      ? { label: 'Edit track', go: () => location.assign(`${location.pathname}?editor&edit`) }
+      : { label: 'Edit a copy', go: editCopyOfTrack };
   // On a built-in track the time trial is chosen on the setup screens; its best is kept per car.
   const trialDef: RaceDef | null = customDef ?? (mode === 'trial' ? racesOn(map.id)[0] ?? null : null);
   const builtInTrial = !custom && !!trialDef;
@@ -655,7 +667,7 @@ async function boot(): Promise<void> {
     const g = gridSlot(trialDef, 0);
     spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
   };
-  const testPanel = new TestRunPanel(restartTrial);
+  const testPanel = new TestRunPanel(restartTrial, editTrack);
   let trackBest: number | null = null; // set once the first car is in
   const stepTestRun = (now: number): void => {
     const key = recordKey();
@@ -750,13 +762,7 @@ async function boot(): Promise<void> {
       if (net.status === 'on') net.sendMap(id);
       else loadMap(id);
     },
-    editCopy() {
-      const d = custom ? decodeDrawing(custom.code) : null;
-      if (!d) return;
-      // A new track in the player's library: their own tracks are untouched.
-      addTrack({ ...d, name: copyName(d.name) });
-      location.assign(`${location.pathname}?editor&edit`);
-    },
+    editCopy: editCopyOfTrack,
     shareTrack() {
       if (!own?.ok || own.code === custom?.code) return;
       if (net.status === 'on' && bestTime(own.code) === null) {
@@ -807,6 +813,7 @@ async function boot(): Promise<void> {
     online: () => net.status === 'on',
     roomCode: () => net.code,
     restart: testRun ? restartTrial : null,
+    editTrack: () => editTrack,
     toLobby: () => (isHost() && lobbyInfo?.session === 'live' ? () => net.sendLobby({ op: 'back' }) : null),
     invite() {
       if (net.status !== 'on') {

@@ -20,7 +20,7 @@ Every point of the road knows its place along it (`s`, metres from where the pen
 | `too-short-stroke` | under 40 m of pen, a dot or a tap |
 | `too-short` / `too-long` | the road is under 400 m or over 4 km |
 | `out-of-bounds` | within a road width and 12 m of the map edge |
-| `too-tight` | a bend tighter than 30 m radius (says where and how tight) |
+| `too-tight` | a bend tighter than the theme allows: 12 m radius on the Field, 16 m on the Moon (says where and how tight) |
 | `shallow-crossing` | the road crosses itself at under 35 degrees |
 | `too-many-crossings` | more than 3 |
 | `overlap` | two far-apart parts of the road are closer than 0.9 of a road width and are not at a crossing: it runs beside or over itself, or an end touches the middle |

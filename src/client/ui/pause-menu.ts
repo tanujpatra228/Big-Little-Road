@@ -10,6 +10,8 @@ export interface PauseActions {
   /** The test run or time trial's "back to the start", when there is one. */
   restart: (() => void) | null;
   invite(): void;
+  /** Back to the editor on a drawn track ("Edit track", or "Edit a copy" of someone else's), or null elsewhere. */
+  editTrack(): { label: string; go: () => void } | null;
   /** The host's "back to the lobby" (ends the race or mission for everyone), or null when it is not theirs to call. */
   toLobby(): (() => void) | null;
   /** The cars to switch between (with the key that does it), or null when the car cannot change (a class race). */
@@ -100,6 +102,8 @@ export class PauseMenu {
         restart();
       }));
     }
+    const ed = a.editTrack();
+    if (ed) b.push(menuButton(ed.label, a.online() ? 'Leaves the room for the editor' : 'Back to the editor', () => ed.go()));
     const back = a.toLobby();
     if (back)
       b.push(menuButton('Back to the lobby', 'Ends this for everyone', () => {

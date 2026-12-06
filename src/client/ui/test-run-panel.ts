@@ -23,7 +23,8 @@ export class TestRunPanel {
   private readonly button = document.createElement('button');
   private lastKey = '';
 
-  constructor(onStart: () => void) {
+  /** `edit` puts an "Edit track" (or "Edit a copy") button beside the restart: straight back to the editor. */
+  constructor(onStart: () => void, edit: { label: string; go: () => void } | null = null) {
     this.root.style.cssText = 'position:fixed;left:14px;top:14px;width:250px;z-index:25;background:#10151cd9;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.4 system-ui,sans-serif;display:none';
     this.title.style.cssText = 'font-weight:700;margin-bottom:2px';
     this.line.style.cssText = 'font-size:22px;font-variant-numeric:tabular-nums';
@@ -32,6 +33,15 @@ export class TestRunPanel {
     this.button.style.cssText = 'font:inherit;color:#fff;background:#2f9e6b;border:0;border-radius:6px;padding:4px 10px;cursor:pointer';
     this.button.addEventListener('click', onStart);
     this.root.append(this.title, this.line, this.hint, this.button);
+    if (edit) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = edit.label;
+      b.title = 'Back to the editor with this track';
+      b.style.cssText = 'font:inherit;color:#fff;background:#ffffff26;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;margin-left:6px';
+      b.addEventListener('click', edit.go);
+      this.root.appendChild(b);
+    }
     document.body.appendChild(this.root);
   }
 
