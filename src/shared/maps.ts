@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run';
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run' | 'custom';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -123,6 +123,23 @@ export const CRATER_MAP: MapDef = {
   features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
   track: 'crater-run',
   lunar: true,
+};
+
+/**
+ * The map a player's own drawn track is laid on (the track editor). It is not in `MAPS`: the room does not know it
+ * (the track lives in the player's browser until step E4), so it can only be reached by `?map=custom`. The spawn and
+ * whether it is the Moon come from the drawing.
+ */
+export const CUSTOM_MAP: MapDef = {
+  id: 'custom',
+  name: 'Your track',
+  blurb: 'The track you drew in the editor.',
+  size: 560,
+  points: 513,
+  seed: 4242,
+  spawn: { x: 0, z: 0, yaw: 0 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  track: 'custom',
 };
 
 export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP, CRATER_MAP];

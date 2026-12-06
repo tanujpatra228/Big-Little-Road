@@ -1,0 +1,26 @@
+# Track editor (E3)
+
+Draw a road with a pen, lay stickers on it, and drive it. Open it with the blue **Draw** button next to the map picker, or with `?editor`.
+
+## How it works
+
+- **Pen.** Press and drag on the top-down map (280 m each way from the centre). The stroke is recorded in order, so the road has a direction. Lift near the start to close a circuit, anywhere else for an open start-to-finish run (see `track-draw.md` and `open-tracks.md`). Drawing again starts over and clears the stickers, with a message.
+- **Surface stickers.** Tarmac, dirt, sand (Field) or regolith, tarmac (Moon). Click the road: a stretch (30 to 400 m, set by the slider) is painted, later stickers over earlier ones.
+- **Feature stickers.** Jump, mud, water (Field), jump, crater (Moon). Click a straight. A feature is refused with a reason when the road bends there, it is within 40 m of the start, the finish or another feature, 30 m of a crossing, or near another part of the road.
+- **Erase.** The erase tool, or right-click a sticker.
+- **Undo.** Ctrl+Z, 60 steps. **Clear** empties the drawing.
+- **Theme.** Field (width 14 m, tightest bend 30 m) or Moon (width 16 m, 40 m, lunar gravity). Switching drops stickers the theme cannot hold.
+- **Info panel.** Circuit or Sprint, length, tightest bend, crossings, sticker count, and warnings.
+- **Drive it.** Saves the drawing and loads `?map=custom`. The drawing lives in `localStorage` (`blr-track`) and is built by `src/shared/track-build.ts`.
+
+## What it does not do yet
+
+- **No live 3D preview.** The editor is a 2D map; "Drive it" is the preview. Planned as a later polish step.
+- **Rooms do not know the custom map.** Starting a room while on `?map=custom` falls back to the room's own map. E4 puts the drawing in the room and shares it by link.
+- **No run-up on open roads.** The grid sits on the verge behind the pen-down point.
+- **No race or par on custom tracks.** E5 adds the validation run and optional pars.
+- **No mud or water on the Moon.** The Moon generator has no such surfaces, so those stickers are hidden there.
+
+## Tests
+
+`tests/track-build.test.ts` (19): stickers to surfaces and features, placement refusals, theme limits, parsing of untrusted data, round trip.

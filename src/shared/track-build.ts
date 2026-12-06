@@ -1,0 +1,221 @@
+/**
+ * Step E3 of the track editor, the part that is not on screen: a drawing (the pen stroke, a name, a theme and the
+ * stickers laid on the road) becomes a `TrackDef` the game can build a world from.
+ *
+ * Stickers are the player's marks on the road. A surface sticker paints a stretch of the road dirt, sand, tarmac or
+ * regolith. A feature sticker puts a jump, a mud pit, a ford or a crater in it. They snap to the road by their distance
+ * along it, so they follow the road when the stroke is redrawn only if the player puts them back: a drawing keeps them as
+ * numbers, and ones that no longer fit are dropped with a warning instead of breaking the track.
+ *
+ * Pure numbers: tested in node, and the same on every client.
+ */
+import { compileStroke, DRAW_DEFAULTS, type DrawFailure, type DrawnTrack } from './track-draw';
+import { FEATURE_REACH, featureLength, type RoadSurface, type TrackDef, type TrackFeature } from './tracks';
+
+export type Theme = 'field' | 'moon';
+export type FeatureSticker = 'jump' | 'mud' | 'water' | 'dip';
+
+export interface SurfaceMark {
+  kind: 'surface';
+  surface: RoadSurface;
+  /** Metres along the road where the stretch begins, and how long it is. */
+  at: number;
+  length: number;
+}
+
+export interface FeatureMark {
+  kind: 'feature';
+  feature: FeatureSticker;
+  /** Metres along the road where the feature begins. */
+  at: number;
+}
+
+export type Sticker = SurfaceMark | FeatureMark;
+
+export interface Drawing {
+  v: 1;
+  name: string;
+  theme: Theme;
+  /** The pen's path, [x, z] in metres, in the order it was drawn. */
+  stroke: Array<[number, number]>;
+  stickers: Sticker[];
+}
+
+export interface ThemeInfo {
+  label: string;
+  width: number;
+  /** What an unmarked road is made of. */
+  base: RoadSurface;
+  surfaces: readonly RoadSurface[];
+  features: readonly FeatureSticker[];
+  minRadius: number;
+}
+
+export const THEMES: Readonly<Record<Theme, ThemeInfo>> = {
+  field: { label: 'Field', width: 14, base: 'tarmac', surfaces: ['tarmac', 'dirt', 'sand'], features: ['jump', 'mud', 'water'], minRadius: 30 },
+  moon: { label: 'Moon', width: 16, base: 'regolith', surfaces: ['regolith', 'tarmac'], features: ['jump', 'dip'], minRadius: 40 },
+};
+
+/** The map the drawing is laid on: its half size, for the bounds of the road. */
+export const CUSTOM_MAP_SIZE = 560;
+
+export const MAX_STICKERS = 60;
+export const MAX_STROKE_POINTS = 2000;
+export const NAME_MAX = 40;
+export const SURFACE_LENGTH = { min: 30, max: 400, default: 100 } as const;
+
+/** The size of each feature, made for the theme (the Moon's jumps are low, because a jump flies six times as far there). */
+export function featureFor(theme: Theme, feature: FeatureSticker, at: number): TrackFeature {
+  switch (feature) {
+    case 'jump':
+      return theme === 'moon' ? { kind: 'jump', at, up: 12, top: 6, down: 14, height: 0.55 } : { kind: 'jump', at, up: 10, top: 5, down: 12, height: 1.0 };
+    case 'mud':
+      return { kind: 'mud', at, length: 26 };
+    case 'water':
+      return { kind: 'water', at, length: 22 };
+    case 'dip':
+      return theme === 'moon' ? { kind: 'dip', at, length: 100, depth: 1.3 } : { kind: 'dip', at, length: 70, depth: 1.8 };
+  }
+}
+
+/** Why a feature cannot go at this place on the road, or null if it can. Features need a straight, clear stretch of their own. */
+export function placementProblem(track: DrawnTrack, theme: Theme, others: readonly FeatureMark[], mark: FeatureMark): string | null {
+  const info = THEMES[theme];
+  if (!info.features.includes(mark.feature)) return `A ${mark.feature} is not for this theme.`;
+  const f = featureFor(theme, mark.feature, mark.at);
+  const len = featureLength(f);
+  if (mark.at < 40 || mark.at + len > track.length - 40) return 'Too close to the start or the finish.';
+  for (const p of track.points) {
+    if (p.s >= mark.at && p.s <= mark.at + len && p.k > 0.008) return 'Put it on a straight: this part of the road bends.';
+  }
+  for (const o of others) {
+    if (o === mark) continue;
+    const of = featureFor(theme, o.feature, o.at);
+    if (mark.at < o.at + featureLength(of) + 40 && o.at < mark.at + len + 40) return 'Too close to another feature.';
+  }
+  for (const c of track.crossings) {
+    for (const s of [c.s1, c.s2]) if (s > mark.at - 30 && s < mark.at + len + 30) return 'Too close to a crossing.';
+  }
+  // Another part of the road alongside would be dug up too: a feature shapes the ground a good way either side of its road.
+  const reach = info.width / 2 + FEATURE_REACH[f.kind] + 6;
+  const apart = Math.max(40, info.width * 4);
+  for (const p of track.points) {
+    if (p.s < mark.at || p.s > mark.at + len) continue;
+    for (const q of track.points) {
+      const gap = Math.abs(q.s - p.s);
+      const arc = track.closed ? Math.min(gap, track.length - gap) : gap;
+      if (arc > apart && Math.hypot(q.x - p.x, q.z - p.z) < reach) return 'Too close to another part of the road.';
+    }
+  }
+  return null;
+}
+
+export type BuildResult =
+  | { ok: true; track: TrackDef; drawn: DrawnTrack; warnings: string[] }
+  | { ok: false; reason: DrawFailure; message: string };
+
+/** The drawing as a track: the stroke compiled into a road, the stickers laid on it. Stickers that do not fit are left out, with a warning. */
+export function buildTrack(doc: Drawing, id = 'custom'): BuildResult {
+  const info = THEMES[doc.theme];
+  const r = compileStroke(
+    doc.stroke.map(([x, z]) => ({ x, z })),
+    { width: info.width, minRadius: info.minRadius, bounds: CUSTOM_MAP_SIZE / 2, maxLength: DRAW_DEFAULTS.maxLength },
+  );
+  if (!r.ok) return r;
+  const drawn = r.track;
+  const warnings: string[] = [];
+
+  // Surface stickers, later ones over earlier ones, on the 2 m grid of the road.
+  const spacing = drawn.spacing;
+  const cells = Math.ceil(drawn.length / spacing) + 1;
+  const paint: RoadSurface[] = new Array<RoadSurface>(cells).fill(info.base);
+  for (const m of doc.stickers) {
+    if (m.kind !== 'surface') continue;
+    if (!info.surfaces.includes(m.surface)) {
+      warnings.push(`A ${m.surface} stretch is not for this theme and was left out.`);
+      continue;
+    }
+    const from = Math.max(0, Math.floor(m.at / spacing));
+    const to = Math.min(cells - 1, Math.ceil((m.at + m.length) / spacing));
+    for (let i = from; i <= to; i++) paint[i] = m.surface;
+  }
+  const surfaces: Array<{ from: number; to: number; surface: RoadSurface }> = [];
+  let start = -1;
+  for (let i = 0; i <= cells; i++) {
+    const cur = i < cells ? paint[i]! : info.base;
+    const prev = start >= 0 ? paint[start]! : info.base;
+    if (start >= 0 && (i === cells || cur !== prev)) {
+      surfaces.push({ from: start * spacing, to: Math.min(drawn.length, i * spacing), surface: prev });
+      start = -1;
+    }
+    if (start < 0 && i < cells && cur !== info.base) start = i;
+  }
+
+  // Features, in order along the road, each checked against the ones already accepted.
+  const accepted: FeatureMark[] = [];
+  const features: TrackFeature[] = [];
+  const marks = doc.stickers.filter((m): m is FeatureMark => m.kind === 'feature').sort((a, b) => a.at - b.at);
+  for (const m of marks) {
+    const why = placementProblem(drawn, doc.theme, accepted, m);
+    if (why) {
+      warnings.push(`A ${m.feature} at ${Math.round(m.at)} m was left out: ${why}`);
+      continue;
+    }
+    accepted.push(m);
+    features.push(featureFor(doc.theme, m.feature, m.at));
+  }
+
+  const first = drawn.points[0]!;
+  const track: TrackDef = {
+    id,
+    name: doc.name || 'Your track',
+    width: info.width,
+    vertices: [],
+    start: { x: first.x, z: first.z },
+    surface: info.base,
+    ...(surfaces.length ? { surfaces } : {}),
+    ...(features.length ? { features } : {}),
+    drawn: { points: drawn.points.map((p) => ({ x: p.x, z: p.z })), closed: drawn.closed },
+  };
+  return { ok: true, track, drawn, warnings };
+}
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/** A drawing from storage or the network, or null if it is not one. Everything is checked and clamped: it is data from outside. */
+export function parseDrawing(raw: unknown): Drawing | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (o.v !== 1 || (o.theme !== 'field' && o.theme !== 'moon')) return null;
+  const theme: Theme = o.theme;
+  if (!Array.isArray(o.stroke) || o.stroke.length < 2 || o.stroke.length > MAX_STROKE_POINTS) return null;
+  const stroke: Array<[number, number]> = [];
+  const limit = CUSTOM_MAP_SIZE;
+  for (const p of o.stroke) {
+    if (!Array.isArray(p) || p.length !== 2 || !finite(p[0]) || !finite(p[1]) || Math.abs(p[0]) > limit || Math.abs(p[1]) > limit) return null;
+    stroke.push([round1(p[0]), round1(p[1])]);
+  }
+  const info = THEMES[theme];
+  const stickers: Sticker[] = [];
+  const list = Array.isArray(o.stickers) ? o.stickers.slice(0, MAX_STICKERS) : [];
+  for (const s of list) {
+    if (!s || typeof s !== 'object') continue;
+    const m = s as Record<string, unknown>;
+    if (!finite(m.at) || m.at < 0 || m.at > DRAW_DEFAULTS.maxLength * 2) continue;
+    if (m.kind === 'surface' && typeof m.surface === 'string' && (info.surfaces as readonly string[]).includes(m.surface) && finite(m.length)) {
+      stickers.push({ kind: 'surface', surface: m.surface as RoadSurface, at: round1(m.at), length: Math.min(SURFACE_LENGTH.max, Math.max(SURFACE_LENGTH.min, round1(m.length))) });
+    } else if (m.kind === 'feature' && typeof m.feature === 'string' && (info.features as readonly string[]).includes(m.feature)) {
+      stickers.push({ kind: 'feature', feature: m.feature as FeatureSticker, at: round1(m.at) });
+    }
+  }
+  const name = typeof o.name === 'string' ? o.name.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, NAME_MAX) : '';
+  return { v: 1, name, theme, stroke, stickers };
+}
+
+export function serializeDrawing(d: Drawing): string {
+  return JSON.stringify({ ...d, stroke: d.stroke.map(([x, z]) => [round1(x), round1(z)]) });
+}
+
+/** A new, empty drawing. */
+export const emptyDrawing = (theme: Theme = 'field'): Drawing => ({ v: 1, name: '', theme, stroke: [], stickers: [] });

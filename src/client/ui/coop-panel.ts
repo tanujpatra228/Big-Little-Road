@@ -44,7 +44,7 @@ export class CoopPanel {
   private nameValue = defaultName();
   private rttEl: HTMLElement | null = null;
 
-  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void }) {
+  constructor(private readonly actions: { start(): void; leave(): void; setSignal(on: boolean): void; startMission(id: string): void; abortMission(): void; setMap(id: string): void; startRace(id: string, mode: 'class' | 'mixed'): void; abortRace(): void; openEditor?(): void }) {
     const css = document.createElement('style');
     css.textContent = `
       .coop{position:fixed;top:36px;right:14px;width:230px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#10151cb8;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;text-shadow:none;backdrop-filter:blur(6px)}
@@ -127,6 +127,16 @@ export class CoopPanel {
     }
     sel.addEventListener('change', () => this.actions.setMap(sel.value));
     label.append(text, sel);
+    // Draw your own track: opens the editor in this window.
+    if (this.actions.openEditor) {
+      const draw = document.createElement('button');
+      draw.type = 'button';
+      draw.textContent = 'Draw';
+      draw.title = 'Draw a track of your own';
+      draw.style.cssText = 'font:inherit;color:#fff;background:#3a7bd5;border:0;border-radius:6px;padding:2px 8px;cursor:pointer';
+      draw.addEventListener('click', () => this.actions.openEditor!());
+      label.append(draw);
+    }
     return label;
   }
 

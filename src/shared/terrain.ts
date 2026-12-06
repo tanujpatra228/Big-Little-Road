@@ -3,7 +3,7 @@ import { mulberry32 } from './rng';
 import { LUNAR_GRAVITY } from './lunar-cars';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
-import { FEATURE_REACH, TrackField, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
+import { FEATURE_REACH, TrackField, type RoadSurface, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -83,6 +83,9 @@ export function generateTerrain(seed: number, map?: MapDef): Terrain {
   if (map && map.track) return generateTrackMap(seed, map);
   return generateBackyard(seed);
 }
+
+/** What a track's road is made of, as the ground type. */
+const roadTile = (r: RoadSurface): Surface => (r === 'dirt' ? Surface.Dirt : r === 'sand' ? Surface.Sand : r === 'regolith' ? Surface.Regolith : Surface.Tarmac);
 
 /** A crater: a bowl, a raised rim and a skirt of ejecta. Positions and sizes come from the seed. */
 export interface Crater {
@@ -175,7 +178,7 @@ function generateMoon(seed: number, map: MapDef): Terrain {
             h += featureHeight(f, u, lat) * taper;
           }
         }
-        if (d <= road) surf = roadSurfaceAt(def, near!.s) === 'dirt' ? Surface.Dirt : Surface.Regolith;
+        if (d <= road) surf = roadTile(roadSurfaceAt(def, near!.s));
       }
       const edge = Math.max(Math.abs(x), Math.abs(z));
       h += smooth(half - 5.5, half - 2.5, edge) * 12;
@@ -240,7 +243,7 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
   if (!def) throw new Error(`map ${map.id} names a track that does not exist: ${map.track}`);
   const noise = createNoise(seed);
   const field = new TrackField(startPath(def, 2)); // distances count from the start line, where the track's features are placed
-  const roadSurface = def.surface === 'dirt' ? Surface.Dirt : Surface.Tarmac;
+  const roadSurface = roadTile(def.surface ?? 'tarmac');
   const features = def.features ?? [];
   const half = map.size / 2;
   const n = map.points;
@@ -277,7 +280,7 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
       const edge = Math.max(Math.abs(x), Math.abs(z));
       h += smooth(half - 5.5, half - 2.5, edge) * 12;
       heights[row * n + col] = h;
-      const roadHere = near && def.surfaces ? (roadSurfaceAt(def, near.s) === 'dirt' ? Surface.Dirt : Surface.Tarmac) : roadSurface;
+      const roadHere = near && def.surfaces ? roadTile(roadSurfaceAt(def, near.s)) : roadSurface;
       let surf: Surface = d <= road ? roadHere : Surface.Grass;
       if (hazard === 'mud') surf = Surface.Mud;
       if (features.length && h < WATER_LEVEL + 0.15 && d < road + 30) surf = Surface.Water;

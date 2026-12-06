@@ -1,0 +1,228 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CUSTOM_MAP_SIZE, MAX_STICKERS, THEMES, buildTrack, emptyDrawing, featureFor, parseDrawing, placementProblem, serializeDrawing, type Drawing, type FeatureMark } from '../src/shared/track-build';
+import { registerTrack, roadSurfaceAt, startPath, unregisterTrack } from '../src/shared/tracks';
+import { SPEEDWAY_MAP, MOON_MAP, type MapDef } from '../src/shared/maps';
+import { generateTerrain } from '../src/shared/terrain';
+import { Surface, SURFACE_NAMES } from '../src/shared/surfaces';
+import { WATER_LEVEL } from '../src/shared/terrain';
+
+/** An S from west to east, open: about 520 m, straight at the ends. */
+const sStroke = (): Array<[number, number]> => Array.from({ length: 174 }, (_, i) => {
+  const t = i / 173;
+  return [-200 + t * 400, Math.sin(t * Math.PI * 2) * 90] as [number, number];
+});
+/** A stadium (two long straights, two ends) as a circuit. */
+const stadium = (): Array<[number, number]> => {
+  const out: Array<[number, number]> = [];
+  const R = 70;
+  for (let i = 0; i <= 60; i++) out.push([-150 + (i / 60) * 300, -R]);
+  for (let a = 0; a <= 180; a += 6) out.push([150 + Math.sin((a * Math.PI) / 180) * R, -R + R - Math.cos((a * Math.PI) / 180) * R]);
+  for (let i = 0; i <= 60; i++) out.push([150 - (i / 60) * 300, R]);
+  for (let a = 0; a <= 174; a += 6) out.push([-150 - Math.sin((a * Math.PI) / 180) * R, R - R + Math.cos((a * Math.PI) / 180) * R]);
+  return out;
+};
+const doc = (over: Partial<Drawing> = {}): Drawing => ({ ...emptyDrawing('field'), name: 'Test', stroke: sStroke(), ...over });
+const must = (r: ReturnType<typeof buildTrack>) => {
+  if (!r.ok) throw new Error(`${r.reason}: ${r.message}`);
+  return r;
+};
+
+describe('the themes', () => {
+  it('each has a base road, a palette that includes it, and features that suit the place', () => {
+    for (const t of Object.values(THEMES)) {
+      expect(t.surfaces).toContain(t.base);
+      expect(t.width).toBeGreaterThan(10);
+      expect(t.minRadius).toBeGreaterThan(20);
+    }
+    expect(THEMES.moon.features).not.toContain('water');
+    expect(THEMES.moon.features).not.toContain('mud');
+    expect(THEMES.field.features).not.toContain('dip');
+  });
+
+  it('the Moon gets low jumps and a long shallow crater, the field gets bigger jumps', () => {
+    const moon = featureFor('moon', 'jump', 100);
+    const field = featureFor('field', 'jump', 100);
+    expect(moon.kind === 'jump' && field.kind === 'jump' && moon.height < field.height).toBe(true);
+    expect(featureFor('moon', 'dip', 0).kind).toBe('dip');
+  });
+});
+
+describe('a drawing becomes a track', () => {
+  it('an open stroke is a sprint road: a drawn track with the pen points and no vertices', () => {
+    const r = must(buildTrack(doc()));
+    expect(r.track.drawn!.closed).toBe(false);
+    expect(r.track.vertices).toEqual([]);
+    expect(r.track.name).toBe('Test');
+    expect(r.track.width).toBe(14);
+    expect(r.track.surface).toBe('tarmac');
+    expect(r.track.drawn!.points.length).toBe(r.drawn.points.length);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('a stroke that comes back to the start is a circuit', () => {
+    const r = must(buildTrack(doc({ stroke: stadium() })));
+    expect(r.track.drawn!.closed).toBe(true);
+  });
+
+  it('the Moon theme makes a wider regolith road', () => {
+    const r = must(buildTrack(doc({ theme: 'moon' })));
+    expect(r.track.width).toBe(16);
+    expect(r.track.surface).toBe('regolith');
+  });
+
+  it('passes the compiler\'s refusals on, with the reason', () => {
+    const r = buildTrack(doc({ stroke: [[0, 0], [5, 5]] }));
+    expect(!r.ok && r.reason).toBe('too-short-stroke');
+    const tight = buildTrack(doc({ theme: 'moon', stroke: Array.from({ length: 80 }, (_, i) => [Math.cos(i / 12) * 38, Math.sin(i / 12) * 38] as [number, number]) }));
+    expect(tight.ok).toBe(false);
+  });
+});
+
+describe('surface stickers', () => {
+  it('paint a stretch of the road, and later ones go over earlier ones', () => {
+    const r = must(buildTrack(doc({ stickers: [{ kind: 'surface', surface: 'dirt', at: 100, length: 200 }, { kind: 'surface', surface: 'sand', at: 200, length: 60 }] })));
+    expect(roadSurfaceAt(r.track, 50)).toBe('tarmac');
+    expect(roadSurfaceAt(r.track, 150)).toBe('dirt');
+    expect(roadSurfaceAt(r.track, 230)).toBe('sand');
+    expect(roadSurfaceAt(r.track, 290)).toBe('dirt');
+    expect(roadSurfaceAt(r.track, 400)).toBe('tarmac');
+  });
+
+  it('are clipped to the road, and make no stretches when there are none', () => {
+    const none = must(buildTrack(doc()));
+    expect(none.track.surfaces).toBeUndefined();
+    const edge = must(buildTrack(doc({ stickers: [{ kind: 'surface', surface: 'dirt', at: 400, length: 400 }] })));
+    for (const z of edge.track.surfaces!) {
+      expect(z.to).toBeLessThanOrEqual(edge.drawn.length + 1e-6);
+      expect(z.from).toBeLessThan(z.to);
+    }
+  });
+
+  it('are left out with a warning when they are not for the theme (no sand on the Moon)', () => {
+    const r = must(buildTrack(doc({ theme: 'moon', stickers: [{ kind: 'surface', surface: 'sand', at: 100, length: 100 }] })));
+    expect(r.warnings.length).toBe(1);
+    expect(r.track.surfaces).toBeUndefined();
+  });
+});
+
+describe('feature stickers', () => {
+  const drawn = must(buildTrack(doc({ stroke: stadium() }))).drawn;
+  const mark = (feature: FeatureMark['feature'], at: number): FeatureMark => ({ kind: 'feature', feature, at });
+
+  it('are accepted on a straight and become the track\'s features, in order along the road', () => {
+    const r = must(buildTrack(doc({ stroke: stadium(), stickers: [mark('water', 620), mark('jump', 100)] })));
+    expect(r.warnings).toEqual([]);
+    expect(r.track.features!.map((f) => f.kind)).toEqual(['jump', 'water']);
+  });
+
+  it('are refused on a bend, near the start or the finish, too near another feature, or for the wrong theme', () => {
+    const bendAt = drawn.points.find((p) => p.k > 0.012)!.s - 10;
+    expect(placementProblem(drawn, 'field', [], mark('jump', bendAt))).toMatch(/bend/);
+    expect(placementProblem(drawn, 'field', [], mark('jump', 10))).toMatch(/start/);
+    expect(placementProblem(drawn, 'field', [], mark('jump', drawn.length - 30))).toMatch(/start or the finish/);
+    const a = mark('mud', 100);
+    expect(placementProblem(drawn, 'field', [a], mark('jump', 140))).toMatch(/another feature/);
+    expect(placementProblem(drawn, 'field', [a], mark('jump', 220))).toBeNull();
+    expect(placementProblem(drawn, 'moon', [], mark('water', 100))).toMatch(/not for this theme/);
+  });
+
+  it('are left out of the track with a warning, not failed, when they do not fit', () => {
+    const r = must(buildTrack(doc({ stroke: stadium(), stickers: [mark('jump', 5), mark('jump', 100)] })));
+    expect(r.warnings).toHaveLength(1);
+    expect(r.track.features).toHaveLength(1);
+  });
+
+  it('keep clear of the crossing of a figure eight and of another part of the road alongside', () => {
+    const eight: Array<[number, number]> = Array.from({ length: 330 }, (_, i) => {
+      const t = i / 329;
+      return [Math.sin(t * Math.PI * 2) * 150, (Math.sin(t * Math.PI * 4) * 150) / 2] as [number, number];
+    });
+    const e = must(buildTrack(doc({ stroke: eight }))).drawn;
+    expect(e.crossings).toHaveLength(1);
+    const c = e.crossings[0]!;
+    expect(placementProblem(e, 'field', [], mark('jump', c.s1 - 30))).not.toBeNull();
+  });
+});
+
+describe('a track built from a drawing works in the world', () => {
+  beforeAll(() => undefined);
+  afterAll(() => unregisterTrack('custom'));
+
+  it('sand stretches and a ford are really in the ground', () => {
+    const r = must(buildTrack(doc({ stroke: stadium(), stickers: [{ kind: 'surface', surface: 'sand', at: 40, length: 120 }, { kind: 'feature', feature: 'water', at: 620 }] })));
+    registerTrack(r.track);
+    const map: MapDef = { ...SPEEDWAY_MAP, track: 'custom' };
+    const t = generateTerrain(map.seed, map);
+    const p = startPath(r.track, 2);
+    const at = (s: number) => p.pts[Math.round(s / 2)]!;
+    expect(SURFACE_NAMES[t.surfaceAt(at(100).x, at(100).z)]).toBe(SURFACE_NAMES[Surface.Sand]);
+    expect(SURFACE_NAMES[t.surfaceAt(at(300).x, at(300).z)]).toBe(SURFACE_NAMES[Surface.Tarmac]);
+    const ford = at(620 + 11);
+    expect(t.heightAt(ford.x, ford.z)).toBeLessThan(WATER_LEVEL + 0.5);
+    unregisterTrack('custom');
+  });
+
+  it('a moon drawing has regolith, a crater in the road and the lunar gravity', () => {
+    const r = must(buildTrack(doc({ stroke: stadium(), theme: 'moon', stickers: [{ kind: 'feature', feature: 'dip', at: 100 }] })));
+    registerTrack(r.track);
+    const map: MapDef = { ...MOON_MAP, id: 'moon', track: 'custom', size: CUSTOM_MAP_SIZE, points: 513 };
+    const t = generateTerrain(map.seed, map);
+    const p = startPath(r.track, 2);
+    const mid = p.pts[Math.round(150 / 2)]!;
+    expect(t.gravity).toBeCloseTo(1.62);
+    expect(t.surfaceAt(p.pts[20]!.x, p.pts[20]!.z)).toBe(Surface.Regolith);
+    expect(t.heightAt(mid.x, mid.z)).toBeLessThan(0.2 - 0.8);
+    unregisterTrack('custom');
+  });
+});
+
+describe('saving and loading a drawing', () => {
+  const d: Drawing = doc({ name: 'Mine', stickers: [{ kind: 'surface', surface: 'dirt', at: 100, length: 100 }, { kind: 'feature', feature: 'jump', at: 300 }] });
+
+  it('round-trips through text', () => {
+    const back = parseDrawing(JSON.parse(serializeDrawing(d)));
+    expect(back).not.toBeNull();
+    expect(back!.name).toBe('Mine');
+    expect(back!.stickers).toEqual(d.stickers);
+    expect(back!.stroke.length).toBe(d.stroke.length);
+    expect(back!.stroke[3]![0]).toBeCloseTo(d.stroke[3]![0], 1);
+  });
+
+  it('is a few kilobytes for a long road', () => {
+    expect(serializeDrawing(d).length).toBeLessThan(8000);
+  });
+
+  it('rejects what is not a drawing: wrong version, theme, shape, numbers that are not numbers, too many points, points off the map', () => {
+    expect(parseDrawing(null)).toBeNull();
+    expect(parseDrawing({ ...d, v: 2 })).toBeNull();
+    expect(parseDrawing({ ...d, theme: 'mars' })).toBeNull();
+    expect(parseDrawing({ ...d, stroke: [[0, 0]] })).toBeNull();
+    expect(parseDrawing({ ...d, stroke: [[0, 0], [NaN, 1]] })).toBeNull();
+    expect(parseDrawing({ ...d, stroke: [[0, 0], ['a', 1]] })).toBeNull();
+    expect(parseDrawing({ ...d, stroke: Array.from({ length: 2500 }, () => [0, 0]) })).toBeNull();
+    expect(parseDrawing({ ...d, stroke: [[0, 0], [CUSTOM_MAP_SIZE + 10, 0]] })).toBeNull();
+  });
+
+  it('cleans what it keeps: drops bad or wrong-theme stickers, clamps lengths, caps their number, strips the name', () => {
+    const messy = {
+      ...d,
+      name: '  <b>Hi</b>\u0001 there  ',
+      theme: 'moon',
+      stickers: [
+        { kind: 'surface', surface: 'sand', at: 10, length: 50 },
+        { kind: 'surface', surface: 'tarmac', at: 10, length: 5000 },
+        { kind: 'feature', feature: 'water', at: 10 },
+        { kind: 'feature', feature: 'dip', at: 'x' },
+        { kind: 'feature', feature: 'dip', at: 200 },
+        ...Array.from({ length: 100 }, () => ({ kind: 'feature', feature: 'jump', at: 100 })),
+      ],
+    };
+    const back = parseDrawing(messy)!;
+    expect(back.name).toBe('bHi/b there');
+    expect(back.stickers.length).toBeLessThanOrEqual(MAX_STICKERS);
+    expect(back.stickers.some((s) => s.kind === 'surface' && s.surface === 'sand')).toBe(false);
+    expect(back.stickers.some((s) => s.kind === 'feature' && s.feature === 'water')).toBe(false);
+    const tar = back.stickers.find((s) => s.kind === 'surface')!;
+    expect(tar.kind === 'surface' && tar.length).toBe(400);
+  });
+});

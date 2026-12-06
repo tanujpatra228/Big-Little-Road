@@ -26,6 +26,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Crater Run](crater-run.md): the Moon's race: 1.55 km of regolith with a crater in the road and two long jumps, rover pars from the simulator.
 - [Track drawing (E1)](track-draw.md): a pen stroke becomes an ordered road: smoothing, circuit or open run, crossings at steep angles, and the reasons a drawing cannot be a road.
 - [Open tracks and the sprint race (E2)](open-tracks.md): roads from points, open or closed; a one-run race with a separate finish; the paint and gates for open roads.
+- [Track editor (E3)](track-editor.md): draw a road with the pen, lay stickers on it, pick Field or Moon, and drive it.
 - [Races](races.md): the race runtime on the Proving Ground: countdown, gates, 3 laps, positions, results, personal nitro tanks, class and mixed races.
 - [Rally Cross](rally-cross.md): the mixed track: tarmac, then dirt with a mud pit, a ford and jumps, then tarmac; the surface changes at two seams.
 - [The Dirt Circuit](dirt-circuit.md): the off-road track: a mud pit, two jumps, a ford and a boost-only gap jump, on a new Dirt surface; plus the fix that lets cars keep their speed flying over water.

@@ -16,7 +16,7 @@ export interface TrackVertex {
 }
 
 /** Something built into the road, placed `at` metres after the start line. All of them are shaped in the ground itself. */
-export type RoadSurface = 'tarmac' | 'dirt' | 'regolith';
+export type RoadSurface = 'tarmac' | 'dirt' | 'sand' | 'regolith';
 
 export type TrackFeature =
   /** A table jump: a ramp up, a flat top, a slope down. Across the road and a little beyond it. */

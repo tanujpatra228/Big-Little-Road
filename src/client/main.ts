@@ -3,6 +3,8 @@ import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from
 import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
+import { resolveCustomMap } from './game/custom-track';
+import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
 import { FLIP_RESET_SECONDS, Vehicle } from './physics/vehicle';
@@ -60,6 +62,11 @@ import { TunePanel } from './ui/tune-panel';
 const params = new URLSearchParams(location.search);
 
 async function boot(): Promise<void> {
+  // The track editor is a page of its own: it needs neither the physics nor the 3D world.
+  if (params.has('editor')) {
+    new TrackEditor().open();
+    return;
+  }
   await initRapier();
   const stage = createStage(params);
   if (params.has('showcase')) {
@@ -68,7 +75,16 @@ async function boot(): Promise<void> {
   }
   const { scene, camera } = stage;
   // Which map this is. The room has the last word: joining a room on another map reloads into that map.
-  const map: MapDef = mapById(parseMapId(params.get('map')))!;
+  let map: MapDef;
+  if (params.get('map') === 'custom') {
+    // The player's own drawn track, from their browser. With none saved there is nothing to drive: the editor is the place to start.
+    const custom = resolveCustomMap();
+    if (!custom) {
+      location.replace(`${location.pathname}?editor`);
+      return;
+    }
+    map = custom.map;
+  } else map = mapById(parseMapId(params.get('map')))!;
   const lunar = !!map.lunar;
   stage.setAtmosphere(lunar ? 'moon' : 'earth');
   const SPAWN = map.spawn;
@@ -547,6 +563,9 @@ async function boot(): Promise<void> {
     },
     abortMission() {
       missions.abort();
+    },
+    openEditor() {
+      location.assign(`${location.pathname}?editor`);
     },
     startRace(id, mode) {
       if (net.status !== 'on') return;

@@ -49,7 +49,7 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
   // A dirt road has no painted lines or kerbs: a race track's tarmac and the Moon's marked course do.
   // An open road has no stretch from its last point back to its first: the loops stop one short.
   const segs = path.closed ? n : n - 1;
-  const pavedAt = (i: number): boolean => roadSurfaceAt(def, path.pts[((i % n) + n) % n]!.s) !== 'dirt';
+  const pavedAt = (i: number): boolean => ['tarmac', 'regolith'].includes(roadSurfaceAt(def, path.pts[((i % n) + n) % n]!.s));
 
   // Edge lines, a little inside the road edge on both sides, where the road is tarmac.
   for (let i = 0; i < segs; i++) {
