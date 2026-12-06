@@ -18,7 +18,7 @@ Draw a road with a pen, lay stickers on it, and drive it. Open it with the blue 
 
 - **No live 3D preview.** The editor is a 2D map; "Drive it" is the preview. Planned as a later polish step.
 - **No run-up on open roads.** The grid sits on the verge behind the pen-down point.
-- **No race or par on custom tracks.** E5 adds the validation run and optional pars.
+- **Pars are an estimate.** A race on a drawn track works (see `track-sharing.md`), but its mixed-race pars come from the length, not a measurement. Sharing needs a finished test run (`test-run.md`).
 - **No mud or water on the Moon.** The Moon generator has no such surfaces, so those stickers are hidden there.
 
 ## Tests

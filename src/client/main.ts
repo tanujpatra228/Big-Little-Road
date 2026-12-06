@@ -3,7 +3,7 @@ import { CARS, CAR_KEYS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from
 import { LUNAR_CARS } from '../shared/lunar-cars';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
-import { keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, type CustomMap } from './game/custom-track';
+import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
 import { prepareShare } from '../shared/track-share';
 import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
@@ -23,7 +23,9 @@ import { RaceGates } from './render/race-gates';
 import { TeamMarkers } from './ui/team-markers';
 import { buildTrackDecor } from './render/track-decor';
 import { trackById } from '../shared/tracks';
-import { racesOn, raceById, registerRace } from '../shared/races';
+import { racesOn, raceById, registerRace, gridSlot, type RaceDef } from '../shared/races';
+import { TestRun, clock } from '../shared/test-run';
+import { TestRunPanel } from './ui/test-run-panel';
 import { raceFromCode } from '../shared/custom-race';
 import { NO_INPUT } from '../shared/driving';
 import { MissionPanel } from './ui/mission-panel';
@@ -91,6 +93,8 @@ async function boot(): Promise<void> {
   // Which map this is. The room has the last word: joining a room on another map reloads into that map.
   let map: MapDef;
   let custom: CustomMap | null = null;
+  /** The race on the drawn track, which the test run uses the gates of. */
+  let customDef: RaceDef | null = null;
   if (params.get('map') === 'custom') {
     // A drawn track: the one a room or a link gave this tab, or else the player's own from their browser. With none
     // there is nothing to drive: back to the game for a shared one, to the editor for the player's own.
@@ -105,8 +109,8 @@ async function boot(): Promise<void> {
     }
     map = custom.map;
     // The race on this track, made from its code just as the room makes it: so the gates and pars are the same everywhere.
-    const race = raceFromCode(custom.code);
-    if (race) registerRace(race);
+    customDef = raceFromCode(custom.code);
+    if (customDef) registerRace(customDef);
   } else map = mapById(parseMapId(params.get('map')))!;
   /** The player's own drawing as a track others can drive too, if there is one (so the room can be offered it). */
   const ownDrawing = params.get('src') === 'shared' || !custom ? loadDrawing() : null;
@@ -299,8 +303,12 @@ async function boot(): Promise<void> {
         const elsewhere = roomMap === 'custom' ? !!roomTrack && roomTrack !== custom?.code : !!roomMap && roomMap !== map.id;
         if (elsewhere) {
           if (list.length <= 1) {
-            if (custom) net.sendTrack(custom.code);
-            else net.sendMap(map.id);
+            if (custom && (!ownTrack || bestTime(custom.code) !== null)) net.sendTrack(custom.code);
+            else if (custom) {
+              // Your own track that has not been driven to the end does not go in a room: the room's map stays, so go to it.
+              hud.toast('Drive your track to the end first', 'A track goes in a room once you have finished a lap of it.', 5000);
+              loadMap(roomMap ?? 'backyard');
+            } else net.sendMap(map.id);
           } else if (roomMap === 'custom') {
             if (!joinTrack(roomTrack!, null)) hud.toast('Cannot load the room\'s track', 'It is not a track this game can read.', 4000);
           } else {
@@ -548,6 +556,39 @@ async function boot(): Promise<void> {
   const teamMarkers = new TeamMarkers();
   const racePanel = new RacePanel(() => raceCtl.abort());
   const raceGates = new RaceGates(scene, terrain);
+  // A drawn track can be driven round on your own: your own track as the test run that proves it, a friend's as a time trial.
+  const ownTrack = !!custom && params.get('src') !== 'shared';
+  const testRun = customDef ? new TestRun(customDef) : null;
+  const testPanel = new TestRunPanel(() => {
+    if (!testRun || !customDef) return;
+    testRun.reset();
+    const g = gridSlot(customDef, 0);
+    spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
+  });
+  let trackBest = custom ? bestTime(custom.code) : null;
+  const stepTestRun = (now: number): void => {
+    if (!testRun || !custom) return;
+    const t = vehicle.body.translation();
+    const event = raceCtl.active ? null : testRun.update(t.x, t.z, vehicle.speed, now);
+    if (event === 'finish') {
+      const ms = testRun.finishedMs!;
+      const fresh = saveBest(custom.code, ms);
+      trackBest = bestTime(custom.code);
+      hud.toast(`${ownTrack ? 'Test run' : 'Time trial'} done: ${clock(ms)}`, fresh ? (ownTrack ? 'New best. This track can be shared now.' : 'A new best on this track.') : 'Not your best.', 5000);
+      audio.ping('battery', 0.9, 0);
+    }
+    if (raceCtl.active) testPanel.update(null);
+    else
+      testPanel.update({
+        label: ownTrack ? 'Test run' : 'Time trial',
+        state: testRun.finished ? 'done' : testRun.startedAt !== null ? 'running' : 'ready',
+        ms: testRun.elapsed(now),
+        taken: testRun.taken,
+        total: testRun.total,
+        best: trackBest,
+        proves: ownTrack,
+      });
+  };
   const racePositions = (): Record<string, { x: number; z: number }> => {
     const out: Record<string, { x: number; z: number }> = {};
     for (const [id, rc] of remotes) out[id] = { x: rc.position.x, z: rc.position.z };
@@ -608,6 +649,10 @@ async function boot(): Promise<void> {
     },
     shareTrack() {
       if (!own?.ok || own.code === custom?.code) return;
+      if (net.status === 'on' && bestTime(own.code) === null) {
+        hud.toast('Drive your track to the end first', 'Press My track while alone, finish a lap, then share it.', 5000);
+        return;
+      }
       if (net.status === 'on') net.sendTrack(own.code);
       else loadMap('custom', 'own'); // alone: play it; start a room from there and the room gets it
     },
@@ -646,6 +691,7 @@ async function boot(): Promise<void> {
   // Test hook for automated runs.
   (window as unknown as { __blr: unknown }).__blr = {
     get vehicle() { return vehicle; },
+    get testRun() { return testRun; },
     get role() { return role; },
     switchCar,
     get xform() { return xform; },
@@ -739,9 +785,12 @@ async function boot(): Promise<void> {
     teamMarkers.update(remotes, camera, { x: vehicle.body.translation().x, z: vehicle.body.translation().z });
     {
       const def = raceCtl.def;
-      raceGates.set(def ?? null);
+      const trial = !raceCtl.active && testRun && !testRun.finished ? testRun : null; // no race on: the test run's next gate
+      raceGates.set(def ?? trial?.def ?? null);
       const me = raceCtl.me;
-      raceGates.update(def && me && me.finishedMs === null && raceCtl.phaseAt(performance.now()) !== 'finished' ? me.gate : null);
+      const raceGate = def && me && me.finishedMs === null && raceCtl.phaseAt(performance.now()) !== 'finished' ? me.gate : null;
+      raceGates.update(raceGate ?? (trial ? trial.next : null));
+      stepTestRun(performance.now());
       racePanel.update(raceCtl.view(performance.now()));
     }
     crawl.update(frame);

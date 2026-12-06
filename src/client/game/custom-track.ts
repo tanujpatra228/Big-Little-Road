@@ -87,3 +87,54 @@ export function resolveSharedMap(): CustomMap | null {
 export function trackLink(code: string): string {
   return `${location.origin}${location.pathname}?track=${code}`;
 }
+
+// ---- finished runs: the proof that a track can be driven to the end, and the best time on it ----
+
+const RECORDS_KEY = 'blr-records';
+const MAX_RECORDS = 60;
+
+/** A short key for a track's code: the same code always has the same key, a changed track a different one. */
+export function trackKey(code: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < code.length; i++) {
+    h ^= code.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/** Newest last. A list, not an object: keys that look like numbers would not keep their order. */
+type Records = Array<[string, number]>;
+
+function loadRecords(): Records {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECORDS_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(raw)) return [];
+    const out: Records = [];
+    for (const e of raw as unknown[]) if (Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] > 0) out.push([e[0], e[1]]);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** The best finished time on this track (ms) in this browser, or null if it has not been driven to the end. */
+export function bestTime(code: string): number | null {
+  const key = trackKey(code);
+  return loadRecords().find(([k]) => k === key)?.[1] ?? null;
+}
+
+/** Keep a finished time if it is the best so far. Returns true when it is. */
+export function saveBest(code: string, ms: number): boolean {
+  const key = trackKey(code);
+  const all = loadRecords();
+  const old = all.find(([k]) => k === key)?.[1];
+  if (old !== undefined && old <= ms) return false;
+  const next = [...all.filter(([k]) => k !== key), [key, ms] as [string, number]].slice(-MAX_RECORDS);
+  try {
+    localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+  } catch {
+    // Private windows and full storage: the run still counted for this visit.
+  }
+  return true;
+}

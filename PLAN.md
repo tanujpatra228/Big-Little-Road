@@ -207,7 +207,7 @@ What it means: tyre grip and acceleration scale with weight, so everything is sl
 | E2 | Open paths and the sprint race kind. **Built, `docs/features/open-tracks.md`.** | M |
 | E3 | Editor: pen, stickers, undo, theme (Earth field or Moon), drive it. **Built, `docs/features/track-editor.md`.** The live 3D preview became a 2D map plus "Drive it". | L |
 | E4 | Custom map held by the room, tracks shared by link. **Built, `docs/features/track-sharing.md`.** | M |
-| E5 | Validation run saved as the author's time; optional simulator pars | M |
+| E5 | Race on drawn tracks (**built**, E5a), validation run and time trial (**built**, E5c, `docs/features/test-run.md`), simulator pars (E5b, not yet: the pars are an estimate from the length) | M |
 
 ## 1. Stack and repo layout
 

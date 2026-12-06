@@ -15,7 +15,8 @@ import {
   type Theme,
 } from '../../shared/track-build';
 import { featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tracks';
-import { loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
+import { bestTime, loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
+import { clock } from '../../shared/test-run';
 import { prepareShare, type ShareResult } from '../../shared/track-share';
 
 /**
@@ -247,6 +248,11 @@ export class TrackEditor {
   private copyLink(): void {
     if (!this.share || !this.share.ok) {
       this.message = this.built && !this.built.ok ? this.built.message : this.share && !this.share.ok ? this.share.message : 'Draw a road first.';
+      this.refresh();
+      return;
+    }
+    if (bestTime(this.share.code) === null) {
+      this.message = 'Drive it to the end first: finish one lap (or the run), then the link works. That proves the track can be finished.';
       this.refresh();
       return;
     }
@@ -489,7 +495,10 @@ export class TrackEditor {
       line(`${this.doc.stickers.length} sticker${this.doc.stickers.length === 1 ? '' : 's'}`);
       for (const w of this.built.warnings) line(w, 'warn');
       if (this.share && !this.share.ok) line(this.share.message, 'err');
-      else if (this.share) line(`Share link: ${this.share.code.length} characters`);
+      else if (this.share) {
+        const best = bestTime(this.share.code);
+        line(best !== null ? `Test run: ${clock(best)}. Ready to share.` : 'Not driven to the end yet. Drive it, finish a lap, then share it.', best !== null ? '' : 'warn');
+      }
     }
     this.note.textContent = this.message;
   }

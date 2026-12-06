@@ -36,7 +36,7 @@ A drawn track is shared as a short piece of text, its **code**. The room holds t
 
 ## Not yet
 
-- No measured pars and no validation run: E5b and E5c.
+- No measured pars: E5b. The validation run is in `test-run.md`.
 - A track from a link cannot be opened in the editor to edit a copy. Worth adding.
 - Nothing stops a room's track from being replaced by anyone in it, like a map change: that is fine for friends.
 - Links are not signed or listed anywhere. A public gallery would need moderation and verified runs.
