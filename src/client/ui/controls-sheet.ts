@@ -45,6 +45,7 @@ export const CONTROL_GROUPS: ReadonlyArray<{ title: string; keys: ReadonlyArray<
       ['V', 'Orbit camera'],
       ['M', 'Mute'],
       ['Esc', 'Menu'],
+      ['Tab', 'The room box (the Lobby in a room)'],
     ],
   },
 ];

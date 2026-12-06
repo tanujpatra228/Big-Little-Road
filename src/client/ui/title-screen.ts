@@ -7,6 +7,10 @@ import { loadDrawing } from '../game/custom-track';
 import type { TitleScene } from '../game/title-scene';
 import { MODES, carCards, mapTags, mapsFor } from '../play-setup';
 import { ControlsSheet } from './controls-sheet';
+import { SettingsScreen } from './settings-screen';
+import { AudioPanel } from './audio-panel';
+import { GameAudio } from '../audio/game-audio';
+import { forgetLearnedHints } from './key-hints';
 import { drawMapPicture } from './map-picture';
 import { addMenuStyle, arrowNav, menuButton } from './menu-style';
 
@@ -44,6 +48,7 @@ export class TitleScreen {
   private readonly heading = document.createElement('h2');
   private readonly setup = document.createElement('div');
   private readonly controls = new ControlsSheet();
+  private settingsScreen: SettingsScreen | null = null;
   private view: View = 'main';
   private readonly last: LastPlayed | null = parseLast(read(LAST_KEY));
   private mode: PlayMode = this.last?.mode ?? 'free';
@@ -51,6 +56,18 @@ export class TitleScreen {
   private car: CarRole = this.last?.car ?? 'scout';
   /** The map a room made from the friends screen starts on. */
   private friendsMap: { map: string; src?: 'shared'; name: string } = this.last ?? { map: 'backyard', name: 'The Backyard' };
+
+  /** Made on first use: the sound sliders need the game's audio settings object (no sound plays here). */
+  private openSettings(): void {
+    this.settingsScreen ??= new SettingsScreen({
+      soundBox: (host) => {
+        const panel = new AudioPanel(new GameAudio(), host);
+        return () => panel.sync();
+      },
+      resetHints: forgetLearnedHints,
+    });
+    this.settingsScreen.open(() => this.focusFirst(this.list));
+  }
 
   constructor(
     private readonly go: (query: string) => void,
@@ -154,6 +171,7 @@ export class TitleScreen {
         this.show('friends');
       }));
       add(menuButton('Create', 'Draw your own track', () => this.go('?editor')));
+      add(menuButton('Settings', 'Graphics, camera, sound', () => this.openSettings()));
       add(menuButton('Controls', null, () => this.controls.open(() => this.focusFirst(this.list))));
     } else {
       const f = this.friendsMap;

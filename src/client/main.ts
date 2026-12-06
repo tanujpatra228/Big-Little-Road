@@ -69,10 +69,12 @@ import { TitleScreen } from './ui/title-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PauseMenu } from './ui/pause-menu';
 import { KeyHints } from './ui/key-hints';
+import { CAM_DISTANCE, applyPageSettings, onSettings, settings as appSettings } from './settings';
 
 const params = new URLSearchParams(location.search);
 
 async function boot(): Promise<void> {
+  onSettings(applyPageSettings); // larger text, on every screen
   const route = routeOf(params);
   // The front door: the live scene and the menu. Every choice there is a page load into the game.
   if (route === 'title') {
@@ -446,6 +448,7 @@ async function boot(): Promise<void> {
       },
       race(info, event, by, reason) {
         raceCtl.onMessage(info, event, by, reason, performance.now());
+        if (event === 'start') panel.toggle(false); // the lights are what matter now
         if (event === 'complete') {
           const v = raceCtl.view(performance.now());
           const won = v?.rows.find((r) => r.place === 1);
@@ -817,8 +820,12 @@ async function boot(): Promise<void> {
         ? null
         : CAR_ORDER.map((r) => ({ role: r, label: specs[r].label.split(' (')[0]!, key: CAR_KEYS[r].replace('Digit', ''), on: r === role })),
     pickCar: (r) => switchCar(r),
-    soundBox(host) {
-      audioPanel = new AudioPanel(audio, host);
+    settings: {
+      soundBox(host) {
+        audioPanel = new AudioPanel(audio, host);
+        return () => audioPanel.sync();
+      },
+      resetHints: () => hints.reset(),
     },
     leave() {
       net.leave();
@@ -839,6 +846,31 @@ async function boot(): Promise<void> {
   });
 
   const hints = new KeyHints();
+  // Settings, applied now and on every change. Quality is set at boot by the stage (a ?quality= link wins), so only a change here moves it.
+  let qualitySetting = appSettings().quality;
+  let showFps = false;
+  let fpsFrames = 0;
+  let fpsSince = performance.now();
+  onSettings((s) => {
+    if (s.fps && !showFps) {
+      fpsFrames = 0;
+      fpsSince = performance.now();
+    }
+    chase.distance = CAM_DISTANCE[s.camDistance];
+    chase.motion = s.speedFx;
+    hud.units = s.units;
+    hints.setVisible(s.hints);
+    showFps = s.fps;
+    if (!s.fps) hud.setFps(null);
+    if (s.quality !== qualitySetting) {
+      qualitySetting = s.quality;
+      if (s.quality === 'auto') autoQ.setEnabled(true);
+      else {
+        autoQ.setEnabled(false);
+        stage.configure(s.quality, null);
+      }
+    }
+  });
 
   addEventListener('resize', () => {
     stage.resize();
@@ -899,6 +931,11 @@ async function boot(): Promise<void> {
     const rawDt = (now - last) / 1000;
     const frame = Math.min(0.1, rawDt);
     last = now;
+    if (showFps && ++fpsFrames > 0 && now - fpsSince >= 500) {
+      hud.setFps(Math.round((fpsFrames * 1000) / (now - fpsSince)));
+      fpsFrames = 0;
+      fpsSince = now;
+    }
     acc += frame;
     const cpuStart = performance.now();
 
@@ -1063,6 +1100,7 @@ async function boot(): Promise<void> {
     stage.followSun(new THREE.Vector3(pose.x, pose.y, pose.z));
     hud.setAudio(!audio.running ? 'locked' : audio.isMuted ? 'muted' : 'on');
     hud.update(vehicle, role);
+    panel.setDriving(Math.abs(vehicle.speed) > 1.5);
     hints.update({ role, online: net.status === 'on', racing: raceCtl.active && raceCtl.isRacer, lowRange: hasLowRange(role) });
     toolbar.setVisible(map.features.missions || net.status === 'on');
     grass.update(now / 1000, camera);

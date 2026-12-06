@@ -73,6 +73,27 @@ A room now has a **host** and two states, **lobby** and **live**, kept by the ro
 
 Tests: room logic (13 new: host, ready, refusals, plan checks, Start waiting, a race from the lobby that comes back when finished, a refused start, Back, a new map, a leaver, hibernation), protocol (2), and `scripts/net-smoke.mjs` against the real Worker (host-only rules, map and race end, a lobby round trip with a 14 s sleep in the middle, the host passing on).
 
+### A quiet lobby while you drive
+
+- The box is compact: the code with Copy link and Leave on one line, one line per player, small section labels.
+- While your car is moving the box fades to a third and the chip dims. Hover it (or tab into it) and it is back.
+- Once the room is playing, the chip shrinks to a small faint pill with just the code and the driver count, and a race start closes the box so the lights have the screen.
+- A mouse click in the box hands the keys back to the car, so W drives instead of pressing Ready again.
+
+## Settings (U4)
+
+From the Title (Settings) and the Esc menu (Settings, which replaced the Sound box). Saved in the browser as `blr-settings` (`src/client/settings.ts`, tested), and every change applies at once.
+
+| Group | Options |
+|---|---|
+| Graphics | Quality: Auto (the existing ladder), Low or High (pinned; a `?quality=` link still wins). Show FPS (a small readout under the room chip). |
+| Camera | Distance: Near, Normal, Far (6, 7.5, 9.5 m). Speed effects: the view widening and dropping back with speed and nitro; off for reduced motion. |
+| Gameplay | Speed in km/h or mph. Key hints on or off, and "Show all" brings back the hints you have learned. |
+| Accessibility | Larger text: the HUD, panels and menus at 120%, the 3D view untouched. |
+| Sound | The volume sliders and mute, the same ones as before. |
+
+Controls (Title and Esc) gained Tab for the room box. Key rebinding, invert orbit and colour-blind gate colours are not built yet.
+
 ## Next
 
-U4 Settings, U6 My tracks library, U7 gamepad and polish.
+U6 My tracks library, U7 gamepad and polish.

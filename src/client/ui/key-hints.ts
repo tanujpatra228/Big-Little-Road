@@ -77,6 +77,15 @@ export function parseUsed(raw: string | null): Record<string, number> {
 }
 
 /** The hints box. Redraws only when the list changes. */
+/** Every hint shows again, as for a new player. */
+export function forgetLearnedHints(): void {
+  try {
+    localStorage.removeItem(USED_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export class KeyHints {
   private readonly root = document.createElement('div');
   private used: Record<string, number>;
@@ -112,6 +121,18 @@ export class KeyHints {
         /* ignore */
       }
     });
+  }
+
+  /** Brings back every hint (Settings, Learned hints). */
+  reset(): void {
+    forgetLearnedHints();
+    this.used = {};
+    this.lastKey = '';
+  }
+
+  /** Hide or show the whole corner (Settings, Key hints). */
+  setVisible(on: boolean): void {
+    this.root.style.display = on ? '' : 'none';
   }
 
   update(c: HintContext): void {

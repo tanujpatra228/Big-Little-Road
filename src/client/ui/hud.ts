@@ -1,6 +1,7 @@
 import { SURFACE_NAMES } from '../../shared/surfaces';
 import { CARS, type CarRole } from '../../shared/cars';
 import type { Vehicle } from '../physics/vehicle';
+import { speedText, type Units } from '../settings';
 
 export class Hud {
   private readonly root = document.createElement('div');
@@ -30,10 +31,21 @@ export class Hud {
    * The in-game overlay, in fixed zones: the car (speed, nitro, signal, gear, which car, the ground) bottom left,
    * messages top centre, prompts bottom centre. `labels` names the cars when they are not the usual ones (the Moon's rovers).
    */
+  /** Speed readout unit (Settings). */
+  units: Units = 'kmh';
+  private readonly fps = document.createElement('div');
+
+  /** The small frames-per-second readout (Settings, Show FPS); null hides it. */
+  setFps(n: number | null): void {
+    this.fps.style.display = n === null ? 'none' : 'block';
+    if (n !== null) this.fps.textContent = `${n} fps`;
+  }
+
   constructor(private readonly labels?: Partial<Record<CarRole, string>>) {
     const css = document.createElement('style');
     css.textContent = `
       .hud{position:fixed;inset:0;pointer-events:none;font:14px/1.35 system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000a}
+      .hud .fps{position:absolute;top:58px;right:20px;font:600 12px/1 ui-monospace,monospace;opacity:.7;display:none}
       .hud .speed{position:relative;line-height:1;font-size:44px;font-weight:700}
       .hud .speed small{font-size:16px;font-weight:500;opacity:.85;margin-left:6px}
       .hud .info{position:relative;opacity:.9}
@@ -100,7 +112,8 @@ export class Hud {
     const cluster = document.createElement('div');
     cluster.className = 'cluster';
     cluster.append(this.teamBox, this.gearBox, this.signalBox, this.nitroLabel, this.nitroBar, this.info, this.speed);
-    this.root.append(cluster, this.banner, this.sound, this.prompt, this.toastEl, this.stuckBox);
+    this.fps.className = 'fps';
+    this.root.append(cluster, this.banner, this.sound, this.prompt, this.toastEl, this.stuckBox, this.fps);
     document.body.appendChild(this.root);
   }
 
@@ -191,7 +204,8 @@ export class Hud {
 
   update(v: Vehicle, role: CarRole): void {
     // Toy-scale numbers: show units/s * 3.6 so top speeds read like km/h.
-    this.speed.innerHTML = `${Math.abs(v.speed * 3.6).toFixed(0)}<small>km/h</small>`;
+    const sp = speedText(v.speed, this.units);
+    this.speed.innerHTML = `${sp.value}<small>${sp.unit}</small>`;
     // Which car you are in and the ground under it: the four car buttons used to say the first.
     const car = this.labels?.[role] ?? CARS[role].label;
     const info = `${car}|${SURFACE_NAMES[v.surface]}${v.grounded === 0 ? ' (airborne)' : ''}`;

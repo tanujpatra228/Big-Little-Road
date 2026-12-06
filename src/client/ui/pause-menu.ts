@@ -1,5 +1,6 @@
 import type { CarRole } from '../../shared/cars';
 import { ControlsSheet } from './controls-sheet';
+import { SettingsScreen, type SettingsHooks } from './settings-screen';
 import { addMenuStyle, arrowNav, menuButton } from './menu-style';
 
 export interface PauseActions {
@@ -14,8 +15,8 @@ export interface PauseActions {
   /** The cars to switch between (with the key that does it), or null when the car cannot change (a class race). */
   cars(): Array<{ role: CarRole; label: string; key: string; on: boolean }> | null;
   pickCar(role: CarRole): void;
-  /** Fills the box the volume sliders live in. */
-  soundBox(host: HTMLElement): void;
+  /** The Settings screen's hooks: the volume sliders and bringing the key hints back. */
+  settings: SettingsHooks;
   leave(): void;
   /** Told when the menu opens and closes, so the game can freeze or hold the car. */
   onChange(open: boolean): void;
@@ -27,8 +28,8 @@ export class PauseMenu {
   private readonly list = document.createElement('div');
   private readonly sub = document.createElement('p');
   private readonly carRow = document.createElement('div');
-  private readonly sound = document.createElement('div');
   private readonly controls = new ControlsSheet();
+  private readonly settingsScreen: SettingsScreen;
   private openNow = false;
 
   constructor(private readonly a: PauseActions) {
@@ -47,9 +48,8 @@ export class PauseMenu {
     this.list.className = 'mbtns';
     this.list.style.minWidth = '0';
     this.carRow.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px';
-    this.sound.style.cssText = 'display:none;margin-top:10px';
-    a.soundBox(this.sound);
-    panel.append(h, this.sub, this.carRow, this.list, this.sound);
+    this.settingsScreen = new SettingsScreen(a.settings);
+    panel.append(h, this.sub, this.carRow, this.list);
     this.root.appendChild(panel);
     arrowNav(this.root);
     this.root.addEventListener('pointerdown', (e) => {
@@ -81,9 +81,9 @@ export class PauseMenu {
   close(): void {
     if (!this.openNow) return;
     this.controls.close();
+    this.settingsScreen.close();
     this.openNow = false;
     this.root.style.display = 'none';
-    this.sound.style.display = 'none';
     (document.activeElement as HTMLElement | null)?.blur?.();
     this.a.onChange(false);
   }
@@ -112,9 +112,7 @@ export class PauseMenu {
       else this.close();
     }));
     b.push(menuButton('Controls', null, () => this.controls.open(() => this.list.querySelector<HTMLButtonElement>('button')?.focus())));
-    b.push(menuButton('Sound', 'Volume and mute', () => {
-      this.sound.style.display = this.sound.style.display === 'none' ? 'block' : 'none';
-    }));
+    b.push(menuButton('Settings', 'Graphics, camera, sound', () => this.settingsScreen.open(() => this.list.querySelector<HTMLButtonElement>('button')?.focus())));
     b.push(menuButton(online ? 'Leave the room' : 'Main menu', online ? 'Back to the main menu' : null, () => a.leave()));
     this.list.replaceChildren(...b);
     this.renderCars();

@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createSky, SKY_COLORS, SUN_DIR } from './sky';
+import { settings } from '../settings';
 
 export type Quality = 'low' | 'high';
 
@@ -138,8 +139,9 @@ export function createStage(params: URLSearchParams): Stage {
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
-  // Quality tiers. An explicit ?quality= pins it; otherwise we start high and drop if frames are slow.
-  const forced = params.get('quality');
+  // Quality tiers. An explicit ?quality= pins it, then Settings (Low or High); otherwise (Auto) we start high and drop if frames are slow.
+  const saved = settings().quality;
+  const forced = params.get('quality') ?? (saved === 'auto' ? null : saved);
   let quality: Quality = forced === 'low' ? 'low' : 'high';
   const pinned = forced === 'low' || forced === 'high';
 

@@ -105,18 +105,35 @@ export class CoopPanel {
       .coop .dot{width:10px;height:10px;border-radius:50%}
       .coop .rtt{margin-left:auto;opacity:.7;font-size:12px}
       .coop .note{opacity:.75;font-size:12px}
-      .coop.lobby{width:270px}
-      .coop .head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-      .coop .head .code{font-size:22px;margin:2px 0 6px}
-      .coop .sect{margin:8px 0 2px;border-top:1px solid #ffffff22;padding-top:6px}
-      .coop .sect>b{display:block;margin-bottom:4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+      .coop.inroom{width:236px;font-size:12px}
+      .coop.inroom .body{background:#10151cb3;padding:8px 10px;border-radius:10px}
+      .coop .head{display:flex;align-items:center;gap:6px}
+      .coop .head .code{font-size:16px;letter-spacing:.14em;margin:0;flex:1}
+      .coop .head button{font-size:11px;padding:3px 7px;margin:0;border-radius:6px}
+      .coop.inroom ul{margin:5px 0 0}
+      .coop.inroom li{padding:1px 0;gap:6px}
+      .coop.inroom li .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .coop.inroom li .nm.me{font-weight:700}
+      .coop .tag,.coop .rtt{white-space:nowrap}
+      .coop.inroom li .rtt{margin-left:0;min-width:34px;text-align:right}
+      .coop .sect{margin:6px 0 0;border-top:1px solid #ffffff1a;padding-top:5px}
+      .coop .sect>b{display:block;margin-bottom:3px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+      .coop.inroom label.rule{margin:4px 0 0}
+      .coop.inroom .rtt{font-size:11px}
+      /* Out of the way while you drive: faint until the pointer or the keyboard comes to it. */
+      .coop .chip,.coop .body{transition:opacity .4s}
+      .coop.driving:not(:hover):not(:focus-within) .body{opacity:.3}
+      .coop.driving:not(:hover):not(:focus-within) .chip{opacity:.45}
+      .coop.live:not(.open) .chip{padding:5px 9px;font-size:11px;background:#10151c80;border-color:#ffffff18;opacity:.7}
+      .coop.live:not(.open) .chip .code{font-size:11px}
+      .coop.live:not(.open):hover .chip{opacity:1}
       .coop .tag{font-size:11px;border-radius:999px;padding:1px 7px;background:#ffffff1f;margin-left:auto}
       .coop .tag.host{background:#ffd23f;color:#1b1b1b;font-weight:700}
       .coop .tag.ready{background:#2f9e6b}
       .coop .tag.wait{opacity:.6}
       .coop select.plan{width:100%;font:inherit;color:#fff;background:#0007;border:1px solid #fff3;border-radius:6px;padding:4px}
       .coop .plan-now{font-weight:600}
-      .coop .go{display:block;width:100%;margin:8px 0 2px;padding:9px 10px;font-weight:700;font-size:14px;background:#2f9e6b}
+      .coop .go{display:block;width:100%;margin:6px 0 2px;padding:7px 10px;font-weight:700;font-size:13px;background:#2f9e6b}
       .coop .go.off{background:#3a7bd5}
       .coop .go:disabled{opacity:.5;cursor:default}
       .coop .last{margin-top:6px;font-size:12px;opacity:.85}
@@ -126,6 +143,13 @@ export class CoopPanel {
     document.head.appendChild(css);
     this.root.className = 'coop';
     this.root.addEventListener('keydown', (e) => e.stopPropagation());
+    // A mouse click or a pick from a list hands the keys back to the car, so W drives instead of pressing the button again.
+    this.root.addEventListener('click', (e) => {
+      if (e.detail > 0 && e.target instanceof HTMLButtonElement) e.target.blur();
+    });
+    this.root.addEventListener('change', (e) => {
+      if (e.target instanceof HTMLSelectElement) e.target.blur();
+    });
     this.chip.type = 'button';
     this.chip.className = 'chip';
     this.chip.addEventListener('click', () => this.toggle());
@@ -154,6 +178,11 @@ export class CoopPanel {
     }
   }
 
+  /** Fades the box and chip while the car is moving, so it does not pull the eye; hovering brings it back. */
+  setDriving(on: boolean): void {
+    if (on !== this.root.classList.contains('driving')) this.root.classList.toggle('driving', on);
+  }
+
   /** Updates only the ping readout, so buttons and hover state are not rebuilt under the player's cursor. */
   setRtt(ms: number): void {
     if (this.rttEl) this.rttEl.textContent = ms ? `${ms} ms` : '';
@@ -172,10 +201,12 @@ export class CoopPanel {
     if (s.status === 'on') {
       parts.push(span(s.code, 'code'), span(`${s.players.length}/${s.max}`));
       if (s.lobby?.session === 'lobby') parts.push(span('Lobby'));
-      const self = s.players.find((p) => p.self);
-      this.chipRtt = span(self?.rtt ? `${self.rtt} ms` : '');
-      this.chipRtt.style.opacity = '.7';
-      parts.push(this.chipRtt);
+      if (s.lobby?.session === 'lobby') {
+        const self = s.players.find((p) => p.self);
+        this.chipRtt = span(self?.rtt ? `${self.rtt} ms` : '');
+        this.chipRtt.style.opacity = '.7';
+        parts.push(this.chipRtt);
+      }
     } else if (s.status === 'connecting' || s.status === 'reconnecting') parts.push(span(s.status === 'connecting' ? 'Connecting...' : 'Reconnecting...'));
     else parts.push(span(s.status === 'failed' ? 'Could not connect' : s.status === 'full' ? 'Room full' : 'Map and friends'));
     const k = document.createElement('kbd');
@@ -263,7 +294,7 @@ export class CoopPanel {
     this.rttEl = null;
     this.chipRtt = null;
     this.renderChip(s);
-    this.root.classList.remove('lobby');
+    this.root.classList.remove('lobby', 'inroom', 'live');
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = ''): HTMLElementTagNameMap[K] => {
       const n = document.createElement(tag);
       if (text) n.textContent = text;
@@ -301,22 +332,24 @@ export class CoopPanel {
     const hostName = s.players.find((p) => p.id === lobby.host)?.name ?? 'the host';
     const inLobby = lobby.session === 'lobby';
     this.root.classList.toggle('lobby', inLobby);
+    this.root.classList.add('inroom');
+    this.root.classList.toggle('live', !inLobby);
 
     const head = el('div', '', 'head');
-    head.append(el('b', inLobby ? 'Lobby' : 'Room'), el('div', s.code, 'code'));
-    root.append(head);
-    const copy = el('button', 'Copy invite link');
+    const copy = el('button', 'Copy link');
+    copy.title = 'Copy the invite link';
     copy.addEventListener('click', () => {
       const link = `${location.origin}/?room=${s.code}`;
       void navigator.clipboard?.writeText(link).then(
         () => (copy.textContent = 'Copied!'),
         () => (copy.textContent = link),
       );
-      window.setTimeout(() => (copy.textContent = 'Copy invite link'), 1800);
+      window.setTimeout(() => (copy.textContent = 'Copy link'), 1800);
     });
     const leave = el('button', 'Leave', 'ghost');
     leave.addEventListener('click', () => this.actions.leave());
-    root.append(copy, leave);
+    head.append(el('div', s.code, 'code'), copy, leave);
+    root.append(head);
 
     // Players: the host wears the crown; in the lobby everyone else shows ready or not.
     const list = el('ul');
@@ -324,16 +357,17 @@ export class CoopPanel {
       const li = el('li');
       const dot = el('span', '', 'dot');
       dot.style.background = `#${CARS[p.role].color.toString(16).padStart(6, '0')}`;
-      li.append(dot, el('span', p.self ? `${p.name} (you)` : p.name));
+      const nm = el('span', p.name, p.self ? 'nm me' : 'nm');
+      if (p.self) nm.title = 'You';
+      li.append(dot, nm);
       const rtt = el('span', p.self && p.rtt ? `${p.rtt} ms` : '', 'rtt');
       if (p.self) this.rttEl = rtt;
       if (p.id === lobby.host) li.append(el('span', 'Host', 'tag host'));
       else if (inLobby) li.append(lobby.ready.includes(p.id) ? el('span', 'Ready', 'tag ready') : el('span', 'Not ready', 'tag wait'));
       li.append(rtt);
-      rtt.style.marginLeft = p.id === lobby.host || inLobby ? '0' : 'auto';
       list.append(li);
     }
-    root.append(list, el('div', `${s.players.length} of ${s.max} drivers`, 'note'));
+    root.append(list);
 
     // The place and the rules: the host changes them, everyone sees them.
     const where = el('div', '', 'sect');

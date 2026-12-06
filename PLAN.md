@@ -218,7 +218,7 @@ The page opens straight into the backyard with every control on screen. The plan
 | U1 | App shell, Title, Loading, Pause (Esc), Leave. Deep links keep working. **Built, `docs/features/menus.md`.** | M |
 | U2 | HUD cleanup: five zones, contextual hints, room chip, car icon; remove the clutter. **Built, `docs/features/menus.md`.** | M |
 | U3 | Solo setup: Mode, Map cards with pictures, Car select, Continue. **Built, `docs/features/menus.md`**, with a solo time trial on the built-in tracks. | M |
-| U4 | Settings and Controls screens | M |
+| U4 | Settings and Controls screens. **Built, `docs/features/menus.md`**; key rebinding, invert orbit and colour-blind gates are left for later. | M |
 | U5 | Friends: Create or Join, Lobby with host, ready and Start, Results back to the Lobby. **Built, `docs/features/menus.md`.** | L |
 | U6 | Create: My tracks library, Shared with me, the editor's top bar | M |
 | U7 | Gamepad menus, transitions and sounds, phone layout | M |
