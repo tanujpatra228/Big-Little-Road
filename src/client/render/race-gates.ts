@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../shared/terrain';
-import type { RaceDef } from '../../shared/races';
+import { isSprint, type RaceDef } from '../../shared/races';
 
 const POST_H = 5;
 const NEXT = 0xffd23f;
@@ -78,8 +78,10 @@ export class RaceGates {
     this.checker = checkerTexture();
     for (let i = 0; i < n; i++) {
       const g = def.gates[i]!;
-      const prev = def.gates[(i + n - 1) % n]!;
-      const next = def.gates[(i + 1) % n]!;
+      // On an open road the ends have nothing before or after them: they face along the road from themselves.
+      const sprint = isSprint(def);
+      const prev = sprint && i === 0 ? g : def.gates[(i + n - 1) % n]!;
+      const next = sprint && i === n - 1 ? g : def.gates[(i + 1) % n]!;
       // The way the course runs through the gate, and the line across it.
       let dx = next.x - prev.x;
       let dz = next.z - prev.z;
@@ -100,12 +102,14 @@ export class RaceGates {
         group.add(post);
       }
       const yTop = Math.max(this.terrain.heightAt(g.x + px * half, g.z + pz * half), this.terrain.heightAt(g.x - px * half, g.z - pz * half)) + POST_H - 0.4;
-      const bannerMat = i === 0 ? new THREE.MeshBasicMaterial({ map: this.checker, side: THREE.DoubleSide }) : mat;
-      if (i === 0) mats.push(bannerMat);
-      const banner = new THREE.Mesh(new THREE.BoxGeometry(half * 2, i === 0 ? 1.1 : 0.35, 0.15), bannerMat);
+      // The start line, and in a sprint the finish too, carry the chequered banner.
+      const chequered = i === 0 || (sprint && i === n - 1);
+      const bannerMat = chequered ? new THREE.MeshBasicMaterial({ map: this.checker, side: THREE.DoubleSide }) : mat;
+      if (chequered) mats.push(bannerMat);
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(half * 2, chequered ? 1.1 : 0.35, 0.15), bannerMat);
       banner.position.set(g.x, yTop, g.z);
       banner.rotation.y = Math.atan2(px, pz) + Math.PI / 2;
-      if (i === 0 && bannerMat.map) bannerMat.map.repeat.set(half / 2, 1);
+      if (chequered && bannerMat.map) bannerMat.map.repeat.set(half / 2, 1);
       group.add(banner);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(g.r * 0.5, g.r * 0.5, 60, 20, 1, true), this.beamMat);
       beam.position.set(g.x, this.terrain.heightAt(g.x, g.z) + 30, g.z);
@@ -115,21 +119,23 @@ export class RaceGates {
       this.marks.push({ group, mats, beam });
     }
     postGeo.dispose();
-    // The start line itself, across the road.
+    // The start line itself, across the road, and in a sprint the finish line too.
+    const lineAt = (at: { x: number; z: number; r: number }, from: { x: number; z: number }, to: { x: number; z: number }): THREE.Mesh => {
+      const ldx = to.x - from.x;
+      const ldz = to.z - from.z;
+      const ll = Math.hypot(ldx, ldz) || 1;
+      const lineMat = new THREE.MeshBasicMaterial({ map: this.checker, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      lineMat.map!.repeat.set(at.r * 0.9, 1);
+      const line = new THREE.Mesh(new THREE.PlaneGeometry((at.r - 2) * 2, 2.4), lineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.rotation.z = -Math.atan2(-ldz / ll, ldx / ll) - Math.PI / 2 + Math.PI;
+      line.position.set(at.x, this.terrain.heightAt(at.x, at.z) + 0.06, at.z);
+      this.group.add(line);
+      return line;
+    };
     const s0 = def.gates[0]!;
-    const n1 = def.gates[1 % n]!;
-    const nl = def.gates[n - 1]!;
-    const ldx = n1.x - nl.x;
-    const ldz = n1.z - nl.z;
-    const ll = Math.hypot(ldx, ldz) || 1;
-    const lineMat = new THREE.MeshBasicMaterial({ map: this.checker, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    lineMat.map!.repeat.set(s0.r * 0.9, 1);
-    const line = new THREE.Mesh(new THREE.PlaneGeometry((s0.r - 2) * 2, 2.4), lineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.rotation.z = -Math.atan2(-ldz / ll, ldx / ll) - Math.PI / 2 + Math.PI;
-    line.position.set(s0.x, this.terrain.heightAt(s0.x, s0.z) + 0.06, s0.z);
-    this.group.add(line);
-    this.line = line;
+    this.line = lineAt(s0, isSprint(def) ? s0 : def.gates[n - 1]!, def.gates[1 % n]!);
+    if (isSprint(def) && n > 1) lineAt(def.gates[n - 1]!, def.gates[n - 2]!, def.gates[n - 1]!);
   }
 
   /** Lights the gate to drive through next (null: none, for a finished racer or a watcher). */
@@ -139,7 +145,7 @@ export class RaceGates {
     const n = this.marks.length;
     this.marks.forEach((m, i) => {
       const isNext = i === nextGate;
-      const isAfter = nextGate !== null && i === (nextGate + 1) % n;
+      const isAfter = nextGate !== null && i === (nextGate + 1) % n && !(this.def && isSprint(this.def) && nextGate === n - 1);
       m.beam.visible = isNext;
       const color = isNext ? NEXT : isAfter ? AFTER : FAR;
       m.mats[0]!.color.setHex(color);

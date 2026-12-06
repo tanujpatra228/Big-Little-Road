@@ -2,6 +2,7 @@ import type { RaceView } from '../game/race';
 import { CARS } from '../../shared/cars';
 import { LUNAR_CARS } from '../../shared/lunar-cars';
 import { mapById } from '../../shared/maps';
+import { isSprint } from '../../shared/races';
 
 /** m:ss.t */
 export const fmtTime = (ms: number): string => {
@@ -87,7 +88,7 @@ export class RacePanel {
     else this.count.style.fontSize = '120px';
 
     const me = view.me;
-    this.lap.textContent = me ? `Lap ${me.finished ? view.def.laps : me.lap} / ${view.def.laps}${me.finished ? ' (done)' : ''}` : `${view.def.name}`;
+    this.lap.textContent = isSprint(view.def) ? `${view.def.name}${me?.finished ? ' (done)' : ''}` : me ? `Lap ${me.finished ? view.def.laps : me.lap} / ${view.def.laps}${me.finished ? ' (done)' : ''}` : `${view.def.name}`;
     this.clock.textContent = `${fmtTime(view.clockMs)}${me && me.penaltyMs ? `  +${(me.penaltyMs / 1000).toFixed(0)} s` : ''}`;
     const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.lap}:${r.finished ? 1 : 0}:${r.role}`).join('|') + (me ? `:${me.lapMs ?? ''}:${me.bestMs ?? ''}:${me.carChange ?? 'x'}` : '');
     if (sig !== this.boardSig) {
@@ -104,7 +105,7 @@ export class RacePanel {
         n.textContent = r.name;
         const l = document.createElement('span');
         l.className = 'l';
-        l.textContent = r.finished ? 'done' : `L${r.lap}`;
+        l.textContent = r.finished ? 'done' : isSprint(view.def) ? 'racing' : `L${r.lap}`;
         row.append(p, n, l);
         this.board.append(row);
       }

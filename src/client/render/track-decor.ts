@@ -47,10 +47,12 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
   const b: Builder = { pos: [], col: [], idx: [] };
 
   // A dirt road has no painted lines or kerbs: a race track's tarmac and the Moon's marked course do.
+  // An open road has no stretch from its last point back to its first: the loops stop one short.
+  const segs = path.closed ? n : n - 1;
   const pavedAt = (i: number): boolean => roadSurfaceAt(def, path.pts[((i % n) + n) % n]!.s) !== 'dirt';
 
   // Edge lines, a little inside the road edge on both sides, where the road is tarmac.
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < segs; i++) {
     if (!pavedAt(i)) continue;
     band(b, terrain, path, i, i + 1, half - 0.6, half - 0.25, () => WHITE);
     band(b, terrain, path, i, i + 1, -(half - 0.25), -(half - 0.6), () => WHITE);
@@ -63,27 +65,29 @@ export function buildTrackDecor(def: TrackDef, terrain: Terrain): THREE.Group {
     return false;
   };
   const kerbColor = (i: number): THREE.Color => (Math.floor(path.pts[i % n]!.s / 1.6) % 2 === 0 ? RED : WHITE);
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < segs; i++) {
     if (!pavedAt(i) || !near(i)) continue;
     band(b, terrain, path, i, i + 1, half, half + 1.2, kerbColor);
     band(b, terrain, path, i, i + 1, -(half + 1.2), -half, kerbColor);
   }
 
-  // The start line: two rows of squares across the road, from the first point of the path (the line).
-  {
-    const p = path.pts[0]!;
+  // The start line: two rows of squares across the road, from the first point of the path (the line). An open road has a
+  // finish line the same way, ending at its last point.
+  const chequer = (p: (typeof path.pts)[number], dir: 1 | -1): void => {
     const sq = 1;
     const squares = Math.round(def.width / sq);
     for (let row = 0; row < 2; row++) {
       for (let c = 0; c < squares; c++) {
         const o0 = half - c * sq;
         const o1 = o0 - sq;
-        const a = row * sq;
+        const a = dir * row * sq;
         const at = (along: number, o: number): [number, number] => [p.x + p.hx * along + p.hz * o, p.z + p.hz * along - p.hx * o];
-        quad(b, terrain, at(a, o0), at(a, o1), at(a + sq, o0), at(a + sq, o1), (c + row) % 2 === 0 ? WHITE : BLACK, 0.05);
+        quad(b, terrain, at(a, o0), at(a, o1), at(a + dir * sq, o0), at(a + dir * sq, o1), (c + row) % 2 === 0 ? WHITE : BLACK, 0.05);
       }
     }
-  }
+  };
+  chequer(path.pts[0]!, 1);
+  if (!path.closed) chequer(path.pts[n - 1]!, -1);
 
   // The pit box: a yellow outline on the verge with a darker fill, so it reads as a place to stop.
   const pit = pitBox(def);

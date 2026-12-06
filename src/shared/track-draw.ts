@@ -130,7 +130,7 @@ function polylineLength(pts: readonly StrokePoint[], closed: boolean): number {
 }
 
 /** Points every `spacing` metres along the polyline. An open one keeps both ends exactly; a closed one has `n` points and no repeat. */
-function resample(pts: readonly StrokePoint[], spacing: number, closed: boolean): StrokePoint[] {
+export function resample(pts: readonly StrokePoint[], spacing: number, closed: boolean): StrokePoint[] {
   const loop = closed ? [...pts, pts[0]!] : [...pts];
   const total = polylineLength(loop, false);
   const n = Math.max(closed ? 8 : 2, Math.round(total / spacing));
@@ -197,7 +197,7 @@ function smooth(pts: readonly StrokePoint[], sigmaMetres: number, spacing: numbe
 }
 
 /** The road as points with arc length, heading and curvature, from evenly spaced positions. */
-function describe(pts: readonly StrokePoint[], spacing: number, closed: boolean): { points: DrawnPoint[]; length: number } {
+export function describe(pts: readonly StrokePoint[], spacing: number, closed: boolean): { points: DrawnPoint[]; length: number } {
   const n = pts.length;
   const idx = (i: number): number => (closed ? ((i % n) + n) % n : Math.min(n - 1, Math.max(0, i)));
   // The heading of the segment starting at point i. On an open road the last point has no segment: the one before stands in.

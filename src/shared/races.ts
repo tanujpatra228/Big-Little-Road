@@ -25,8 +25,13 @@ export interface RaceDef {
   blurb: string;
   map: MapId;
   laps: number;
-  /** Gate 0 is the start and finish line. */
+  /**
+   * Gate 0 is the start and finish line of a circuit. In a sprint gate 0 is the start line and the last gate is the
+   * finish, a different place.
+   */
   gates: readonly Gate[];
+  /** `circuit` (the default): laps round a loop. `sprint`: one run from the start line to a separate finish gate. */
+  kind?: 'circuit' | 'sprint';
   /** Direction the cars face on the grid, in radians (0 faces +z). */
   startYaw: number;
   /**
@@ -39,6 +44,8 @@ export interface RaceDef {
   /** A pit box: stop in it and the nitro tank is full again. Free, but it costs the time you stand there. */
   pit?: PitBox;
 }
+
+export const isSprint = (def: RaceDef): boolean => def.kind === 'sprint';
 
 /** What a class's time is multiplied by in a mixed race on this course: the Scout is 1, slower classes less. */
 export function classFactor(def: RaceDef, role: CarRole): number {
@@ -79,9 +86,11 @@ const PROVING_LOOP: RaceDef = {
 /** Gates every `spacing` metres round a track from its start line. Gate 0 is the line. */
 export function gatesAlong(path: TrackPath, spacing: number, r: number): Gate[] {
   const gates: Gate[] = [];
-  const count = Math.round(path.length / spacing);
-  for (let i = 0; i < count; i++) {
-    const p = path.pts[Math.round((i * path.length) / count / path.spacing) % path.pts.length]!;
+  const count = Math.max(1, Math.round(path.length / spacing));
+  // A loop has `count` gates and the line is both ends of it. An open road has one more: the last is the finish.
+  const total = path.closed ? count : count + 1;
+  for (let i = 0; i < total; i++) {
+    const p = path.pts[Math.min(path.pts.length - 1, Math.round((i * path.length) / count / path.spacing) % (path.closed ? path.pts.length : path.pts.length + 1))]!;
     gates.push({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r });
   }
   return gates;
@@ -159,7 +168,9 @@ export function racesOn(map: MapId): RaceDef[] {
 /** Length of one lap in metres, straight line between gate centres (a little under what is driven). */
 export function lapLength(def: RaceDef): number {
   let sum = 0;
-  for (let i = 0; i < def.gates.length; i++) {
+  // A sprint does not come back to the start: the stretch from the last gate to the first is not driven.
+  const stretches = isSprint(def) ? def.gates.length - 1 : def.gates.length;
+  for (let i = 0; i < stretches; i++) {
     const a = def.gates[i]!;
     const b = def.gates[(i + 1) % def.gates.length]!;
     sum += Math.hypot(b.x - a.x, b.z - a.z);
@@ -193,7 +204,14 @@ export function gridSlot(def: RaceDef, slot: number): GridSlot {
 /** Where a car is put after a reset: on the last gate it passed, facing the next one. */
 export function checkpointPose(def: RaceDef, passedGate: number): GridSlot {
   const n = def.gates.length;
-  const a = def.gates[((passedGate % n) + n) % n]!;
-  const b = def.gates[(((passedGate + 1) % n) + n) % n]!;
+  const ia = ((passedGate % n) + n) % n;
+  // In a sprint the road ends at the last gate: a car put back there faces along the road it came by.
+  const ib = isSprint(def) && ia === n - 1 ? n - 1 : (((passedGate + 1) % n) + n) % n;
+  const a = def.gates[ia]!;
+  const b = def.gates[ib]!;
+  if (ib === ia) {
+    const p = def.gates[Math.max(0, ia - 1)]!;
+    return { x: a.x, z: a.z, yaw: Math.atan2(a.x - p.x, a.z - p.z) };
+  }
   return { x: a.x, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
 }

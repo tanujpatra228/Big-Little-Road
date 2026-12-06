@@ -1,7 +1,7 @@
 import type { CarRole } from '../../shared/cars';
 import type { RaceNotice } from '../../shared/net/protocol';
 import { bestLap, lastGate, scoreMs, standings, totalMs, type RaceInfo, type RaceMode, type RacePhase, type Racer } from '../../shared/race-logic';
-import { checkpointPose, gridSlot, raceById, type GridSlot, type RaceDef } from '../../shared/races';
+import { checkpointPose, gridSlot, isSprint, raceById, type GridSlot, type RaceDef } from '../../shared/races';
 import { PitTimer, inPitBox } from '../../shared/pit';
 import type { GameAudio } from '../audio/game-audio';
 import type { RoomClient } from '../net/room-client';
@@ -146,13 +146,13 @@ export class RaceController {
       this.placedFor = '';
       this.lastCount = null;
       this.sentGate = -1;
-      this.d.toast(def.name, `${who} started a ${info.mode === 'class' ? 'class' : 'mixed'} race, ${def.laps} laps`, 3500);
+      this.d.toast(def.name, `${who} started a ${info.mode === 'class' ? 'class' : 'mixed'} race, ${isSprint(def) ? 'one run to the finish' : `${def.laps} laps`}`, 3500);
       this.placeOnGrid(now);
     } else if (event === 'lap' && by === this.d.selfId() && def) {
       const me = this.me;
       const last = me?.lapMs[me.lapMs.length - 1];
       this.d.audio.ping('go', 0.7, 0);
-      if (me && last !== undefined) this.d.toast(`Lap ${me.lap} of ${def.laps}`, `${(last / 1000).toFixed(1)} s`, 2400);
+      if (me && last !== undefined && !isSprint(def)) this.d.toast(`Lap ${me.lap} of ${def.laps}`, `${(last / 1000).toFixed(1)} s`, 2400);
     } else if (event === 'finish' || event === 'complete') {
       if (event === 'complete') this.completedAt = now;
       const who2 = by ? (by === this.d.selfId() ? 'You' : this.d.nameOf(by)) : '';

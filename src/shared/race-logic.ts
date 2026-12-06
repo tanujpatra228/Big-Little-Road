@@ -8,7 +8,7 @@
  * (it is negative during the countdown).
  */
 import type { CarRole } from './cars';
-import { classFactor, lapLength, type RaceDef } from './races';
+import { classFactor, isSprint, lapLength, type RaceDef } from './races';
 
 /** `class`: everyone drives the same car. `mixed`: any cars, scored against each class's own pace. */
 export type RaceMode = 'class' | 'mixed';
@@ -151,17 +151,22 @@ export function gatePassed(def: RaceDef, state: RaceState, id: string, index: nu
   const racer = state.racers.find((r) => r.id === id);
   if (!racer || racer.finishedMs !== null || racer.gate !== index) return unchanged(state);
   const t = now - state.goAt;
-  const from = index === 0 ? def.gates.length - 1 : index - 1;
+  const n = def.gates.length;
+  const sprint = isSprint(def);
+  // In a circuit gate 0 closes the lap; in a sprint the last gate is the finish and gate 0 is never passed.
+  const closing = sprint ? index === n - 1 : index === 0;
+  if (sprint && index === 0) return unchanged(state);
+  const from = index === 0 ? n - 1 : index - 1;
   if (t - racer.gateAt < minGapMs(def, from, index)) return unchanged(state);
   const events: RaceEvent[] = ['gate'];
   const base = counted(def, racer, t);
   let next: Racer;
-  if (index !== 0) {
-    next = { ...base, gate: (index + 1) % def.gates.length, gateAt: t };
+  if (!closing) {
+    next = { ...base, gate: (index + 1) % n, gateAt: t };
   } else {
     const lapMs = [...racer.lapMs, t - racer.lapStart];
     const lap = racer.lap + 1;
-    if (lap >= def.laps) {
+    if (lap >= (sprint ? 1 : def.laps)) {
       next = { ...base, lap, lapMs, gate: 1, gateAt: t, lapStart: t, finishedMs: t };
       events.push('lap', 'finish');
     } else {

@@ -204,7 +204,7 @@ What it means: tyre grip and acceleration scale with weight, so everything is sl
 | Step | What | Size |
 |---|---|---|
 | E1 | Stroke to ordered path: smoothing, limits, crossing rules (pure, tested). **Built, `docs/features/track-draw.md`.** | M |
-| E2 | Open paths and the sprint race kind | M |
+| E2 | Open paths and the sprint race kind. **Built, `docs/features/open-tracks.md`.** | M |
 | E3 | Editor: pen, stickers, undo, live 3D preview, theme (Earth field or Moon) | L |
 | E4 | Custom map held by the room, tracks shared by link | M |
 | E5 | Validation run saved as the author's time; optional simulator pars | M |

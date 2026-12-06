@@ -1,3 +1,5 @@
+import { describe, resample } from './track-draw';
+
 /**
  * Race tracks as data. A track is a closed loop of straights joined by circular corners: a list of
  * vertices, each with the radius of the corner rounded into it. Everything else (the centreline, its
@@ -50,6 +52,11 @@ export interface TrackDef {
   surfaces?: ReadonlyArray<{ from: number; to: number; surface: RoadSurface }>;
   /** Jumps, mud pits and fords. */
   features?: readonly TrackFeature[];
+  /**
+   * A road drawn with the pen (track-draw.ts), in driving order: the points are the road, the distance counts from the
+   * first of them, and `vertices` and `start` are ignored. An open one has a start line and a separate finish.
+   */
+  drawn?: { points: ReadonlyArray<{ x: number; z: number }>; closed: boolean };
 }
 
 const smoothstep = (a: number, b: number, x: number): number => {
@@ -122,7 +129,8 @@ export interface TrackPath {
   pts: PathPoint[];
   length: number;
   spacing: number;
-  closed: true;
+  /** A loop (the last point joins the first) or an open run from a start to a finish. */
+  closed: boolean;
 }
 
 const unit = (x: number, z: number): { x: number; z: number } => {
@@ -175,8 +183,15 @@ function denseLoop(def: TrackDef, step: number): Array<{ x: number; z: number }>
   return out;
 }
 
+/** A road from points in driving order, sampled every `spacing` metres, with heading and curvature at each point. */
+export function pathFromPoints(points: ReadonlyArray<{ x: number; z: number }>, closed: boolean, spacing = 2): TrackPath {
+  const d = describe(resample(points, spacing, closed), spacing, closed);
+  return { pts: d.points, length: d.length, spacing, closed };
+}
+
 /** The loop sampled every `spacing` metres, with heading and curvature at each point. */
 export function trackPath(def: TrackDef, spacing = 2): TrackPath {
+  if (def.drawn) return pathFromPoints(def.drawn.points, def.drawn.closed, spacing);
   const dense = denseLoop(def, spacing / 2);
   // Resample by arc length.
   const closedDense = [...dense, dense[0]!];
@@ -235,6 +250,8 @@ export function startAt(path: TrackPath, x: number, z: number): TrackPath {
 
 /** The track's loop counted from its start line: distance 0 is the line. */
 export function startPath(def: TrackDef, spacing = 2): TrackPath {
+  // A drawn road already begins where the pen went down.
+  if (def.drawn) return trackPath(def, spacing);
   return startAt(trackPath(def, spacing), def.start.x, def.start.z);
 }
 
@@ -262,8 +279,8 @@ export function pitBox(def: TrackDef): PitBox | null {
 export function straights(path: TrackPath, minLength: number, maxK = 0.004, inset = 8): Array<[number, number]> {
   const zones: Array<[number, number]> = [];
   const n = path.pts.length;
-  // Start at a point that is in a corner, so a straight never straddles the seam.
-  let first = path.pts.findIndex((p) => p.k >= maxK);
+  // Start at a point that is in a corner, so a straight never straddles the seam. (An open road has no seam.)
+  let first = path.closed ? path.pts.findIndex((p) => p.k >= maxK) : 0;
   if (first < 0) first = 0;
   let start = -1;
   for (let c = 0; c <= n; c++) {
@@ -284,7 +301,7 @@ export function straights(path: TrackPath, minLength: number, maxK = 0.004, inse
 export function corners(path: TrackPath, minK = 0.012, minLength = 20): Array<[number, number]> {
   const zones: Array<[number, number]> = [];
   const n = path.pts.length;
-  let first = path.pts.findIndex((p) => p.k < minK);
+  let first = path.closed ? path.pts.findIndex((p) => p.k < minK) : 0;
   if (first < 0) first = 0;
   let start = -1;
   for (let c = 0; c <= n; c++) {
@@ -467,6 +484,18 @@ export const CRATER_RUN: TrackDef = {
 
 export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT, RALLY_CROSS, CRATER_RUN];
 
+/** Tracks added while the game runs (a track someone drew), by id. They never replace a built-in one. */
+const custom = new Map<string, TrackDef>();
+
+export function registerTrack(def: TrackDef): void {
+  if (TRACKS.some((t) => t.id === def.id)) throw new Error(`${def.id} is a built-in track`);
+  custom.set(def.id, def);
+}
+
+export function unregisterTrack(id: string): void {
+  custom.delete(id);
+}
+
 export function trackById(id: string): TrackDef | undefined {
-  return TRACKS.find((t) => t.id === id);
+  return TRACKS.find((t) => t.id === id) ?? custom.get(id);
 }

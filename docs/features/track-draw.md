@@ -35,7 +35,7 @@ Every limit is an option (`DRAW_DEFAULTS`), so the Moon or a wider road can have
 
 - **Smoothing shrinks bends a little.** A Gaussian pulls a circle in by about `sigma squared over twice the radius squared`: 0.1% for a 100 m circle at the narrowest step (sigma 5 m), 5% at the widest (32 m). The test holds a 100 m circle to within 4 m of its radius.
 - **A deliberate figure eight that ends near its start at a shallow angle** is trimmed like an overshoot. That is the intended behaviour for circles, and it means a very flat figure eight is read as a circuit with a tail cut off.
-- **Not yet in the game.** The track code and the race runtime still assume a closed loop: open runs need step E2.
+- **Not yet in the game.** Open roads and the sprint race are in the track code and the race runtime ([open-tracks.md](open-tracks.md), E2); there is no editor screen yet (E3).
 
 ## Tests
 
