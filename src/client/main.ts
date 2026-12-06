@@ -57,10 +57,11 @@ import { Fireworks } from './render/fireworks';
 import { GOALS, GOAL_COOLDOWN_MS, goalById, reached } from '../shared/goals';
 import { ToolsController } from './game/tools';
 import { DeadSignalController } from './game/deadsignal';
+import { ScenarioWorld } from './game/scenario-world';
+import { deepPits } from '../shared/scenario';
 import { WinchController } from './game/winch';
 import { EffectsController } from './game/effects';
 import { MudController } from './game/mud';
-import { DEAD_CAR } from '../shared/goals';
 import { PlacedObjects } from './render/placed-objects';
 import { ToolTiles } from './ui/tool-tiles';
 import { hasLowRange } from '../shared/gear';
@@ -194,7 +195,7 @@ async function boot(): Promise<void> {
   const scenery = sceneryFor(map, terrain, trackDef);
   const pw: PhysicsWorld = createPhysicsWorld(terrain, boulders, scenery.shapes);
   const yardBodies = map.id === 'backyard' ? createYardBodies(pw, terrain) : null;
-  const terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
+  let terrainGroup = buildTerrainMesh(terrain, stage.renderer, params.get('terrain') !== 'live');
   const sceneryView = new SceneryView(scenery, terrain, yardBodies);
   scene.add(terrainGroup, buildBoulderMesh(boulders), sceneryView.group);
   if (trackDef) scene.add(buildTrackDecor(trackDef, terrain)); // the paint: edge lines, kerbs, the start line, the pit box
@@ -553,7 +554,9 @@ async function boot(): Promise<void> {
     const g = goalById(id);
     if (!g) return;
     if (!g.missionOnly) celebrateUntil = performance.now() + 12000; // the terrace's own glow
-    fireworks.launch(new THREE.Vector3(g.x, g.missionOnly ? terrain.heightAt(g.x, g.z) + 1 : g.minY, g.z));
+    // The lost car is somewhere new every run: the fireworks go off where it is.
+    const at = id === 'dead-car' ? deadSignal.spot : g;
+    fireworks.launch(new THREE.Vector3(at.x, g.missionOnly ? terrain.heightAt(at.x, at.z) + 1 : g.minY, at.z));
     audio.fanfare();
     hud.toast(`${g.name} reached!`, who);
   };
@@ -561,6 +564,29 @@ async function boot(): Promise<void> {
   const tether = new TetherController({ scene, pw, terrain, net: () => net, vehicle: () => vehicle, role: () => role, remotes: () => remotes, audio });
   const signal = new SignalController({ scene, terrain, remotes: () => remotes, role: () => role, selfId: () => (net.status === 'on' ? net.selfId : 'me'), vehicle: () => vehicle, audio, beacons: () => toolsCtl.placed, nameOf: (id) => roster.get(id)?.name ?? 'A teammate' });
   const deadSignal = new DeadSignalController(scene, terrain);
+  /** Is a teammate's drawn car right up to the lost car. Each player reports what they can see; any car counts. */
+  const remoteNearLost = (): boolean => [...remotes.values()].some((rc) => rc.visible && deadSignal.near(rc.position.x, rc.position.z));
+  const scenarioWorld = new ScenarioWorld({
+    terrain,
+    pw,
+    scene,
+    grass,
+    renderer: stage.renderer,
+    bakeOn: params.get('terrain') !== 'live',
+    onTerrain: (g) => {
+      terrainGroup = g;
+      perf.attachTerrain(g.userData.bake);
+    },
+    onRebuilt: (sc) => {
+      deadSignal.setScenario(sc);
+      if (deadSignal.hint) hud.toast('A new yard', deadSignal.hint, 6000);
+      // A car that is now in a pond or a pit goes back to the patio.
+      const t = vehicle.body.translation();
+      const wet = sc && (sc.ponds.some((p) => Math.hypot(t.x - p.x, t.z - p.z) < p.r + 2.5) || sc.pits.some((p) => Math.hypot(t.x - p.x, t.z - p.z) < p.r + 2.5));
+      if (wet) spawn(role, SPAWN.x, SPAWN.z, SPAWN_YAW);
+    },
+  });
+  scenarioWorld.adopt(terrainGroup);
   const effects = new EffectsController({
     scene,
     camera,
@@ -572,7 +598,7 @@ async function boot(): Promise<void> {
   });
   autoQ.attachFx(effects);
   perf.attachFx(effects);
-  perf.attachTerrain(terrainGroup.userData.bake);
+  perf.attachTerrain(terrainGroup.userData.bake); // after a scenario rebuild the new bake is attached by `scenarioWorld`
   const winchCtl: WinchController = new WinchController({
     scene,
     net: () => net,
@@ -588,6 +614,7 @@ async function boot(): Promise<void> {
   });
   const mud: MudController = new MudController({
     enabled: () => map.features.mudTrap,
+    pits: () => deepPits(scenarioWorld.current),
     vehicle: () => vehicle,
     role: () => role,
     throttle: () => (input.isDown('KeyW') || input.isDown('ArrowUp') || input.isDown('KeyS') || input.isDown('ArrowDown') ? 1 : 0),
@@ -614,7 +641,8 @@ async function boot(): Promise<void> {
       'car-stuck': () => mud.stuck,
       'winch-on': () => winchCtl.ownRunning,
       'freed-by-winch': () => mud.freedByWinchLatch,
-      'far-linked': () => signal.strengthAt(DEAD_CAR.x, DEAD_CAR.z) >= 0.25,
+      'far-linked': () => signal.strengthAt(deadSignal.spot.x, deadSignal.spot.z) >= 0.25,
+      'reach-dead': () => deadSignal.near(vehicle.body.translation().x, vehicle.body.translation().z) || remoteNearLost(),
       'car-revived': () => deadSignal.isRevived,
       'plank-held': () => tether.plank.state.holders.every(Boolean),
       // The tutorial's first lessons: each is remembered once seen while the tutorial runs.
@@ -927,7 +955,8 @@ async function boot(): Promise<void> {
     race: raceCtl,
     map,
     terrain,
-    terrainBake: terrainGroup.userData.bake,
+    get terrainBake() { return terrainGroup.userData.bake; },
+    scenarioWorld,
     effects,
     winch: winchCtl,
     mud,
@@ -1059,6 +1088,8 @@ async function boot(): Promise<void> {
     hud.setStuck(mud.banner);
     deadSignal.update(missions.info?.id === 'deadsignal', missions.info?.id === 'deadsignal' && missions.info.status === 'complete', frame);
     hud.setTeamLinks(signal.team());
+    scenarioWorld.sync(missions.info);
+    scenarioWorld.update(frame);
     toolsCtl.setOffered(missions.def?.tools);
     toolTiles.update(toolsCtl.offered, toolsCtl.tools.stock, toolsCtl.selected, map.features.missions || net.status === 'on');
     placedObjects.update(frame);

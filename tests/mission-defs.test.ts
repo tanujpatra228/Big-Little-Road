@@ -60,6 +60,12 @@ describe('Dead Signal', () => {
     expect(m.stages.map((s) => s.id)).toEqual(['link', 'reach', 'revive']);
   });
 
+  it('finds the lost car by flag (it is somewhere new every run) and offers beacons only', () => {
+    const reach = m.stages[1]!.objectives[0]!;
+    expect(reach).toMatchObject({ id: 'reach-dead', kind: 'flag' });
+    expect(m.tools).toEqual(['beacon']);
+  });
+
   it('the lost car is inside the yard, on the lawn, and well past the base radio', () => {
     expect(Math.abs(DEAD_CAR.x)).toBeLessThan(TERRAIN_SIZE / 2 - 5);
     expect(Math.abs(DEAD_CAR.z)).toBeLessThan(TERRAIN_SIZE / 2 - 5);

@@ -646,6 +646,20 @@ describe('the crew toolbox in the room', () => {
     expect(room.tools.stock).toEqual({ beacon: 2, stake: 2 });
   });
 
+  it('a mission run carries a seed, the same for a late joiner and after a hibernation, and a new run gets another', () => {
+    const room = two();
+    const r = room.message('c1', { type: 'mission', op: 'start', id: 'deadsignal' }, 1000);
+    const seed = room.mission?.seed;
+    expect(seed).toBeGreaterThan(0);
+    const info = to(r, 'c2').find((m) => m.type === 'mission');
+    expect(info).toMatchObject({ mission: { seed } });
+    const back = RoomLogic.restore('ABCD', room.save(), ['c1', 'c2'], 1100, room.saveProps(), room.saveRules(), room.saveMission(), room.saveTools());
+    expect(back.mission?.seed).toBe(seed);
+    room.message('c1', { type: 'mission', op: 'abort' }, 2000);
+    room.message('c1', { type: 'mission', op: 'start', id: 'deadsignal' }, 3000);
+    expect(room.mission?.seed).not.toBe(seed);
+  });
+
   it('survives a hibernation with the players still there', () => {
     const room = two();
     room.message('c1', drop('b'), 10);

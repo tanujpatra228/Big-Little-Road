@@ -22,8 +22,9 @@ export const STUCK_DRIVE = 0.12;
 /** Seconds after freeing during which a car does not sink again, so it can drive off. */
 export const FREED_GRACE = 6;
 
-export function inDeepMud(x: number, z: number): boolean {
-  return Math.hypot(x - DEEP_MUD.x, z - DEEP_MUD.z) < DEEP_MUD.r;
+/** Deep mud: the bog's middle, and the deep part of any pit this run's scenario dug. */
+export function inDeepMud(x: number, z: number, pits: ReadonlyArray<{ x: number; z: number; r: number }> = []): boolean {
+  return Math.hypot(x - DEEP_MUD.x, z - DEEP_MUD.z) < DEEP_MUD.r || pits.some((p) => Math.hypot(x - p.x, z - p.z) < p.r);
 }
 
 export interface MudInput {

@@ -55,6 +55,8 @@ export interface MissionState {
   /** Times a player had to reset a car (the "no resets" star). */
   resets: number;
   startedBy: string;
+  /** Picked by the room at the start: every player builds this run's scenario (scenario.ts) from it. */
+  seed?: number;
   /** The room rules before the mission changed them, to put back afterwards. */
   rulesBefore: RoomRules | null;
 }
@@ -72,6 +74,8 @@ export interface MissionInfo {
   resets: number;
   /** 0 while running; 1 to 3 once complete. */
   stars: number;
+  /** This run's scenario seed (the same for everyone). */
+  seed?: number;
 }
 
 export type MissionEvent = 'stage' | 'complete';
@@ -92,8 +96,8 @@ export function starsFor(def: MissionDef, elapsedMs: number, resets: number): St
   return { complete: true, time, clean, count: 1 + (time ? 1 : 0) + (clean ? 1 : 0) };
 }
 
-export function startMission(def: MissionDef, now: number, by: string, rulesBefore: RoomRules | null = null): MissionState {
-  return { id: def.id, status: 'running', stage: 0, progress: {}, startedAt: now, finishedAt: null, resets: 0, startedBy: by, rulesBefore };
+export function startMission(def: MissionDef, now: number, by: string, rulesBefore: RoomRules | null = null, seed?: number): MissionState {
+  return { id: def.id, status: 'running', stage: 0, progress: {}, startedAt: now, finishedAt: null, resets: 0, startedBy: by, rulesBefore, ...(seed !== undefined ? { seed } : {}) };
 }
 
 export function elapsedMs(state: MissionState, now: number): number {
@@ -183,5 +187,5 @@ export function toInfo(def: MissionDef, state: MissionState, now: number, player
   const done = live ? stage.objectives.filter((o) => objectiveDone(o, state, players)).map((o) => o.id) : [];
   const counts: Record<string, number> = {};
   if (live) for (const o of stage.objectives) counts[o.id] = (state.progress[o.id] ?? []).length;
-  return { id: state.id, status: state.status, stage: state.stage, done, counts, elapsedMs: elapsed, resets: state.resets, stars: state.status === 'complete' ? starsFor(def, elapsed, state.resets).count : 0 };
+  return { id: state.id, status: state.status, stage: state.stage, done, counts, elapsedMs: elapsed, resets: state.resets, stars: state.status === 'complete' ? starsFor(def, elapsed, state.resets).count : 0, ...(state.seed !== undefined ? { seed: state.seed } : {}) };
 }

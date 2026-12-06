@@ -43,7 +43,7 @@ export const MISSIONS: readonly MissionDef[] = [
   {
     id: 'deadsignal',
     name: 'Dead Signal',
-    blurb: 'A lost car sits far out on the lawn, past the base radio. Run a radio link out to it, drive out, and charge its flat battery from the Relay truck.',
+    blurb: 'A lost car went quiet somewhere past the base radio: on an island, in a pit, up the hill, boxed in. Every run it is somewhere new. Run a radio link out to it, find it, and charge its flat battery from the Relay truck.',
     minPlayers: 2,
     parSeconds: 360,
     celebrate: 'dead-car',
@@ -53,12 +53,12 @@ export const MISSIONS: readonly MissionDef[] = [
       {
         id: 'link',
         title: 'Run a radio link',
-        objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage to the lost car, far out to the north east: press E to drop a beacon (you have two, X picks one back up) and park a Relay truck as a link' }],
+        objectives: [{ id: 'far-linked', kind: 'flag', text: 'Get radio coverage out to the lost car (follow its red beam): press E to drop a beacon (you have two, X picks one back up) and park a Relay truck as a link' }],
       },
       {
         id: 'reach',
         title: 'Find the lost car',
-        objectives: [{ id: 'reach-dead', kind: 'reach', goal: 'dead-car', who: 'any', text: 'Drive a car out to it. You will lose control without signal, so keep the link up' }],
+        objectives: [{ id: 'reach-dead', kind: 'flag', text: 'Drive a car right up to it. You lose control without signal, so keep the link up' }],
       },
       {
         id: 'revive',

@@ -7,6 +7,8 @@ export interface MudDeps {
   enabled: () => boolean;
   vehicle: () => Vehicle;
   role: () => CarRole;
+  /** Deep parts of the pits this run's scenario dug (see shared/scenario.ts deepPits). */
+  pits?: () => ReadonlyArray<{ x: number; z: number; r: number }>;
   /** The throttle held right now, 0 to 1 (the input before the signal filter). */
   throttle: () => number;
   /** A winch is pulling our car. */
@@ -50,7 +52,7 @@ export class MudController {
     }
     const v = this.d.vehicle();
     const t = v.body.translation();
-    const ev: MudEvent = this.state.update(dt, { inMud: inDeepMud(t.x, t.z), throttle: Math.abs(this.d.throttle()), winched: this.d.winched(), role: this.d.role() });
+    const ev: MudEvent = this.state.update(dt, { inMud: inDeepMud(t.x, t.z, this.d.pits?.()), throttle: Math.abs(this.d.throttle()), winched: this.d.winched(), role: this.d.role() });
     v.driveScale = this.state.drive;
     v.speedCap = this.state.stuck ? 0.5 : null;
     if (ev === 'stuck') {

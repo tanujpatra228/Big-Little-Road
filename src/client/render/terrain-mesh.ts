@@ -348,7 +348,19 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
   const group = new THREE.Group();
   group.add(mesh, water, buildScatter(terrain));
   group.userData.bake = bake;
+  group.userData.rt = rt;
   return group;
+}
+
+/** Frees a terrain group's GPU memory (its geometry, materials and baked colour), when it is rebuilt. */
+export function disposeTerrainMesh(group: THREE.Group): void {
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose();
+  });
+  (group.userData.rt as THREE.WebGLRenderTarget | null)?.dispose();
 }
 
 /** Pebbles on sand and gravel. Grass, flowers and boulders are built elsewhere. */

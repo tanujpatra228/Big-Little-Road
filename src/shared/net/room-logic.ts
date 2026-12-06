@@ -585,7 +585,10 @@ export class RoomLogic {
     const changes = def.rules && Object.entries(def.rules).some(([k, v]) => this.rules[k as keyof RoomRules] !== v);
     const before = changes ? { ...this.rules } : null;
     if (def.rules) this.rules = { ...this.rules, ...def.rules };
-    this.mission = startMission(def, now, p.id, before);
+    // A fresh scenario every run (where the lost car is, new ponds), the same for everyone.
+    let seed = 2166136261;
+    for (const ch of `${this.code}:${now}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+    this.mission = startMission(def, now, p.id, before, seed >>> 0 || 1);
     // Props that nobody holds go back to where they start, so every attempt begins the same way.
     for (const prop of this.props.props.values()) {
       if (prop.holders[0] || prop.holders[1]) continue;
