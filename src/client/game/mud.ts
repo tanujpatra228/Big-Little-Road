@@ -27,8 +27,6 @@ export class MudController {
   readonly state = new MudState();
   /** The words for the middle of the screen while sinking or stuck, or null. */
   banner: string | null = null;
-  /** True once the car has been freed by a winch, until it is reset. For the mission. */
-  freedByWinchLatch = false;
 
   constructor(private readonly d: MudDeps) {}
 
@@ -38,7 +36,6 @@ export class MudController {
 
   reset(): void {
     this.state.reset();
-    this.freedByWinchLatch = false;
     this.banner = null;
     const v = this.d.vehicle();
     v.driveScale = 1;
@@ -59,7 +56,6 @@ export class MudController {
       this.d.toast('Stuck in the mud', 'Hold the throttle to dig out, or call a Hauler with a winch.', 4200);
       this.d.onStuck();
     } else if (ev === 'freed') {
-      this.freedByWinchLatch = this.state.freedByWinch;
       this.d.toast('Free!', this.state.freedByWinch ? 'The winch pulled you out.' : 'You dug yourself out.', 2600);
     }
     if (this.state.stuck) this.banner = `STUCK IN THE MUD  ·  digging ${Math.round(this.state.dig * 100)}%  ·  hold the throttle, or get winched`;

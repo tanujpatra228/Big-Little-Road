@@ -261,7 +261,7 @@ export class RoomLogic {
           out.push({ to: 'all', msg: { type: 'race', race: null, event: 'abort', by: p.id } });
         }
         if (this.mission?.status === 'running') {
-          out.push(...this.restoreRules());
+          out.push(...this.restoreRules(), ...this.stopWinchesOn('bot', now));
           this.mission = null;
           out.push({ to: 'all', msg: { type: 'mission', mission: null, event: 'abort', by: p.id } });
         }
@@ -431,7 +431,9 @@ export class RoomLogic {
     if (msg.op === 'stop') return { out: this.stopWinch(p.id, now), close: [] };
     if (p.role !== 'hauler') return no('Only the Hauler has a winch. Press 2 for the Hauler.');
     const t = msg.target;
-    if (t.startsWith('p')) {
+    if (t === 'bot') {
+      if (this.mission?.id !== 'mudbog' || this.mission.status !== 'running') return no('There is no bot to hook.');
+    } else if (t.startsWith('p')) {
       if (t === p.id || !this.players.has(t)) return no('There is no one there to hook.');
     } else if (!this.tools.placed.some((o) => o.id === t && o.kind === 'stake')) return no('That stake is gone.');
     const out = this.stopWinch(p.id, now); // hooking something new lets go of the old one
@@ -564,7 +566,7 @@ export class RoomLogic {
     const out: Out[] = [];
     if (events.includes('complete')) {
       out.push(this.missionOut(now, 'complete', by));
-      out.push(...this.restoreRules());
+      out.push(...this.restoreRules(), ...this.stopWinchesOn('bot', now));
       if (this.returnAfter) out.push(...this.toLobby());
     } else if (events.includes('stage')) out.push(this.missionOut(now, 'stage', by));
     else out.push(this.missionOut(now));
@@ -615,7 +617,7 @@ export class RoomLogic {
         if (!this.mission) return none();
         const host = this.notHost(conn, p);
         if (host) return host;
-        const out = this.restoreRules();
+        const out = [...this.restoreRules(), ...this.stopWinchesOn('bot', now)];
         this.mission = null;
         out.push({ to: 'all', msg: { type: 'mission', mission: null, event: 'abort', by: p.id } });
         if (this.returnAfter) out.push(...this.toLobby(p.id));

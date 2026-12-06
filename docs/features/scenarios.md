@@ -37,4 +37,4 @@ Add a name to `Situation`, a function to `SITUATIONS` that places the lost car w
 
 ## Not done yet
 
-Mud Bog Rescue still uses the fixed bog (its stuck bot and the new pit come with the next deploy). Drowning in the new ponds comes with it.
+Mud Bog Rescue also gets a scenario: the stuck bot sits in the old bog or in a fresh pit, and the green shore flag is on firm sand elsewhere in the yard.

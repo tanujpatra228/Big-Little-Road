@@ -61,6 +61,7 @@ import { ScenarioWorld } from './game/scenario-world';
 import { DrownController } from './game/drown';
 import { deepPits } from '../shared/scenario';
 import { WinchController } from './game/winch';
+import { BotController } from './game/bot';
 import { EffectsController } from './game/effects';
 import { MudController } from './game/mud';
 import { PlacedObjects } from './render/placed-objects';
@@ -503,6 +504,7 @@ async function boot(): Promise<void> {
         }
         audio.ping('battery', mine ? 0.7 : 0.4, 0);
         const near = deadSignal.onCharge(x, z, missions.running && missions.info?.id === 'deadsignal');
+        botCtl.onCharge();
         hud.toast(near ? 'The lost car is waking up' : 'Team battery topped up', `${mine ? 'Your' : (roster.get(by)?.name ?? 'A') + "'s"} Relay charged it`, 2400);
       },
       tools(info, event, by, kind, reason) {
@@ -557,7 +559,7 @@ async function boot(): Promise<void> {
     if (!g) return;
     if (!g.missionOnly) celebrateUntil = performance.now() + 12000; // the terrace's own glow
     // The lost car is somewhere new every run: the fireworks go off where it is.
-    const at = id === 'dead-car' ? deadSignal.spot : g;
+    const at = id === 'dead-car' ? deadSignal.spot : id === 'mud-shore' ? botCtl.shore : g;
     fireworks.launch(new THREE.Vector3(at.x, g.missionOnly ? terrain.heightAt(at.x, at.z) + 1 : g.minY, at.z));
     audio.fanfare();
     hud.toast(`${g.name} reached!`, who);
@@ -581,7 +583,9 @@ async function boot(): Promise<void> {
     },
     onRebuilt: (sc) => {
       deadSignal.setScenario(sc);
-      if (deadSignal.hint) hud.toast('A new yard', deadSignal.hint, 6000);
+      botCtl.setScenario(sc);
+      const hint = deadSignal.hint ?? botCtl.hint;
+      if (hint) hud.toast('A new yard', hint, 6000);
       // A car that is now in a pond or a pit goes back to the patio.
       const t = vehicle.body.translation();
       const wet = sc && (sc.ponds.some((p) => Math.hypot(t.x - p.x, t.z - p.z) < p.r + 2.5) || sc.pits.some((p) => Math.hypot(t.x - p.x, t.z - p.z) < p.r + 2.5));
@@ -614,6 +618,7 @@ async function boot(): Promise<void> {
     toast: (title, sub, ms) => hud.toast(title, sub, ms),
     nameOf: (id) => roster.get(id)?.name ?? 'A teammate',
     powered: () => drown.powered,
+    bot: () => (botCtl.carVisible ? botCtl.spot : null),
   });
   const mud: MudController = new MudController({
     enabled: () => map.features.mudTrap,
@@ -638,6 +643,41 @@ async function boot(): Promise<void> {
       if (net.status === 'on') pings.send('tow', performance.now());
     },
   });
+  /** Mud Bog Rescue's stuck bot: every browser runs the same rules from the winch messages (shared/bot.ts). */
+  const botCtl: BotController = new BotController({
+    scene,
+    terrain,
+    active: () => !!missions.info && missions.info.id === 'mudbog',
+    winchBy: () => winchCtl.botWinchBy(),
+    powered: () => {
+      if (net.status !== 'on' || !battery.known) return true;
+      const b = battery.at(performance.now());
+      return !b.locked && b.level > 0;
+    },
+    where: (id) => {
+      if (id === (net.status === 'on' ? net.selfId : 'me')) {
+        const t = vehicle.body.translation();
+        return { x: t.x, z: t.z };
+      }
+      const rc = remotes.get(id);
+      return rc && rc.visible ? { x: rc.position.x, z: rc.position.z } : null;
+    },
+    cars: () => {
+      const t = vehicle.body.translation();
+      const out = [{ x: t.x, z: t.z }];
+      for (const rc of remotes.values()) if (rc.visible) out.push({ x: rc.position.x, z: rc.position.z });
+      return out;
+    },
+    selfId: () => (net.status === 'on' ? net.selfId : 'me'),
+    onEvent: (e, by) => {
+      const mine = by === (net.status === 'on' ? net.selfId : 'me');
+      if (e === 'free') hud.toast('The bot is out of the mud!', mine ? 'It is coming to you. Keep reeling.' : 'It is coming to the Hauler.', 3000);
+      else if (e === 'hitched') {
+        if (mine) winchCtl.release();
+        hud.toast('Hitched!', mine ? 'Tow it to the green flag.' : 'The Hauler has it on a rope. Help clear the way.', 3600);
+      } else if (e === 'ashore') hud.toast('Safe on the shore', 'The bot is out of the bog.', 3000);
+    },
+  });
   const rescue = new RescueController({
     vehicle: () => vehicle,
     remotes: () => remotes,
@@ -651,10 +691,12 @@ async function boot(): Promise<void> {
     flags: {
       // The Terrace: both ends of the plank hooked, then the plank set down as the ramp against the wall.
       // Dead Signal: coverage out to the lost car, and the Relay's charge next to it.
-      // Mud Bog Rescue: a car stuck, the winch hooked, the car freed by it.
-      'car-stuck': () => mud.stuck,
-      'winch-on': () => winchCtl.ownRunning,
-      'freed-by-winch': () => mud.freedByWinchLatch,
+      // Mud Bog Rescue: the bot found, the winch hooked, the bot dug out with a Relay charge on the way, then towed ashore.
+      'bot-found': () => botCtl.isFound,
+      'bot-hooked': () => botCtl.isHooked,
+      'bot-free': () => botCtl.isFree,
+      'relay-charged': () => botCtl.isCharged,
+      'bot-ashore': () => botCtl.isAshore,
       'far-linked': () => signal.strengthAt(deadSignal.spot.x, deadSignal.spot.z) >= 0.25,
       'reach-dead': () => deadSignal.near(vehicle.body.translation().x, vehicle.body.translation().z) || remoteNearLost(),
       'car-revived': () => deadSignal.isRevived,
@@ -974,6 +1016,7 @@ async function boot(): Promise<void> {
     effects,
     winch: winchCtl,
     mud,
+    bot: botCtl,
     drown,
     deadSignal,
     tools: toolsCtl,
@@ -1074,7 +1117,6 @@ async function boot(): Promise<void> {
     winchCtl.update(performance.now());
     mud.update(frame);
     drown.update(frame);
-    if (!(missions.running && missions.info?.id === 'mudbog')) mud.freedByWinchLatch = false;
     missionPanel.update(missions.view(performance.now()), performance.now(), missions.completedAt);
     hud.rescueText = rescue.text;
     hud.setSignal(signal.enabled ? { strength: signal.strength, quality: signal.quality, lag: signal.lag } : null);
@@ -1105,6 +1147,7 @@ async function boot(): Promise<void> {
     fireworks.update(frame);
     hud.setPrompt(tether.prompt ?? winchCtl.prompt ?? toolsCtl.prompt());
     hud.setStuck(drown.banner ?? mud.banner);
+    botCtl.update(frame);
     deadSignal.update(missions.info?.id === 'deadsignal', missions.info?.id === 'deadsignal' && missions.info.status === 'complete', frame);
     hud.setTeamLinks(signal.team());
     scenarioWorld.sync(missions.info);

@@ -23,6 +23,8 @@ export interface WinchDeps {
   nameOf: (id: string) => string;
   /** Does our own car have power? A drowned Hauler's winch is dead. */
   powered?: () => boolean;
+  /** Mud Bog Rescue: where the stuck bot is, while the mission is running. It can be hooked like a car. */
+  bot?: () => { x: number; z: number } | null;
 }
 
 interface Active {
@@ -63,8 +65,23 @@ export class WinchController {
     }
     const r = this.d.remotes().get(id);
     if (r && r.visible) return { x: r.position.x, y: r.position.y, z: r.position.z };
+    if (id === 'bot') {
+      const b = this.d.bot?.();
+      return b ? { x: b.x, y: 0.5, z: b.z } : null;
+    }
     const s = this.stake(id);
     return s ? { x: s.x, y: 0.5, z: s.z } : null;
+  }
+
+  /** The Hauler whose winch is hooked to the stuck bot, or null. */
+  botWinchBy(): string | null {
+    for (const a of this.active.values()) if (a.target === 'bot') return a.by;
+    return null;
+  }
+
+  /** Let go of our own winch, if it is running (the bot hitched, so reeling is over). */
+  release(): void {
+    if (this.active.has(this.d.selfId())) this.stop();
   }
 
   /** Is this player's winch running, and on what. */
@@ -156,6 +173,8 @@ export class WinchController {
     if (!me) return null;
     const cars: Hookable[] = [];
     for (const [id, r] of this.d.remotes()) if (r.visible) cars.push({ id, x: r.position.x, z: r.position.z });
+    const bot = this.d.bot?.();
+    if (bot) cars.push({ id: 'bot', x: bot.x, z: bot.z });
     const stakes: Hookable[] = this.d.stakes().filter((s) => s.kind === 'stake').map((s) => ({ id: s.id, x: s.x, z: s.z }));
     return chooseTarget(me, cars, stakes);
   }
@@ -201,7 +220,7 @@ export class WinchController {
       this.tmpB.set(tgt.x, tgt.y + (a.target.startsWith('o') ? 0.7 : 0.3), tgt.z);
       a.cable.set(this.tmpA, this.tmpB, !dry);
       if (a.by === me) {
-        if (reelDone(hauler, tgt)) {
+        if (a.target !== 'bot' && reelDone(hauler, tgt)) {
           this.d.toast('Winch done', 'Close enough: it lets go.', 1800);
           this.stop();
         } else if (cableSnapped(hauler, tgt)) {
@@ -231,7 +250,7 @@ export class WinchController {
     if (this.active.has(this.d.selfId())) return 'Z: let go of the winch';
     const t = this.target();
     if (!t) return null;
-    const label = t.kind === 'stake' ? 'the stake' : this.d.nameOf(t.id);
+    const label = t.kind === 'stake' ? 'the stake' : t.id === 'bot' ? 'the bot' : this.d.nameOf(t.id);
     return `Z: winch ${label} (${Math.round(t.distance)} m)`;
   }
 }

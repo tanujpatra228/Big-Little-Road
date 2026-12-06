@@ -40,12 +40,14 @@ Start **Dead Signal**. It turns the radio range on by itself.
 
 ## 5. Mud Bog Rescue and the winch (2 players)
 
-Start **Mud Bog Rescue**. The bog is the brown area west of the house.
+Start **Mud Bog Rescue**. A little yellow bot car is stuck in the mud somewhere new each run, with an amber beam over it.
 
-- One player (not the Hauler) drives into the **middle** of the bog and waits. After a few seconds they should sink and get a **"STUCK IN THE MUD"** banner. Holding W should barely move them. They also send a "tow me" ping.
-- ★ Does sinking feel fair and readable? (The mud does not look different in the middle yet.)
-- The other player presses 2 for the Hauler, parks on firm ground within 25 m, and presses **Z**: it should say "Z: winch <name>" near the stuck car, and hook it. A yellow cable should show. The stuck car is pulled toward the Hauler. The team battery bar should read "1 boosting".
-- The stuck player is freed after a few seconds and dragged out. Both drive to the shore (house side of the bog) to finish.
+- The first stage ticks when either car drives within a few metres of the bot. Do not drive into the deep middle: it will swallow your car too (a stake, E, gives the Hauler something to winch to).
+- The Hauler (key 2) parks on firm ground within 25 m and presses **Z**: it should say "Z: winch the bot". A cable shows, the team battery reads "1 boosting", and the bot rocks slowly toward you.
+- ★ It needs about 14 s of winching, more than one full battery. The battery will run dry: the Relay (key 3) tops it up with **B**. Is the Relay's job obvious?
+- Once it is out it comes to you by itself and hitches ("Hitched!"), the winch lets go, and you tow it to the green flag. The bot trails on a short rope.
+- ★ Does the tow feel good? Does the bot get stuck behind trees or fences?
+- Known limit: someone who joins mid-run will not see the bot's progress.
 - Try without a Hauler: the stuck player should be able to **dig out alone** by holding the throttle (14 s for the Scout).
 - ★ Does the winch pull feel good, or does the car get thrown about? Does the battery run out too fast (a full battery is 10 s of reeling)? The Relay can top it up with B.
 - A stake works as an anchor: drop a stake from the toolbox, then press Z as the Hauler near it to pull yourself to it.

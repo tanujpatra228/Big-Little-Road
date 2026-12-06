@@ -70,31 +70,34 @@ export const MISSIONS: readonly MissionDef[] = [
   {
     id: 'mudbog',
     name: 'Mud Bog Rescue',
-    blurb: 'The middle of the bog is a trap. Get a car stuck in it on purpose, then the Hauler winches it out and hauls it to the shore. The winch spends the team battery.',
+    blurb: 'A little bot car is stuck deep in the mud, somewhere new every run. Find it, winch it out with the Hauler and tow it to the green flag. The winch spends the team battery, and the deep mud will take your car too.',
     minPlayers: 2,
     parSeconds: 300,
     celebrate: 'mud-shore',
     tools: ['stake'],
     stages: [
       {
-        id: 'sink',
-        title: 'Get stuck',
-        objectives: [{ id: 'car-stuck', kind: 'flag', text: 'A car drives into the middle of the mud bog (west of the house) and sinks. Stay put until it is stuck' }],
+        id: 'find',
+        title: 'Find the bot',
+        objectives: [{ id: 'bot-found', kind: 'flag', text: 'Look for its amber beam and drive close to it. Stay out of the deep middle of the mud. Stuck yourself? E drops a stake on firm ground for the Hauler to winch to (Z)' }],
       },
       {
         id: 'hook',
         title: 'Hook the winch',
-        objectives: [{ id: 'winch-on', kind: 'flag', text: 'The Hauler (key 2) parks on firm ground within 25 m and hooks the stuck car (Z). A stake (E to drop, X to pick up) gives it something firm to pull on' }],
+        objectives: [{ id: 'bot-hooked', kind: 'flag', text: 'The Hauler (key 2) parks on firm ground within 25 m and hooks the bot (Z)' }],
       },
       {
         id: 'free',
         title: 'Reel it out',
-        objectives: [{ id: 'freed-by-winch', kind: 'flag', text: 'Keep reeling until the car comes free. The winch drains the team battery, so the Relay (B) may need to top it up' }],
+        objectives: [
+          { id: 'bot-free', kind: 'flag', text: 'Keep reeling until it comes out of the mud. It takes more than one battery' },
+          { id: 'relay-charged', kind: 'flag', text: 'The Relay (key 3) tops the team battery up while the winch is running (B)' },
+        ],
       },
       {
         id: 'shore',
-        title: 'Haul it to the shore',
-        objectives: [{ id: 'reach-shore', kind: 'reach', goal: 'mud-shore', who: 'all', text: 'Both cars on firm ground at the shore, on the house side of the bog' }],
+        title: 'Tow it to the flag',
+        objectives: [{ id: 'bot-ashore', kind: 'flag', text: 'It is on a tow rope now: drive the Hauler to the green flag and park the bot there' }],
       },
     ],
   },

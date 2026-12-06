@@ -822,6 +822,33 @@ describe('the Hauler winch in the room', () => {
   });
 });
 
+describe('the winch and the stuck bot', () => {
+  const crew = (): RoomLogic => {
+    const room = new RoomLogic('ABCD');
+    room.hello('c1', hello('Ada', 'key-aaaaaaaa', 'hauler'), 0);
+    room.hello('c2', hello('Bo', 'key-bbbbbbbb', 'scout'), 0);
+    return room;
+  };
+  const winches = (r: Result, conn: string) => to(r, conn).filter((m): m is Extract<ServerMsg, { type: 'winch' }> => m.type === 'winch');
+
+  it('there is no bot to hook outside Mud Bog Rescue', () => {
+    const room = crew();
+    const r = room.message('c1', { type: 'winch', op: 'start', target: 'bot' }, 1000);
+    expect(winches(r, 'c1')[0]).toMatchObject({ on: false, reason: 'There is no bot to hook.' });
+  });
+
+  it('hooks the bot while the mission runs, and lets go when it is aborted', () => {
+    const room = crew();
+    room.message('c1', { type: 'mission', op: 'start', id: 'mudbog' }, 1000);
+    const on = room.message('c1', { type: 'winch', op: 'start', target: 'bot' }, 2000);
+    expect(winches(on, 'c2')[0]).toMatchObject({ by: 'p1', on: true, target: 'bot' });
+    expect(room.battery.snapshot(2000).boosters).toBe(1);
+    const back = room.message('c1', { type: 'mission', op: 'abort' }, 3000);
+    expect(winches(back, 'c2').some((m) => !m.on && m.by === 'p1')).toBe(true);
+    expect(room.battery.snapshot(3000).boosters).toBe(0);
+  });
+});
+
 describe('the room map', () => {
   const two = (): RoomLogic => {
     const room = new RoomLogic('ABCD');

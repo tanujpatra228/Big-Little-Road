@@ -86,8 +86,8 @@ export const LOST_BAND = { min: 58, max: 90 } as const;
 export const FAR_BAND = { min: 76, max: 90 } as const;
 /** The share of runs that put the lost car in the far band. */
 export const FAR_SHARE = 0.55;
-/** The missions that get a scenario. (Mud Bog Rescue joins when its bot does.) */
-export const SCENARIO_MISSIONS: readonly string[] = ['deadsignal'];
+/** The missions that get a scenario. */
+export const SCENARIO_MISSIONS: readonly string[] = ['deadsignal', 'mudbog'];
 
 const YARD_HALF = 66;
 const hashOf = (s: string): number => {

@@ -104,7 +104,8 @@ describe('Mud Bog Rescue', () => {
 
   it('needs two players and goes stuck, hook, free, shore', () => {
     expect(m.minPlayers).toBe(2);
-    expect(m.stages.map((s) => s.id)).toEqual(['sink', 'hook', 'free', 'shore']);
+    expect(m.stages.map((s) => s.id)).toEqual(['find', 'hook', 'free', 'shore']);
+    expect(m.tools).toEqual(['stake']);
   });
 
   it('the shore is firm ground outside the deep mud, on the house side, inside the yard', () => {
@@ -120,8 +121,8 @@ describe('Mud Bog Rescue', () => {
     expect(d).toBeGreaterThan(20);
   });
 
-  it('the last stage needs every car on the shore', () => {
-    const last = m.stages[3]!.objectives[0]!;
-    expect(last.kind === 'reach' && last.who).toBe('all');
+  it('the stages are driven by the bot flags, and the free stage also wants a Relay charge', () => {
+    expect(m.stages.map((s) => s.objectives.map((o) => o.id))).toEqual([['bot-found'], ['bot-hooked'], ['bot-free', 'relay-charged'], ['bot-ashore']]);
+    expect(m.stages.flatMap((s) => s.objectives).every((o) => o.kind === 'flag')).toBe(true);
   });
 });
