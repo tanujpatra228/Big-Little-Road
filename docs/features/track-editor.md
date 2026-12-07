@@ -28,3 +28,9 @@ An open road gets up to 30 m of straight road laid behind the point where the pe
 ## Tests
 
 The room, link and codec are in `track-sharing.md`. `tests/track-build.test.ts` (19): stickers to surfaces and features, placement refusals, theme limits, parsing of untrusted data, round trip.
+
+## Straight lines, a ruler, and the validated prompt
+
+- **Shift draws straight.** Hold Shift while the pen is down and the road runs as a straight line from where the pen was when Shift went down to the cursor. Let go of Shift and the pen carries on freehand from the end of the line. Press and release Shift as often as you like in one stroke (the pure part is `shared/pen-line.ts`).
+- **A ruler on the green.** Along the top and left edges of the map a tick marks every 10 m, with a number every 50 m (0, 50 m, 100 m ...) and the full width, 560 m, at the end, so you can see how big the area is and how long a straight is.
+- **Validated prompt.** When you finish a lap of your own track in the game, a prompt says **Track validated** (the first time) with your time, that it can now be shared and played with friends, and two buttons: **Back to edit** (the editor with this track) and **Save and exit** (My tracks; the track is saved as you draw). Escape or a click outside closes it to keep driving. On a later lap it says "Lap done" with your best. Tracks from friends show no prompt (`client/ui/validated-prompt.ts`).

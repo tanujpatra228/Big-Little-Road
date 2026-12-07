@@ -9,6 +9,8 @@ A drawn track is driven round on your own. On your own track it is the **test ru
 - The box hides while a race is on in the room.
 - `src/shared/test-run.ts` is the pure part (`TestRun`, `clock`), tested in node. `src/client/ui/test-run-panel.ts` is the box.
 
+- On your own track, finishing also opens the **validated prompt**: a card with your time and two buttons, Back to edit and Save and exit (see `track-editor.md`).
+
 ## What it unlocks
 
 - **Best times** are kept in this browser (`blr-records`, newest sixty), under a short key of the track's code. Change the track in any way and the code changes, so the proof does not carry over: drive it again.

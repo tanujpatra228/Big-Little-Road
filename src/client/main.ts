@@ -32,6 +32,7 @@ import { buildTrackDecor } from './render/track-decor';
 import { trackById } from '../shared/tracks';
 import { racesOn, raceById, registerRace, gridSlot, type RaceDef } from '../shared/races';
 import { TestRun, clock } from '../shared/test-run';
+import { ValidatedPrompt } from './ui/validated-prompt';
 import { TestRunPanel } from './ui/test-run-panel';
 import { raceFromCode } from '../shared/custom-race';
 import { NO_INPUT } from '../shared/driving';
@@ -754,6 +755,8 @@ async function boot(): Promise<void> {
     spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
   };
   const testPanel = new TestRunPanel(restartTrial, editTrack);
+  /** Finishing a lap of your own track validates it: back to the editor, or save and leave for My tracks. */
+  const validated = ownTrack && editTrack ? new ValidatedPrompt(editTrack.go, () => location.assign(`${location.pathname}?editor`)) : null;
   let trackBest: number | null = null; // set once the first car is in
   const stepTestRun = (now: number): void => {
     const key = recordKey();
@@ -762,8 +765,10 @@ async function boot(): Promise<void> {
     const event = raceCtl.active ? null : testRun.update(t.x, t.z, vehicle.speed, now);
     if (event === 'finish') {
       const ms = testRun.finishedMs!;
+      const first = bestTime(key) === null;
       const fresh = saveBest(key, ms);
       trackBest = bestTime(key);
+      validated?.show({ ms, first, best: trackBest ?? ms });
       const car = specs[role].label.split(' (')[0];
       hud.toast(`${ownTrack ? 'Test run' : 'Time trial'} done: ${clock(ms)}`, fresh ? (ownTrack ? 'New best. This track can be shared now.' : builtInTrial ? `A new best for the ${car}.` : 'A new best on this track.') : 'Not your best.', 5000);
       audio.ping('battery', 0.9, 0);

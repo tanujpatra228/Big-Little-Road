@@ -18,6 +18,7 @@ import { featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tra
 import { bestTime, loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
 import { clock } from '../../shared/test-run';
 import { prepareShare, type ShareResult } from '../../shared/track-share';
+import { straightPoints } from '../../shared/pen-line';
 
 /**
  * The track editor (PLAN.md section 0f, step E3): a page where you draw a track with the pen. The stroke is the road;
@@ -32,6 +33,8 @@ type Tool = { kind: 'pen' } | { kind: 'erase' } | { kind: 'surface'; surface: Ro
 const HALF = CUSTOM_MAP_SIZE / 2;
 /** The pen adds a point every time it has moved this far (metres). */
 const PEN_STEP = 3;
+/** The most points one stroke can have. */
+const PEN_MAX = 1900;
 
 const ROAD_COLOUR: Record<RoadSurface, string> = { tarmac: '#3b3e44', dirt: '#8b5a2b', sand: '#e3c46a', regolith: '#8e8e94' };
 const SURFACE_LABEL: Record<RoadSurface, string> = { tarmac: 'Tarmac', dirt: 'Dirt', sand: 'Sand', regolith: 'Regolith' };
@@ -58,6 +61,8 @@ export class TrackEditor {
   private undoStack: Drawing[] = [];
   private tool: Tool = { kind: 'pen' };
   private pen: Array<[number, number]> | null = null;
+  /** While Shift is held: the index of the pen point the straight line runs from, or null. */
+  private anchor: number | null = null;
   private message = '';
   private scale = 1;
   private ox = 0;
@@ -101,7 +106,7 @@ export class TrackEditor {
     title.textContent = 'Draw a track';
     const hint = document.createElement('div');
     hint.className = 'sub';
-    hint.textContent = 'Press and drag to draw the road. Lift the pen near the start to close the loop, or anywhere else for a run to a finish. Drawing again starts over.';
+    hint.textContent = 'Press and drag to draw the road. Hold Shift for a straight line. Lift the pen near the start to close the loop, or anywhere else for a run to a finish. Drawing again starts over.';
 
     this.nameInput.type = 'text';
     this.nameInput.placeholder = 'Name your track';
@@ -371,6 +376,7 @@ export class TrackEditor {
     if (this.tool.kind === 'pen') {
       this.canvas.setPointerCapture(e.pointerId);
       this.pen = [this.inMap(w)];
+      this.anchor = null;
       this.draw();
       return;
     }
@@ -384,8 +390,17 @@ export class TrackEditor {
   private move(e: PointerEvent): void {
     if (!this.pen) return;
     const p = this.inMap(this.world(e));
+    if (e.shiftKey) {
+      // Shift: a straight line from where the pen was when Shift went down to the cursor.
+      this.anchor ??= this.pen.length - 1;
+      this.pen.length = this.anchor + 1;
+      this.pen.push(...straightPoints(this.pen[this.anchor]!, p, PEN_STEP, PEN_MAX - this.pen.length));
+      this.draw();
+      return;
+    }
+    this.anchor = null; // Shift let go: on freehand from the end of the line
     const last = this.pen[this.pen.length - 1]!;
-    if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= PEN_STEP && this.pen.length < 1900) {
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= PEN_STEP && this.pen.length < PEN_MAX) {
       this.pen.push(p);
       this.draw();
     }
@@ -396,6 +411,7 @@ export class TrackEditor {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
     const stroke = this.pen;
     this.pen = null;
+    this.anchor = null;
     if (stroke.length < 2) {
       this.refresh();
       return;
@@ -537,6 +553,7 @@ export class TrackEditor {
       g.lineTo(this.px(HALF), this.py(m));
       g.stroke();
     }
+    this.drawRuler();
     // The wall, a little inside the edge.
     g.strokeStyle = '#ff6b6b55';
     g.setLineDash([6, 6]);
@@ -552,6 +569,53 @@ export class TrackEditor {
       g.textAlign = 'center';
       g.fillText('Draw your road here', w / 2, h / 2);
     }
+  }
+
+  /** A scale along the top and left edges of the ground: a tick every 10 m, a number every 50 m, and the full width at the end. */
+  private drawRuler(): void {
+    const g = this.ctx;
+    const k = this.canvas.width / Math.max(1, this.canvas.clientWidth);
+    const x0 = this.px(-HALF);
+    const y0 = this.py(-HALF);
+    g.save();
+    g.strokeStyle = '#ffffffcc';
+    g.fillStyle = '#ffffffee';
+    g.lineWidth = Math.max(1, k);
+    g.font = `600 ${Math.round(11 * k)}px system-ui, sans-serif`;
+    // The last number is the full width; the 50 m mark beside it would run into it, so it goes without a number.
+    const label = (m: number): string => (m === CUSTOM_MAP_SIZE ? `${m} m` : m % 50 === 0 && CUSTOM_MAP_SIZE - m >= 30 ? (m === 0 ? '0' : `${m} m`) : '');
+    const pill = (text: string, cx: number, cy: number, align: CanvasTextAlign): void => {
+      g.textAlign = align;
+      g.textBaseline = 'middle';
+      const w = g.measureText(text).width;
+      const left = align === 'center' ? cx - w / 2 : cx;
+      g.fillStyle = '#0c1016b3';
+      g.fillRect(left - 3 * k, cy - 7 * k, w + 6 * k, 14 * k);
+      g.fillStyle = '#ffffffee';
+      g.fillText(text, cx, cy);
+    };
+    const ends = [...Array.from({ length: Math.floor(CUSTOM_MAP_SIZE / 10) + 1 }, (_, i) => i * 10), CUSTOM_MAP_SIZE].filter((m, i, a) => a.indexOf(m) === i);
+    g.beginPath();
+    for (const m of ends) {
+      const long = m % 50 === 0 || m === CUSTOM_MAP_SIZE;
+      const len = (long ? 9 : 4) * k;
+      g.moveTo(x0 + m * this.scale, y0);
+      g.lineTo(x0 + m * this.scale, y0 + len);
+      g.moveTo(x0, y0 + m * this.scale);
+      g.lineTo(x0 + len, y0 + m * this.scale);
+    }
+    g.stroke();
+    for (const m of ends) {
+      const text = label(m);
+      if (!text) continue;
+      if (m === 0) {
+        pill('0', x0 + 4 * k, y0 + 17 * k, 'left');
+        continue;
+      }
+      pill(text, x0 + m * this.scale, y0 + 17 * k, m === CUSTOM_MAP_SIZE ? 'right' : 'center');
+      pill(text, x0 + 14 * k, y0 + m * this.scale, 'left');
+    }
+    g.restore();
   }
 
   private line(pts: ReadonlyArray<readonly [number, number]>, colour: string, width: number): void {
