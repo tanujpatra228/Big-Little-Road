@@ -32,8 +32,8 @@ describe('the themes', () => {
     for (const t of Object.values(THEMES)) {
       expect(t.surfaces).toContain(t.base);
       expect(t.width).toBeGreaterThan(10);
-      // Tight enough for a drift hairpin, but the inside edge of the road never folds over.
-      expect(t.minRadius).toBeGreaterThan(t.width / 2 + 4);
+      // Tight bends are allowed: a car can be asked to turn well inside a drift hairpin.
+      expect(t.minRadius).toBeGreaterThan(0);
       expect(t.minRadius).toBeLessThanOrEqual(16);
     }
     expect(THEMES.moon.features).not.toContain('water');
@@ -295,11 +295,33 @@ describe('hairpins', () => {
     for (let a = Math.PI / 2; a <= (3 * Math.PI) / 2 + 0.2; a += 0.08) stroke.push([-L / 2 + Math.cos(a) * r, Math.sin(a) * r]);
     return { ...emptyDrawing(), name: 'Hairpins', stroke };
   };
-  it('a drift hairpin of 16 m is a road; one tighter than the road can turn is not', () => {
+  // A big square whose corners turn on a radius of r.
+  const square = (r: number): Drawing => {
+    const H = 150;
+    const stroke: Array<[number, number]> = [];
+    const corners: Array<[number, number, number]> = [[H - r, -H + r, -Math.PI / 2], [H - r, H - r, 0], [-H + r, H - r, Math.PI / 2], [-H + r, -H + r, Math.PI]];
+    let prev: [number, number] | null = null;
+    for (const [cx, cz, a0] of corners) {
+      for (let a = a0; a <= a0 + Math.PI / 2 + 1e-6; a += 0.1) {
+        const p: [number, number] = [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
+        if (prev) for (let t = 3; t < Math.hypot(p[0] - prev[0], p[1] - prev[1]); t += 3) stroke.push([prev[0] + ((p[0] - prev[0]) * t) / Math.hypot(p[0] - prev[0], p[1] - prev[1]), prev[1] + ((p[1] - prev[1]) * t) / Math.hypot(p[0] - prev[0], p[1] - prev[1])]);
+        stroke.push(p);
+        prev = p;
+      }
+    }
+    stroke.push(stroke[0]!);
+    return { ...emptyDrawing(), name: 'Square', stroke };
+  };
+  it('a drift hairpin of 16 m is a road, and so is a very tight 5 m corner', () => {
     const ok = buildTrack(stadium(16));
     expect(ok.ok).toBe(true);
     if (ok.ok) expect(ok.drawn.minRadius).toBeLessThan(25);
-    const bad = buildTrack(stadium(5));
-    expect(bad.ok).toBe(false);
+    const tight = buildTrack(square(5));
+    expect(tight.ok).toBe(true);
+    if (tight.ok) expect(tight.drawn.minRadius).toBeLessThan(12);
+  });
+
+  it('still refuses a U whose legs are closer than the road is wide', () => {
+    expect(buildTrack(stadium(5)).ok).toBe(false);
   });
 });

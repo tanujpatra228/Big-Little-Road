@@ -52,8 +52,8 @@ export interface ThemeInfo {
 }
 
 export const THEMES: Readonly<Record<Theme, ThemeInfo>> = {
-  field: { label: 'Field', width: 14, base: 'tarmac', surfaces: ['tarmac', 'dirt', 'sand'], features: ['jump', 'mud', 'water'], minRadius: 12 },
-  moon: { label: 'Moon', width: 16, base: 'regolith', surfaces: ['regolith', 'tarmac'], features: ['jump', 'dip'], minRadius: 16 },
+  field: { label: 'Field', width: 14, base: 'tarmac', surfaces: ['tarmac', 'dirt', 'sand'], features: ['jump', 'mud', 'water'], minRadius: 4 },
+  moon: { label: 'Moon', width: 16, base: 'regolith', surfaces: ['regolith', 'tarmac'], features: ['jump', 'dip'], minRadius: 6 },
 };
 
 /** The map the drawing is laid on: its half size, for the bounds of the road. */

@@ -9,7 +9,7 @@ Draw a road with a pen, lay stickers on it, and drive it. Open it with the blue 
 - **Feature stickers.** Jump, mud, water (Field), jump, crater (Moon). Click a straight. A feature is refused with a reason when the road bends there, it is within 40 m of the start, the finish or another feature, 30 m of a crossing, or near another part of the road.
 - **Erase.** The erase tool, or right-click a sticker.
 - **Undo.** Ctrl+Z, 60 steps. **Clear** empties the drawing.
-- **Theme.** Field (width 14 m, tightest bend 12 m) or Moon (width 16 m, 16 m, lunar gravity). Bends that tight are drift hairpins (the cars drift round a 10 to 16 m radius); the floor is the road itself, whose inside edge would fold over below half its width. Switching drops stickers the theme cannot hold.
+- **Theme.** Field (width 14 m, tightest bend 4 m) or Moon (width 16 m, 6 m, lunar gravity). Very tight bends are allowed: the road is everything near its centre line, so a bend tighter than half the road's width just fills in its inside edge. Two legs of road closer than the road is wide are still refused (overlap). Switching drops stickers the theme cannot hold.
 - **Info panel.** Circuit or Sprint, length, tightest bend, crossings, sticker count, and warnings.
 - **Back from driving.** On your own track, the test run box and the Esc menu have **Edit track**, which opens the editor on that track. On someone else's it is **Edit a copy**.
 - **Drive it.** Saves the drawing and loads `?map=custom`. The drawing is one track of your library in `localStorage` (`blr-tracks`, see My tracks in `menus.md`) and is built by `src/shared/track-build.ts`. It is driven in its shared form (see `track-sharing.md`), so you drive the road your friends get.

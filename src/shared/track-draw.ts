@@ -103,10 +103,11 @@ export interface DrawOptions {
 export const DRAW_DEFAULTS = {
   width: 14,
   /**
-   * Hairpins are allowed: a car drifts round a 10 to 16 m radius (shared/drift.ts). The floor is the road itself: the
-   * inside edge folds over below half the width (7 m), so 12 m keeps a clear inside edge.
+   * Hairpins are allowed, even very tight ones: a car drifts round a 10 to 16 m radius (shared/drift.ts) and a slow
+   * one turns tighter still. The road is the set of points near its centre line, so a bend tighter than half the
+   * width just fills in its inside edge. The floor only keeps out scribbles.
    */
-  minRadius: 12,
+  minRadius: 4,
   spacing: 2,
   bounds: 280,
   closeWithin: 25,
@@ -323,7 +324,7 @@ export function compileStroke(stroke: readonly StrokePoint[], options: DrawOptio
   }
   if (!best) return fail('invalid', 'The stroke could not be read.');
   if (worstK > limit * 1.08) {
-    return fail('too-tight', `A bend at ${Math.round(worstS)} m is too tight (a radius of ${(1 / worstK).toFixed(0)} m; the tightest allowed is ${o.minRadius} m, a drift hairpin).`);
+    return fail('too-tight', `A bend at ${Math.round(worstS)} m is too tight (a radius of ${(1 / worstK).toFixed(0)} m; the tightest allowed is ${o.minRadius} m).`);
   }
 
   // 4. Length and bounds.
