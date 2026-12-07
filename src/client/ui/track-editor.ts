@@ -18,7 +18,7 @@ import { featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tra
 import { bestTime, loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
 import { clock } from '../../shared/test-run';
 import { prepareShare, type ShareResult } from '../../shared/track-share';
-import { straightPoints } from '../../shared/pen-line';
+import { keepInside, snapAngle, straightPoints } from '../../shared/pen-line';
 
 /**
  * The track editor (PLAN.md section 0f, step E3): a page where you draw a track with the pen. The stroke is the road;
@@ -106,7 +106,7 @@ export class TrackEditor {
     title.textContent = 'Draw a track';
     const hint = document.createElement('div');
     hint.className = 'sub';
-    hint.textContent = 'Press and drag to draw the road. Hold Shift for a straight line. Lift the pen near the start to close the loop, or anywhere else for a run to a finish. Drawing again starts over.';
+    hint.textContent = 'Press and drag to draw the road. Hold Shift for a straight line (snaps to 15 degrees). Lift the pen near the start to close the loop, or anywhere else for a run to a finish. Drawing again starts over.';
 
     this.nameInput.type = 'text';
     this.nameInput.placeholder = 'Name your track';
@@ -391,10 +391,12 @@ export class TrackEditor {
     if (!this.pen) return;
     const p = this.inMap(this.world(e));
     if (e.shiftKey) {
-      // Shift: a straight line from where the pen was when Shift went down to the cursor.
+      // Shift: a straight line from where the pen was when Shift went down towards the cursor, snapped to 15 degrees.
       this.anchor ??= this.pen.length - 1;
       this.pen.length = this.anchor + 1;
-      this.pen.push(...straightPoints(this.pen[this.anchor]!, p, PEN_STEP, PEN_MAX - this.pen.length));
+      const from = this.pen[this.anchor]!;
+      const end = keepInside(from, snapAngle(from, this.world(e)), HALF - 4); // on a multiple of 15 degrees
+      this.pen.push(...straightPoints(from, end, PEN_STEP, PEN_MAX - this.pen.length));
       this.draw();
       return;
     }
