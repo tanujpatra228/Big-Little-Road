@@ -52,9 +52,9 @@ describe('boulder shapes', () => {
   });
 
   it('are tall walls or low rubble, never a belly-height dome that high-centres a car', () => {
-    for (const b of big) expect(top(b)).toBeGreaterThan(1.1);
+    for (const b of big) expect(top(b)).toBeGreaterThan(1.3);
     for (const b of rubble) expect(top(b)).toBeLessThan(0.3);
-    for (const b of all) expect(top(b) > 0.4 && top(b) < 1.1).toBe(false);
+    for (const b of all) expect(top(b) > 0.4 && top(b) < 1.3).toBe(false);
   });
 });
 

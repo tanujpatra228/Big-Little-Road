@@ -22,7 +22,7 @@ export interface PlankPose {
 }
 
 /** A board wide enough for a car to drive along: the Hauler is about 1.6 wide. */
-export const PLANK = { length: 4, width: 1.9, thickness: 0.12, rope: 0.4 } as const;
+export const PLANK = { length: 4, width: 2.3, thickness: 0.12, rope: 0.4 } as const;
 
 /** Ideal distance between the two hitch points: plank plus a short rope at each end. */
 export const REST_SPACING = PLANK.length + 2 * PLANK.rope;

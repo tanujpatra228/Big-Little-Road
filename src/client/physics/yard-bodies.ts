@@ -12,6 +12,8 @@ import { BALL_R, type SceneryBodies } from '../render/scenery';
 export interface YardBodies extends SceneryBodies {
   /** Put the ball back if it has left the yard. Call once a frame. */
   keep(): void;
+  /** Everything back where it began: the ball at its spot, the plank level and still. */
+  reset(): void;
 }
 
 export function createYardBodies(pw: PhysicsWorld, terrain: Terrain): YardBodies {
@@ -42,16 +44,30 @@ export function createYardBodies(pw: PhysicsWorld, terrain: Terrain): YardBodies
   const ball = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(home.x, home.y, home.z).setLinearDamping(0.25).setAngularDamping(0.5).setCcdEnabled(true));
   world.createCollider(RAPIER.ColliderDesc.ball(BALL_R).setMass(1.4).setRestitution(0.62).setFriction(0.6), ball);
 
+  const plankHome = { x: S.x, y: pivotY, z: S.z };
+  const stop = (b: RAPIER.RigidBody): void => {
+    b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  };
+  const putBall = (): void => {
+    ball.setTranslation(home, true);
+    stop(ball);
+  };
+
   return {
     plank,
     ball,
+    reset() {
+      putBall();
+      plank.setTranslation(plankHome, true);
+      plank.setRotation(yawQ, true);
+      stop(plank);
+    },
     keep() {
       const p = ball.translation();
       const lost = Math.abs(p.x) > 76 || Math.abs(p.z) > 76 || p.y < terrain.heightAt(p.x, p.z) - 3;
       if (!lost) return;
-      ball.setTranslation(home, true);
-      ball.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      ball.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      putBall();
     },
   };
 }

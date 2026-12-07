@@ -218,9 +218,9 @@ describe('hops against obstacles (design rules)', () => {
   const leads = [0.3, 0.8, 1.5, 2.2, 3, 4, 5];
   const anyHop = (role: (typeof CAR_ORDER)[number], h: number, approach: number): boolean => leads.some((l) => attack(role, h, true, l, approach).progress > 30);
 
-  it.each(CAR_ORDER)('%s cannot hop over a 1.1 m tall boulder at any speed or timing', (role) => {
-    expect(attack(role, 1.1, false).progress).toBeLessThan(30);
-    for (const approach of [4, 7, 12]) expect(anyHop(role, 1.1, approach)).toBe(false);
+  it.each(CAR_ORDER)('%s cannot hop over a 1.3 m tall boulder at any speed or timing', (role) => {
+    expect(attack(role, 1.3, false).progress).toBeLessThan(30);
+    for (const approach of [4, 7, 12]) expect(anyHop(role, 1.3, approach)).toBe(false);
   });
 
   it('a hop gets Relay over what it cannot drive over, but not past a boulder', () => {

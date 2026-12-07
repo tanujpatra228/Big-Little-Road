@@ -29,30 +29,39 @@ describe('holding R', () => {
     expect(canRespawn({ racing: false, plankHeld: true })).toBe(false);
   });
 
-  it('fires once after the hold time, and needs a new press to fire again', () => {
+  it('respawns once after the hold time, and needs a new press to fire again', () => {
     const h = new RespawnHold();
     let fires = 0;
-    for (let t = 0; t < RESPAWN_HOLD + 1; t += 0.1) if (h.update(true, 0.1, true)) fires++;
+    for (let t = 0; t < RESPAWN_HOLD + 1; t += 0.1) if (h.update(true, 0.1, true) === 'respawn') fires++;
     expect(fires).toBe(1);
-    h.update(false, 0.1, true);
-    for (let t = 0; t < RESPAWN_HOLD + 0.2; t += 0.1) if (h.update(true, 0.1, true)) fires++;
+    expect(h.update(false, 0.1, true)).toBe('none'); // letting go after a hold is not also a tap
+    for (let t = 0; t < RESPAWN_HOLD + 0.2; t += 0.1) if (h.update(true, 0.1, true) === 'respawn') fires++;
     expect(fires).toBe(2);
   });
 
-  it('is cancelled by letting go, and shows no ring on a short press', () => {
+  it('taps on release, not on press', () => {
     const h = new RespawnHold();
-    expect(h.update(true, RESPAWN_RING_AFTER - 0.05, true)).toBe(false);
+    expect(h.update(true, 0.1, true)).toBe('none');
+    expect(h.update(true, 0.1, true)).toBe('none');
+    expect(h.update(false, 0.1, true)).toBe('tap');
+    expect(h.update(false, 0.1, true)).toBe('none');
+  });
+
+  it('shows no ring on a short press, and a press let go before the hold is a tap', () => {
+    const h = new RespawnHold();
+    expect(h.update(true, RESPAWN_RING_AFTER - 0.05, true)).toBe('none');
     expect(h.progress).toBe(0);
     h.update(true, 0.4, true);
     expect(h.progress).toBeGreaterThan(0.5);
-    expect(h.update(false, 0.1, true)).toBe(false);
+    expect(h.update(false, 0.1, true)).toBe('tap');
     expect(h.progress).toBe(0);
-    expect(h.update(true, 0.5, true)).toBe(false); // starts over
+    expect(h.update(true, 0.5, true)).toBe('none'); // starts over
   });
 
-  it('does nothing while not allowed', () => {
+  it('where a hold is not allowed, a long press is just a tap on release and shows no ring', () => {
     const h = new RespawnHold();
-    expect(h.update(true, 5, false)).toBe(false);
+    expect(h.update(true, 5, false)).toBe('none');
     expect(h.progress).toBe(0);
+    expect(h.update(false, 0.1, false)).toBe('tap');
   });
 });

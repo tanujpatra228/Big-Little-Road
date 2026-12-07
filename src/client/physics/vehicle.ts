@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { WHEELIE_FROM, wheelieBrake } from '../../shared/pitch';
 import { NO_INPUT, approach, clamp, driveCommand, steerAngle, type DriveInput } from '../../shared/driving';
 import type { CarSpec } from '../../shared/cars';
 import { resolveSurface, Surface, SURFACE_PROPS } from '../../shared/surfaces';
@@ -271,6 +272,7 @@ export class Vehicle {
 
     this.ctrl.updateVehicle(dt);
     this.loose = false;
+    if (this.nitro.active) this.keepNoseDown(dt);
 
     // Soft surfaces: speed-proportional drag the wheel model does not give us.
     const v = this.body.linvel();
@@ -378,6 +380,38 @@ export class Vehicle {
     const a = airLevel(this.chassisUp(), w);
     if (a.x === 0 && a.z === 0) return;
     this.body.setAngvel({ x: w.x + a.x * dt, y: w.y, z: w.z + a.z * dt }, true);
+  }
+
+  /**
+   * No nitro wheelies (shared/pitch.ts): at speed, with all four wheels down, the nose-up pitch past a few degrees is
+   * pulled back down. Only while the boost runs, so nothing else about climbing, landing or turning changes.
+   */
+  private keepNoseDown(dt: number): void {
+    const { spec } = this;
+    if (spec.lunar || this.forwardSpeed() < spec.topSpeed * WHEELIE_FROM) return;
+    for (let i = 0; i < WHEELS; i++) if (!this.ctrl.wheelIsInContact(i)) return;
+    const q = this.body.rotation();
+    const fx = 2 * (q.x * q.z + q.w * q.y);
+    const fy = 2 * (q.y * q.z - q.w * q.x);
+    const fz = 1 - 2 * (q.x * q.x + q.y * q.y);
+    const flat = Math.hypot(fx, fz);
+    if (flat < 0.2) return;
+    // The tilt of the ground under the wheels along the car: a ramp or a hill is not a wheelie.
+    let ground = 0;
+    for (let i = 0; i < WHEELS; i++) {
+      const n = this.ctrl.wheelContactNormal(i);
+      if (n) ground = Math.max(ground, Math.atan2(-(n.x * (fx / flat) + n.z * (fz / flat)), n.y));
+    }
+    const pitch = Math.atan2(fy, flat) - ground;
+    // The car's own sideways axis in the world; turning about it by a negative angle lifts the nose.
+    const lx = 1 - 2 * (q.y * q.y + q.z * q.z);
+    const ly = 2 * (q.x * q.y + q.w * q.z);
+    const lz = 2 * (q.x * q.z - q.w * q.y);
+    const w = this.body.angvel();
+    const a = wheelieBrake(pitch, -(w.x * lx + w.y * ly + w.z * lz));
+    if (a === 0) return;
+    const d = -a * dt; // a negative acceleration of the nose-up rate is a positive turn about the sideways axis
+    this.body.setAngvel({ x: w.x + lx * d, y: w.y + ly * d, z: w.z + lz * d }, true);
   }
 
   /** Signed speed along the chassis nose (+z), from the body, not the wheels. */

@@ -17,7 +17,7 @@ import { buildCar } from '../src/client/render/car-builder';
 /** Recorded from the models before the parts were tagged. If these change, a car looks different. */
 const BEFORE: Record<CarRole, { meshes: number; verts: number; min: string; max: string }> = {
   scout: { meshes: 6, verts: 12612, min: '-0.441,-0.242,-1.065', max: '0.441,0.901,0.964' },
-  hauler: { meshes: 7, verts: 18600, min: '-0.555,-0.322,-1.060', max: '0.555,0.838,1.190' },
+  hauler: { meshes: 7, verts: 18600, min: '-0.727,-0.414,-1.410', max: '0.727,1.006,1.540' },
   relay: { meshes: 9, verts: 18108, min: '-0.570,-0.299,-1.016', max: '0.570,1.635,0.940' },
   f1: { meshes: 6, verts: 18432, min: '-0.622,-0.180,-1.357', max: '0.622,0.448,1.321' },
 };

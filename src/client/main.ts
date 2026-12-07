@@ -911,8 +911,6 @@ async function boot(): Promise<void> {
   /** When this player last pressed R to get back on their wheels (the cooldown in shared/reset.ts). */
   let lastResetAt = -Infinity;
   const respawnHold = new RespawnHold();
-  /** This press of R already cost a reset (a repair of a flipped car), so the respawn it grows into is not charged again. */
-  let respawnPaid = false;
   let frozenAt: number | null = null;
   let redraw = true;
   const pause = new PauseMenu({
@@ -1061,30 +1059,29 @@ async function boot(): Promise<void> {
 
     carBar.pollKeys();
     if (params.has('debug') && input.wasPressed('KeyK')) vehicle.debugFlip();
-    if (input.wasPressed('KeyR')) {
-      const now = performance.now();
-      const racing = raceCtl.active && raceCtl.isRacer;
-      const { action, costs } = resetAction({ racing, sinceLast: (now - lastResetAt) / 1000, flipped: vehicle.isFlipped });
-      if (action === 'gate') raceCtl.resetToGate(now); // in a race: back to the last gate, with a time penalty
-      else {
-        vehicle.resetUpright(orbit.active ? orbit.state.yaw : chase.heading); // upright, facing where the camera looks
-        if (costs) {
-          lastResetAt = now;
-          missions.reportReset();
-          respawnPaid = true;
-        }
-      }
-    }
     {
-      // Hold R to go back to the start (never in a race, nor while the plank is held).
-      const allowed = canRespawn({ racing: raceCtl.active && raceCtl.isRacer, plankHeld: tether.plank.state.holders.some(Boolean) });
-      if (respawnHold.update(input.isDown('KeyR'), frame, allowed)) {
+      // R: a tap (press and let go) repairs, or goes back to the last gate in a race; a hold restarts the map.
+      const racing = raceCtl.active && raceCtl.isRacer;
+      const allowed = canRespawn({ racing, plankHeld: tether.plank.state.holders.some(Boolean) });
+      const key = respawnHold.update(input.isDown('KeyR'), frame, allowed);
+      if (key === 'tap') {
+        const now = performance.now();
+        const { action, costs } = resetAction({ racing, sinceLast: (now - lastResetAt) / 1000, flipped: vehicle.isFlipped });
+        if (action === 'gate') raceCtl.resetToGate(now); // in a race: back to the last gate, with a time penalty
+        else {
+          vehicle.resetUpright(orbit.active ? orbit.state.yaw : chase.heading); // upright, facing where the camera looks
+          if (costs) {
+            lastResetAt = now;
+            missions.reportReset();
+          }
+        }
+      } else if (key === 'respawn') {
         spawn(role, SPAWN.x, SPAWN.z, SPAWN_YAW);
-        if (!respawnPaid) missions.reportReset();
+        yardBodies?.reset(); // the football out of the goal, the seesaw level
+        missions.reportReset();
         lastResetAt = performance.now();
-        hud.toast('Back at the start', undefined, 1800);
+        hud.toast('Map restarted', 'Back at the start', 1800);
       }
-      if (!input.isDown('KeyR')) respawnPaid = false;
       hud.setRespawnHold(respawnHold.progress);
     }
 

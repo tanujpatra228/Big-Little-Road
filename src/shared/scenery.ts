@@ -101,7 +101,7 @@ export const FOOT: Readonly<Record<SceneryKind, number>> = {
 export const KIND_SCALE: Readonly<Partial<Record<SceneryKind, number>>> = {
   oak: 2.6, apple: 2.4, pine: 2.6, birch: 2.6,
   bush: 1.6, lamp: 1.3, pathlight: 1.6, slide: 1.3, shed: 1.25, kennel: 1.5,
-  gnome: 1.8, birdbath: 1.6, wheelbarrow: 1.5, trike: 1.5, can: 1.6, reel: 1.5, bucket: 1.6, castle: 1.5,
+  gnome: 1.8, birdbath: 1.6, wheelbarrow: 1.5, trike: 2, can: 1.6, reel: 1.5, bucket: 1.6, castle: 1.5,
 };
 export const scaleOf = (kind: SceneryKind): number => KIND_SCALE[kind] ?? 1;
 

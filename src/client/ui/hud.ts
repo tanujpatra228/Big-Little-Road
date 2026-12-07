@@ -155,7 +155,7 @@ export class Hud {
   setRespawnHold(p: number): void {
     this.holdBox.style.display = p > 0 ? 'block' : 'none';
     if (p > 0) {
-      this.holdBox.replaceChildren('Hold R: back to the start');
+      this.holdBox.replaceChildren('Hold R: restart the map');
       const bar = document.createElement('i');
       bar.style.width = `${Math.round(p * 100)}%`;
       this.holdBox.append(bar);

@@ -29,7 +29,7 @@ export interface Boulder {
 
 /**
  * Two kinds of rock, and nothing in between:
- *  - boulders: tall lumpy walls (top at least 1.1 above ground). Steer around them or get thrown.
+ *  - boulders: tall lumpy walls (top at least 1.3 above ground, past what the Hauler can drive or hop). Steer around them or get thrown.
  *  - rubble: low heaps (top at most 0.3). Drive over them, they jostle you.
  * A mid-height dome (roughly belly height) is what high-centres a car, so those never spawn.
  *
@@ -52,8 +52,8 @@ export function generateBoulders(terrain: Terrain, boulderCount = 24, rubbleCoun
 
   const fits = (x: number, z: number, radius: number, kind: BoulderKind): boolean => {
     for (const o of out) {
-      // Boulders keep a gap wider than the widest car (Hauler, about 1.6). Rubble can sit close.
-      const gap = kind === 'boulder' && o.kind === 'boulder' ? 2.3 : 0.5;
+      // Boulders keep a gap wider than the widest car (Hauler, about 1.85). Rubble can sit close.
+      const gap = kind === 'boulder' && o.kind === 'boulder' ? 2.7 : 0.5;
       if (Math.hypot(o.x - x, o.z - z) < o.radius + radius + gap) return false;
     }
     return true;
@@ -62,7 +62,7 @@ export function generateBoulders(terrain: Terrain, boulderCount = 24, rubbleCoun
   const tumble = (): { rx: number; ry: number; rz: number } => ({ rx: rand() * 3, ry: rand() * 3, rz: rand() * 3 });
 
   const makeBoulder = (x: number, z: number): Boulder => {
-    const R = 0.85 + rand() * 0.65;
+    const R = 1.0 + rand() * 0.65;
     const parts: BoulderPart[] = [{ x, y: terrain.heightAt(x, z) + R * 0.35, z, r: R, ...tumble() }];
     let radius = R;
     const lumps = 2 + Math.floor(rand() * 3); // 2 to 4 satellites
