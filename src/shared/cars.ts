@@ -24,6 +24,8 @@ export interface CarSpec {
   trackHalf: number; // x offset of wheels
   suspensionRest: number;
   suspensionTravel: number;
+  /** Holds the nose down under nitro (see Vehicle.keepNoseDown). For the light cars that rear up; the long, heavy ones never do. */
+  noseGuard?: boolean;
   suspensionStiffness: number;
   suspensionCompression: number;
   suspensionRelaxation: number;
@@ -66,6 +68,7 @@ export const CARS: Record<CarRole, CarSpec> = {
     trackHalf: 0.55,
     suspensionRest: 0.32,
     suspensionTravel: 0.33,
+    noseGuard: true,
     suspensionStiffness: 14,
     suspensionCompression: 2.6,
     suspensionRelaxation: 3.4,
@@ -163,7 +166,8 @@ export const CARS: Record<CarRole, CarSpec> = {
     wheelBaseHalf: 0.68,
     trackHalf: 0.62,
     suspensionRest: 0.42,
-    suspensionTravel: 0.32,
+    suspensionTravel: 0.40,
+    noseGuard: true,
     suspensionStiffness: 12,
     suspensionCompression: 2.4,
     suspensionRelaxation: 3.2,
@@ -209,7 +213,7 @@ export const CARS: Record<CarRole, CarSpec> = {
     wheelBaseHalf: 0.85,
     trackHalf: 0.64,
     suspensionRest: 0.24,
-    suspensionTravel: 0.2,
+    suspensionTravel: 0.24,
     suspensionStiffness: 34,
     suspensionCompression: 4.4,
     suspensionRelaxation: 5.2,

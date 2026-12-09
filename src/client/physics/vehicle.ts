@@ -272,7 +272,7 @@ export class Vehicle {
 
     this.ctrl.updateVehicle(dt);
     this.loose = false;
-    if (this.nitro.active) this.keepNoseDown(dt);
+    if (this.nitro.active && spec.noseGuard) this.keepNoseDown(dt);
 
     // Soft surfaces: speed-proportional drag the wheel model does not give us.
     const v = this.body.linvel();
