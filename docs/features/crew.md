@@ -12,8 +12,9 @@ car you leave stays exactly where you left it, still doing its job.
 - A tip for the mission's two-car step shows a few seconds after it starts.
 - Tutorial: hook one plank end (F), press 2, hook the other end with the Hauler. Then let go with one
   car and drag the plank to the Terrace wall with the other; letting go near the wall leans it there.
-- Dead Signal: park the Relay as a radio link, drop beacons, hop into the Scout to find the lost car,
-  then bring the Relay over to charge it (B).
+- Dead Signal: chain both beacons out toward the red beam (or park the Relay as a link), find the
+  lost car with the Scout, then drive the Relay up to it, staying in signal, and charge it (B).
+  Scripted run: base, beacon, beacon reached a lost car 83 m out with signal 0.38.
 - Mud Bog Rescue: hook the bot with the Hauler (Z), hop into the Relay and charge (B) while the parked
   Hauler keeps reeling, then hop back into the Hauler to tow it to the flag.
 

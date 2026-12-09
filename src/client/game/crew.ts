@@ -43,6 +43,6 @@ export function yawOfPose(p: Pick<PoseState, 'qx' | 'qy' | 'qz' | 'qw'>): number
 /** How to do each mission's two-car step alone, shown when it starts in a crew room. */
 export const CREW_TIPS: Readonly<Record<string, string>> = {
   tutorial: 'Hook one end of the plank (F), press 2 to hop into the Hauler and hook the other. Then let go with one car and drag the plank to the wall with the other.',
-  deadsignal: 'Park the Relay (3) as a radio link and drop beacons (E). Hop into the Scout (1) to find the lost car, then bring the Relay over and charge it (B).',
+  deadsignal: 'Chain both beacons (E) out from the base toward the red beam, or park the Relay (3) as a link. Find the lost car with the Scout (1), then drive the Relay up to it, staying in signal, and charge it (B).',
   mudbog: 'Hook the bot with the Hauler (2, then Z). Hop into the Relay (3) and charge (B) while the parked Hauler reels. Hop back into the Hauler to tow.',
 };
