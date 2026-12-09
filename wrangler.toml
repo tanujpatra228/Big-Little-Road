@@ -11,7 +11,7 @@ run_worker_first = ["/api/*"]
 # Pages on other origins allowed to use the room server: the OpenGame jam build, filled in after its first deploy
 # (exact https://<label>.opengame.gg, comma-separated). Never a wildcard.
 [vars]
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://zr4wbnkn5q3v.opengame.gg"
 
 # One Durable Object per room. SQLite-backed, which is what the free plan supports.
 [[durable_objects.bindings]]
