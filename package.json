@@ -10,6 +10,7 @@
     "test": "vitest run",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
+    "build:jam": "npm run typecheck && VITE_SERVER_ORIGIN=https://big-little-road.tanujpatra228.workers.dev vite build --outDir dist-jam",
     "e2e:net": "node scripts/net-smoke.mjs",
     "e2e:ci": "bash scripts/ci-e2e.sh"
   },

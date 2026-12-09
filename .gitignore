@@ -3,3 +3,5 @@ dist
 .wrangler
 *.log
 scratch
+dist-jam
+.opengame/

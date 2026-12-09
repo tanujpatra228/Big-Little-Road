@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Big Little Road",
+  "tagline": "Tiny RC cars, a giant world, and friends to tow you out of the mud.",
+  "description": "Drive tiny RC cars through a giant backyard, a forest and the Moon. Race, drift, and team up with friends to tow, winch and rescue each other out of mud, water and dead zones.",
+  "genre": "racing-sports",
+  "kind": "game",
+  "build": {
+    "command": "npm run build:jam",
+    "output": "dist-jam"
+  },
+  "controls": "auto",
+  "players": {
+    "mode": "private",
+    "min": 1,
+    "max": 4
+  }
+}

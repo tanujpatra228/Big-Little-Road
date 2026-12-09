@@ -9,6 +9,8 @@ import type { Tools } from '../shared/toolbox';
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  /** Other pages allowed to use the server, comma-separated exact origins (the OpenGame jam build). */
+  ALLOWED_ORIGINS?: string;
 }
 
 interface Attachment {

@@ -339,7 +339,7 @@ export class CoopPanel {
     const copy = el('button', 'Copy link');
     copy.title = 'Copy the invite link';
     copy.addEventListener('click', () => {
-      const link = `${location.origin}/?room=${s.code}`;
+      const link = `${location.origin}${location.pathname}?room=${s.code}`;
       void navigator.clipboard?.writeText(link).then(
         () => (copy.textContent = 'Copied!'),
         () => (copy.textContent = link),

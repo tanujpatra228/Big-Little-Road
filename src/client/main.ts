@@ -1046,7 +1046,9 @@ async function boot(): Promise<void> {
       redraw = false;
       return;
     }
-    const rawDt = (now - last) / 1000;
+    // The loop's timestamp is when the frame began, which can be earlier than a performance.now()
+    // taken during a slow boot: never let time run backwards (it froze physics and faked mud sink).
+    const rawDt = Math.max(0, (now - last) / 1000);
     const frame = Math.min(0.1, rawDt);
     last = now;
     if (showFps && ++fpsFrames > 0 && now - fpsSince >= 500) {

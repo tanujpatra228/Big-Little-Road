@@ -1,4 +1,5 @@
 import type { BatteryInfo } from '../../shared/battery';
+import { apiUrl, wsUrl } from './server';
 import type { MissionInfo } from '../../shared/mission-logic';
 import type { RaceInfo, RaceMode } from '../../shared/race-logic';
 import type { CarRole } from '../../shared/cars';
@@ -104,7 +105,7 @@ export class RoomClient {
 
   /** Ask the server for a fresh room code. */
   async create(): Promise<string> {
-    const res = await fetch('/api/rooms', { method: 'POST' });
+    const res = await fetch(apiUrl('/api/rooms'), { method: 'POST' });
     if (!res.ok) throw new Error(`create failed: ${res.status}`);
     return ((await res.json()) as { code: string }).code;
   }
@@ -133,7 +134,7 @@ export class RoomClient {
 
   private open(): void {
     this.setStatus(this.tries === 0 ? 'connecting' : 'reconnecting');
-    const url = `${location.origin.replace(/^http/, 'ws')}/api/rooms/${this.code}/ws`;
+    const url = wsUrl(`/api/rooms/${this.code}/ws`);
     const ws = new WebSocket(url);
     this.ws = ws;
 
