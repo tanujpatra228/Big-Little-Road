@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BACKYARD, MAPS, mapById } from '../src/shared/maps';
 import { WATER_LEVEL, generateTerrain } from '../src/shared/terrain';
-import { FOOT, sceneryFor, shapesOf, yardKeepOut, type Scenery } from '../src/shared/scenery';
+import { FOOT, isTree, sceneryFor, shapesOf, yardKeepOut, type Scenery } from '../src/shared/scenery';
 import { TrackField, startPath, trackById } from '../src/shared/tracks';
 import { Surface } from '../src/shared/surfaces';
 import { YARD, YARD_PADS, inPool, inSandpit } from '../src/shared/yard-layout';
@@ -99,7 +99,12 @@ describe('scenery on the other maps', () => {
           const n = road.nearest(s.x, s.z, track.width / 2 + 10);
           if (n) expect(n.dist - reach(s), `${s.t} at ${s.x.toFixed(0)},${s.z.toFixed(0)}`).toBeGreaterThan(track.width / 2 + 2);
         }
-        if (!terrain.lunar) expect(sc.items.some((i) => i.kind === 'grandstand')).toBe(true);
+        if (!terrain.lunar && !map.forest) expect(sc.items.some((i) => i.kind === 'grandstand')).toBe(true);
+        // The woods: hundreds of trees, and a grandstand has no place in them.
+        if (map.forest) {
+          expect(sc.items.filter((i) => isTree(i.kind)).length).toBeGreaterThan(250);
+          expect(sc.items.some((i) => i.kind === 'grandstand')).toBe(false);
+        }
       }
     });
   }

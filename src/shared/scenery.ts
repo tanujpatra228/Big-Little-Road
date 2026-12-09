@@ -523,19 +523,22 @@ function backyard(terrain: Terrain): Placer {
 /** Big open maps: groves of trees, a few working buildings. */
 function field(terrain: Terrain, map: MapDef, road: TrackField | null, roadHalf: number): Placer {
   const sp = map.spawn;
-  const keep: Keep[] = [{ x: sp.x, z: sp.z, r: road ? 30 : 32 }];
+  const forest = !!map.forest;
+  const keep: Keep[] = [{ x: sp.x, z: sp.z, r: road ? (forest ? 20 : 30) : 32 }];
+  // The woods close in: trees stand a few metres off the trail, where a field's stay 7 m back.
+  const roadGap = forest ? 3 : 7;
   const clearOfRoad = (x: number, z: number, r: number): boolean => {
     if (!road) return true;
     const n = road.nearest(x, z, roadHalf + r + 30);
-    return !n || n.dist > roadHalf + r + 7;
+    return !n || n.dist > roadHalf + r + roadGap;
   };
   const P = new Placer(terrain, mulberry32(terrain.seed ^ 0x5ce4e), keep, clearOfRoad);
   const rand = P.rand;
   const half = terrain.size / 2 - 12;
   const grassy = (x: number, z: number): boolean => terrain.surfaceAt(x, z) === Surface.Grass && P.level('oak', x, z, 1, 1.6);
 
-  if (road) trackside(P, road, roadHalf, map);
-  else {
+  if (road && !forest) trackside(P, road, roadHalf, map);
+  else if (!road) {
     // Round the paved apron: a barn with hay, floodlights, a windsock, a marquee and tyres. The field has lakes, so
     // each one looks round from where it would like to be for the nearest dry spot.
     const face = (x: number, z: number): number => Math.atan2(sp.x - x, sp.z - z);
@@ -582,21 +585,21 @@ function field(terrain: Terrain, map: MapDef, road: TrackField | null, roadHalf:
     }
   }
   // Groves all over, thicker toward the fence so the middle stays open to drive.
-  const groves = road ? 34 : 26;
+  const groves = forest ? 110 : road ? 34 : 26;
   for (let g = 0; g < groves; g++) {
     for (let tries = 0; tries < 12; tries++) {
       const x = (rand() * 2 - 1) * half;
       const z = (rand() * 2 - 1) * half;
       const fromSpawn = Math.hypot(x - sp.x, z - sp.z);
-      if (fromSpawn < 60) continue;
-      if (Math.max(Math.abs(x), Math.abs(z)) < half * 0.45 && rand() < 0.6) continue;
+      if (fromSpawn < (forest ? 22 : 60)) continue;
+      if (!forest && Math.max(Math.abs(x), Math.abs(z)) < half * 0.45 && rand() < 0.6) continue;
       if (!grassy(x, z)) continue;
-      const kinds: SceneryKind[] = rand() < 0.45 ? ['pine', 'pine', 'birch'] : ['oak', 'oak', 'birch', 'apple'];
-      P.grove({ x, z }, 5 + Math.floor(rand() * 9), 16 + rand() * 12, kinds, grassy);
+      const kinds: SceneryKind[] = forest ? ['pine', 'pine', 'pine', 'oak', 'birch'] : rand() < 0.45 ? ['pine', 'pine', 'birch'] : ['oak', 'oak', 'birch', 'apple'];
+      P.grove({ x, z }, forest ? 7 + Math.floor(rand() * 8) : 5 + Math.floor(rand() * 9), forest ? 14 + rand() * 10 : 16 + rand() * 12, kinds, grassy);
       break;
     }
   }
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < (forest ? 160 : 80); i++) {
     P.scatter(
       'bush',
       5,

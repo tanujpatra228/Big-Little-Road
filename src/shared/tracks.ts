@@ -482,7 +482,39 @@ export const CRATER_RUN: TrackDef = {
   ],
 };
 
-export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT, RALLY_CROSS, CRATER_RUN];
+/**
+ * Forest Trails: a narrow, winding loop of about 1.5 km on packed dirt, 9 m wide, between dense woods. Two creek fords,
+ * a mud clearing and a log jump, with bends that come one after another. See docs/features/forest-trails.md.
+ */
+export const FOREST_TRAILS: TrackDef = {
+  id: 'forest',
+  name: 'Forest Trails',
+  width: 9,
+  start: { x: -110, z: -205 },
+  surface: 'dirt',
+  vertices: [
+    { x: -215, z: -210, r: 35 },
+    { x: 150, z: -215, r: 40 },
+    { x: 225, z: -110, r: 30 },
+    { x: 130, z: -20, r: 30 },
+    { x: 225, z: 70, r: 30 },
+    { x: 195, z: 205, r: 40 },
+    { x: 40, z: 215, r: 30 },
+    { x: -20, z: 110, r: 30 },
+    { x: -105, z: 215, r: 35 },
+    { x: -220, z: 150, r: 35 },
+    { x: -165, z: 20, r: 30 },
+    { x: -235, z: -90, r: 35 },
+  ],
+  features: [
+    { kind: 'water', at: 190, length: 20 },
+    { kind: 'mud', at: 430, length: 24 },
+    { kind: 'jump', at: 640, up: 9, top: 4, down: 11, height: 1.1 },
+    { kind: 'water', at: 930, length: 20 },
+  ],
+};
+
+export const TRACKS: readonly TrackDef[] = [SPEEDWAY, DIRT_CIRCUIT, RALLY_CROSS, CRATER_RUN, FOREST_TRAILS];
 
 /** Tracks added while the game runs (a track someone drew), by id. They never replace a built-in one. */
 const custom = new Map<string, TrackDef>();

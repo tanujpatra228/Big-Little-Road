@@ -1,6 +1,6 @@
 import type { CarRole } from './cars';
 import type { MapId } from './maps';
-import { CRATER_RUN, DIRT_CIRCUIT, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackDef, type TrackPath } from './tracks';
+import { CRATER_RUN, DIRT_CIRCUIT, FOREST_TRAILS, RALLY_CROSS, SPEEDWAY, pitBox, startPath, type PitBox, type TrackDef, type TrackPath } from './tracks';
 
 /**
  * Race courses, as data. A course is a closed loop of gates on a map. Gate 0 is the start and finish
@@ -168,7 +168,21 @@ const CRATER_RACE: RaceDef = {
   pit: pitBox(CRATER_RUN) ?? undefined,
 };
 
-export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE, RALLY_RACE, CRATER_RACE];
+/** Forest Trails: a narrow, winding dirt trail with two fords, a mud clearing and a log jump. */
+const FOREST_PATH = startPath(FOREST_TRAILS, 2);
+const FOREST_START = FOREST_PATH.pts[0]!;
+const FOREST_RACE: RaceDef = {
+  id: 'forest',
+  name: 'Forest Trails',
+  blurb: 'Three laps of a narrow trail through the woods: bend after bend, two fords, a mud clearing and a log jump. It is narrow and twisty, so grip and nerve count for more than top speed: the F1 barely beats a Relay.',
+  map: 'forest',
+  laps: 3,
+  startYaw: Math.atan2(FOREST_START.hx, FOREST_START.hz),
+  lapPar: { scout: 74.7, relay: 82.5, hauler: 122.3, f1: 80.2 },
+  gates: gatesAlong(FOREST_PATH, 50, 11),
+};
+
+export const RACES: readonly RaceDef[] = [PROVING_LOOP, SPEEDWAY_RACE, DIRT_RACE, RALLY_RACE, CRATER_RACE, FOREST_RACE];
 
 /** The id of the race on a drawn track. There is one per track, and it is made from the track (see `customRace`). */
 export const CUSTOM_RACE_ID = 'custom-race';

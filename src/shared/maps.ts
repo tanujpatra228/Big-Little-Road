@@ -8,7 +8,7 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run' | 'custom';
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run' | 'forest' | 'custom';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -37,6 +37,8 @@ export interface MapDef {
   features: MapFeatures;
   /** The Moon: lunar gravity, the rover fleet, a black sky, no air to hear. */
   lunar?: boolean;
+  /** Forest Trails: steeper hills, dense woods close to the road. */
+  forest?: boolean;
   /** The race track laid on this map (an id from tracks.ts), if there is one. */
   track?: string;
 }
@@ -125,6 +127,19 @@ export const CRATER_MAP: MapDef = {
   lunar: true,
 };
 
+export const FOREST_MAP: MapDef = {
+  id: 'forest',
+  name: 'Forest Trails',
+  blurb: 'A narrow dirt trail winding through dense woods: two creek fords, a mud clearing and a log jump. Trees close in on both sides.',
+  size: 560,
+  points: 513,
+  seed: 8675,
+  spawn: { x: -110, z: -205, yaw: Math.PI / 2 },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  track: 'forest',
+  forest: true,
+};
+
 /**
  * The map a drawn track is laid on (the track editor). It is not in `MAPS`, so the map picker never lists it: a room
  * gets onto it by someone sharing a track (the room then holds the track's code), and a player alone gets onto it with
@@ -142,7 +157,7 @@ export const CUSTOM_MAP: MapDef = {
   track: 'custom',
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP, CRATER_MAP];
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP, CRATER_MAP, FOREST_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;

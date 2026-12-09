@@ -158,9 +158,10 @@ const terrainBakedColor = /* glsl */ `
 
 const surfaceUniforms = 'uniform vec3 uGrassA; uniform vec3 uGrassB; uniform vec3 uPatio; uniform vec3 uSand; uniform vec3 uMud; uniform vec3 uRock; uniform vec3 uGravel; uniform vec3 uTarmac; uniform vec3 uDirt; uniform vec3 uRegolith;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec3 vW2;\nvarying vec3 vWP;\n';
 
-const surfaceColours = (): Record<string, { value: THREE.Color }> => {
+const surfaceColours = (forest = false): Record<string, { value: THREE.Color }> => {
   const colour = (hex: number): { value: THREE.Color } => ({ value: new THREE.Color(hex) });
-  return { uGrassA: colour(0x5d9235), uGrassB: colour(0x86b648), uPatio: colour(0xcfc6b2), uSand: colour(0xe9cf8e), uMud: colour(0x5a3b24), uRock: colour(0xa3a39f), uGravel: colour(0xb8ae98), uTarmac: colour(0x3a3c41), uDirt: colour(0x9a6e45), uRegolith: colour(0x8c867d) };
+  // The forest floor: darker, mossier grass under the trees.
+  return { uGrassA: colour(forest ? 0x3b6a2b : 0x5d9235), uGrassB: colour(forest ? 0x5d8a3a : 0x86b648), uPatio: colour(0xcfc6b2), uSand: colour(0xe9cf8e), uMud: colour(0x5a3b24), uRock: colour(0xa3a39f), uGravel: colour(0xb8ae98), uTarmac: colour(0x3a3c41), uDirt: colour(0x9a6e45), uRegolith: colour(0x8c867d) };
 };
 
 /** Whether the terrain colour is baked, and what the bake cost. Read and switched from the F3 panel. */
@@ -174,11 +175,11 @@ export interface TerrainBake {
   metresPerPixel: number;
 }
 
-function makeTerrainMaterial(bake: THREE.Texture | null, half: number): { material: THREE.MeshStandardMaterial; uniforms: { uBakeOn: { value: number } } } {
+function makeTerrainMaterial(bake: THREE.Texture | null, half: number, forest = false): { material: THREE.MeshStandardMaterial; uniforms: { uBakeOn: { value: number } } } {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   const uBakeOn = { value: bake ? 1 : 0 };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, surfaceColours(), { uBake: { value: bake }, uHalf: { value: half }, uBakeOn });
+    Object.assign(shader.uniforms, surfaceColours(forest), { uBake: { value: bake }, uHalf: { value: half }, uBakeOn });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW0;\nattribute vec4 aW1;\nattribute vec3 aW2;\nvarying vec4 vW0;\nvarying vec4 vW1;\nvarying vec3 vW2;\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW0 = aW0; vW1 = aW1; vW2 = aW2; vWP = position;');
@@ -219,7 +220,7 @@ function bakeTerrainColour(renderer: THREE.WebGLRenderer, geo: THREE.BufferGeome
   rt.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const material = new THREE.ShaderMaterial({
     defines: { BAKE: '' },
-    uniforms: surfaceColours(),
+    uniforms: surfaceColours(terrain.forest),
     side: THREE.DoubleSide,
     blending: THREE.NoBlending,
     vertexShader: `attribute vec4 aW0; attribute vec4 aW1; attribute vec3 aW2; varying vec4 vW0; varying vec4 vW1; varying vec3 vW2; varying vec3 vWP;
@@ -322,7 +323,7 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
 
   // Bake the colour once, unless there is no renderer to do it with or it was asked not to (?terrain=live).
   const rt = renderer && bakeOn ? bakeTerrainColour(renderer, geo, terrain) : null;
-  const { material, uniforms } = makeTerrainMaterial(rt ? rt.texture : null, terrain.size / 2);
+  const { material, uniforms } = makeTerrainMaterial(rt ? rt.texture : null, terrain.size / 2, terrain.forest);
   const mesh = new THREE.Mesh(geo, material);
   mesh.receiveShadow = true;
   const px = rt ? rt.width : 0;

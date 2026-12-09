@@ -18,6 +18,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Effects](effects.md): dust, sand, mud, splash and gravel per surface, tyre smoke, tyre marks, hop dust and the nitro trail; scaled by the quality ladder.
 - [The F1 car](f1.md): a fourth car with the highest top speed and acceleration, on key 4; best on tarmac, the first car where drifting is faster than gripping.
 - [Car sizes and the Hauler](car-scale.md): each car has its own size; the Hauler is the biggest and climbs best; no unplanned wheelies on nitro; a bigger trike.
+- [Forest Trails](forest-trails.md): a narrow dirt trail through dense woods with two fords, a mud clearing and a log jump; a three-lap race.
 - [A new yard every run](scenarios.md): the room's seed turns into a fresh yard for each Dead Signal run: ponds with bridges, mud pits, hay bales, and a lost car in a new kind of trouble.
 - [Drowning](drowning.md): under water the electronics are off until the Hauler winches the car out or you hold R to respawn.
 - [The car bar](car-bar.md): a quiet bottom-centre hotbar of car pictures with number keys; drag to reorder, order saved in settings.

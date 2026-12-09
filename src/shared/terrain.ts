@@ -28,6 +28,8 @@ export interface Terrain {
   grassRegion?: { x: number; z: number; r: number };
   /** True for the Moon: no grass, no hedge, a black sky. */
   lunar?: boolean;
+  /** Forest Trails: a darker forest floor. */
+  forest?: boolean;
   /** Gravity on this map, m/s squared. Earth's 9.81 if left out; the Moon is 1.62. */
   gravity?: number;
   /** The edge rises into a fence the physics also holds with an invisible wall, so even a very fast car cannot launch over it. */
@@ -261,8 +263,9 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
       const near = field.nearest(x, z, road + 34); // beyond this the ground no longer cares about the road
       const d = near ? near.dist : 99;
       // Rolling grass beyond the verge, blended out to the flat road.
-      const roll = noise(x * 0.012, z * 0.012, 3) * 3 + noise(x * 0.045, z * 0.045, 2) * 0.6;
-      const away = smooth(road + 4, road + 30, d);
+      // The forest is hillier, and the hills come closer to the trail.
+      const roll = noise(x * 0.012, z * 0.012, 3) * (map.forest ? 5.4 : 3) + noise(x * 0.045, z * 0.045, 2) * (map.forest ? 1.1 : 0.6);
+      const away = smooth(road + 4, road + (map.forest ? 16 : 30), d);
       let h = ROAD_LEVEL + (roll - ROAD_LEVEL) * away;
       // Jumps, mud pits and fords are shaped into the ground along the road.
       let hazard: 'mud' | 'water' | null = null;
@@ -290,7 +293,7 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
     }
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
-  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 60 }, fenced: true };
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], grassRegion: { x: map.spawn.x, z: map.spawn.z, r: 60 }, fenced: true, forest: map.forest };
 }
 
 /** Bilinear height and nearest surface over a regular grid. Shared by every map's terrain. */
