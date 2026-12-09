@@ -178,7 +178,7 @@ export class TitleScreen {
         const label = continueLabel(last, (r) => cars.find((c) => c.role === r)?.name ?? r);
         add(menuButton(`Continue`, label, () => this.go(playQuery(last.map, last)), true));
       }
-      add(menuButton('Play', 'On your own: free drive or a time trial', () => this.show('mode'), !last));
+      add(menuButton('Play', 'On your own: free drive, time trials, or the missions with your crew', () => this.show('mode'), !last));
       add(menuButton('Play with friends', 'Start a room or join one, up to four', () => {
         this.friendsMap = last ?? { map: 'backyard', name: 'The Backyard' };
         this.show('friends');
@@ -278,17 +278,14 @@ export class TitleScreen {
     grid.className = 'mgrid';
     grid.style.gridTemplateColumns = 'repeat(auto-fit,minmax(220px,1fr))';
     for (const m of MODES) {
-      const solo = m.id !== 'missions';
       const c = this.card(m.name, m.line, () => {
         if (m.id === 'missions') {
-          this.friendsMap = { map: 'backyard', name: 'The Backyard' };
-          this.show('friends');
+          this.go(playQuery('backyard', { crew: true, car: this.car === 'f1' ? 'scout' : this.car }));
           return;
         }
         this.mode = m.id;
         this.show('maps');
-      }, [this.tags(solo ? [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : 'Every map'] : ['Needs a friend: opens a room'])], modePicture(m.id, m.name));
-      if (!solo) c.classList.add('dim');
+      }, [this.tags(m.id === 'missions' ? ['3 missions', 'Solo with a crew'] : [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : 'Every map'])], modePicture(m.id, m.name));
       if (m.id === this.mode) c.classList.add('on');
       grid.appendChild(c);
     }

@@ -59,6 +59,8 @@ export interface PlayOptions {
   src?: 'shared';
   /** Open a room on arrival (Play with friends: Create a room). */
   host?: boolean;
+  /** The missions alone, with a crew (a room in this tab). */
+  crew?: boolean;
   mode?: PlayMode;
   car?: CarRole;
 }
@@ -70,6 +72,7 @@ export function playQuery(map: string, o: PlayOptions = {}): string {
   if (o.mode === 'trial') q.set('mode', 'trial');
   if (o.car) q.set('car', o.car);
   if (o.host) q.set('host', '1');
+  if (o.crew) q.set('crew', '1');
   return `?${q.toString()}`;
 }
 

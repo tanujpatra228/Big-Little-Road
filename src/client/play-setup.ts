@@ -17,7 +17,7 @@ export interface ModeInfo {
 export const MODES: readonly ModeInfo[] = [
   { id: 'free', name: 'Free drive', line: 'Drive anywhere. Jumps, mud, the toolbox, no clock.' },
   { id: 'trial', name: 'Time trial', line: 'One lap of a track against the clock and your best time.' },
-  { id: 'missions', name: 'Missions', line: 'The co-op puzzles in the backyard. They need a friend.' },
+  { id: 'missions', name: 'Missions', line: 'The co-op puzzles in the backyard. Alone, you run a crew of three cars and hop between them.' },
 ];
 
 /** The built-in maps a mode can be played on. Time trials need a course; free drive goes anywhere. */

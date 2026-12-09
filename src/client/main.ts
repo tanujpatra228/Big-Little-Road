@@ -69,7 +69,7 @@ import { PlacedObjects } from './render/placed-objects';
 import { ToolTiles } from './ui/tool-tiles';
 import { hasLowRange } from '../shared/gear';
 import { TOOL_KEYS } from '../shared/toolbox';
-import { nextPoseDelay } from '../shared/net/pose';
+import { dequantizePose, nextPoseDelay, quantizePose } from '../shared/net/pose';
 import { ROOM_CODE, type LobbyInfo, type PlayerInfo } from '../shared/net/protocol';
 import { TunePanel } from './ui/tune-panel';
 import { LAST_KEY, parseCar, parseMode, routeOf, type LastPlayed } from './app-route';
@@ -78,6 +78,8 @@ import { TitleScreen } from './ui/title-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PauseMenu } from './ui/pause-menu';
 import { KeyHints } from './ui/key-hints';
+import { LocalRoom } from './net/local-room';
+import { crewRoles, crewSlot, parkedPose, yawOfPose, CREW_NAMES, CREW_TIPS } from './game/crew';
 import { CreateScreen } from './ui/create-screen';
 import { addTrack, copyName } from './game/track-library';
 import { CAM_DISTANCE, applyPageSettings, onSettings, settings as appSettings } from './settings';
@@ -264,9 +266,36 @@ async function boot(): Promise<void> {
     tune?.show(specs[r]);
   };
 
+  /** A new crew room: park the rest of the crew on the patio beside us. */
+  const setupCrew = (): void => {
+    const room = net.localRoom;
+    if (!room || room.crewList().length) return;
+    const me = vehicle.body.translation();
+    crewRoles(role).forEach((r, i) => {
+      const at = crewSlot(me, SPAWN_YAW, i);
+      room.addCrew(CREW_NAMES[r], r, quantizePose(parkedPose(r, at.x, terrain.heightAt(at.x, at.z), at.z, SPAWN_YAW), 0, performance.now()));
+    });
+  };
+  /** With a crew: take the seat of the crew car of this kind, where it is parked. False when there is none. */
+  const hopToRole = (r: CarRole): boolean => {
+    const room = net.localRoom;
+    const c = room?.crewList().find((m) => m.role === r);
+    const f = c ? room!.frameOf(c.id) : null;
+    if (!c || !f) return false;
+    const to = dequantizePose(f);
+    const t = vehicle.body.translation();
+    const q = vehicle.body.rotation();
+    if (!net.hop(c.id, { x: t.x, y: t.y, z: t.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, v: 0, steer: 0 })) return false;
+    spawn(r, to.x, to.z, yawOfPose(to));
+    forcePose = true;
+    hud.toast(`In the ${CREW_NAMES[r]}`, 'Your last car stays parked where you left it. 1, 2, 3 hop between the crew.', 2600);
+    return true;
+  };
+
   /** Change car where you are: same speed, spin and steering, with the transformation animation. */
   const switchCar = (r: CarRole): void => {
     if (r === role) return;
+    if (hopToRole(r)) return; // with a crew, the number keys take you to that crew car
     if (raceCtl.active && raceCtl.isRacer) {
       // A class race is one kind of car; a mixed race allows a change, with a cooldown the room also checks.
       const c = raceCtl.checkSwitch(r, performance.now());
@@ -343,6 +372,7 @@ async function boot(): Promise<void> {
       players,
       lag: net.lagMs,
       signal: signalRule,
+      crew: net.isLocal,
       map: { list: [...MAPS.map((m) => ({ id: m.id, name: m.name })), ...(custom ? [{ id: 'custom', name: map.name }] : [])], current: map.id, ownTrack: !!own?.ok && own.code !== custom?.code, copyable: !!custom && !ownTrack },
       races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })) } : undefined,
       missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })) },
@@ -405,10 +435,22 @@ async function boot(): Promise<void> {
         const slot = Number(id.slice(1));
         const t = vehicle.body.translation();
         if (Math.hypot(t.x - SPAWN.x, t.z - SPAWN.z) < 6) spawn(role, SPAWN.x - Math.cos(SPAWN_YAW) * (slot - 2.5) * 3, SPAWN.z + Math.sin(SPAWN_YAW) * (slot - 2.5) * 3, SPAWN_YAW);
-        const url = new URL(location.href);
-        url.searchParams.set('room', code);
-        url.searchParams.delete('host');
-        history.replaceState(null, '', url);
+        if (!net.isLocal) {
+          const url = new URL(location.href);
+          url.searchParams.set('room', code);
+          url.searchParams.delete('host');
+          history.replaceState(null, '', url);
+        } else setupCrew();
+        refreshPanel();
+      },
+      hop(from, to) {
+        // The crew car we took is us now; the car we left is a parked teammate.
+        remotes.get(to)?.dispose();
+        remotes.delete(to);
+        const left = roster.get(from);
+        const took = roster.get(to);
+        if (took && left) roster.set(to, { ...took, name: left.name });
+        if (left) addRemote({ ...left, name: CREW_NAMES[left.role] });
         refreshPanel();
       },
       join(p) {
@@ -478,6 +520,8 @@ async function boot(): Promise<void> {
       },
       mission(info, event, by, reason) {
         missions.onMessage(info, event, by, reason, performance.now());
+        const tip = net.isLocal && event === 'start' && info ? CREW_TIPS[info.id] : undefined;
+        if (tip) window.setTimeout(() => hud.toast('Alone? You have a crew', tip, 9000), 4600);
         refreshPanel();
       },
       map(id, by, reason, track) {
@@ -566,7 +610,7 @@ async function boot(): Promise<void> {
     hud.toast(`${g.name} reached!`, who);
   };
   const goalFiredAt = new Map<string, number>();
-  const tether = new TetherController({ scene, pw, terrain, net: () => net, vehicle: () => vehicle, role: () => role, remotes: () => remotes, audio });
+  const tether = new TetherController({ scene, pw, terrain, net: () => net, vehicle: () => vehicle, role: () => role, remotes: () => remotes, audio, crew: (id) => !!net.localRoom?.isCrew(id) });
   const signal = new SignalController({ scene, terrain, remotes: () => remotes, role: () => role, selfId: () => (net.status === 'on' ? net.selfId : 'me'), vehicle: () => vehicle, audio, beacons: () => toolsCtl.placed, nameOf: (id) => roster.get(id)?.name ?? 'A teammate' });
   const deadSignal = new DeadSignalController(scene, terrain);
   /** Is a teammate's drawn car right up to the lost car. Each player reports what they can see; any car counts. */
@@ -620,6 +664,8 @@ async function boot(): Promise<void> {
     nameOf: (id) => roster.get(id)?.name ?? 'A teammate',
     powered: () => drown.powered,
     bot: () => (botCtl.carVisible ? botCtl.spot : null),
+    crew: (id) => !!net.localRoom?.isCrew(id),
+    stopCrew: (id) => net.localRoom?.crewAct(id, { type: 'winch', op: 'stop' }),
   });
   const mud: MudController = new MudController({
     enabled: () => map.features.mudTrap,
@@ -671,11 +717,12 @@ async function boot(): Promise<void> {
     },
     selfId: () => (net.status === 'on' ? net.selfId : 'me'),
     onEvent: (e, by) => {
-      const mine = by === (net.status === 'on' ? net.selfId : 'me');
+      // A parked crew Hauler counts as ours: we drive the whole crew.
+      const mine = by === (net.status === 'on' ? net.selfId : 'me') || (!!by && !!net.localRoom?.isCrew(by));
       if (e === 'free') hud.toast('The bot is out of the mud!', mine ? 'It is coming to you. Keep reeling.' : 'It is coming to the Hauler.', 3000);
       else if (e === 'hitched') {
         if (mine) winchCtl.release();
-        hud.toast('Hitched!', mine ? 'Tow it to the green flag.' : 'The Hauler has it on a rope. Help clear the way.', 3600);
+        hud.toast('Hitched!', mine ? (by !== net.selfId ? 'Hop into the Hauler (2) and tow it to the green flag.' : 'Tow it to the green flag.') : 'The Hauler has it on a rope. Help clear the way.', 3600);
       } else if (e === 'ashore') hud.toast('Safe on the shore', 'The bot is out of the bog.', 3000);
     },
   });
@@ -874,6 +921,7 @@ async function boot(): Promise<void> {
       net.leave();
       const url = new URL(location.href);
       url.searchParams.delete('room');
+      url.searchParams.delete('crew'); // leaving the crew: free drive alone
       history.replaceState(null, '', url);
     },
   });
@@ -887,7 +935,8 @@ async function boot(): Promise<void> {
     saveLast(first);
     trackBest = recordKey() ? bestTime(recordKey()!) : null;
   }
-  if (ROOM_CODE.test(joinCode)) net.connect(joinCode);
+  if (params.has('crew')) net.connectLocal(new LocalRoom()); // the missions alone, with a crew: a room in this tab
+  else if (ROOM_CODE.test(joinCode)) net.connect(joinCode);
   else if (params.has('host')) {
     // "Play with friends: Create a room" from the Title. Drop the flag at once so a reload does not make a second room.
     const url = new URL(location.href);

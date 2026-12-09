@@ -1,5 +1,6 @@
 import type { BatteryInfo } from '../../shared/battery';
 import { apiUrl, wsUrl } from './server';
+import { LOCAL_CODE, type LocalRoom } from './local-room';
 import type { MissionInfo } from '../../shared/mission-logic';
 import type { RaceInfo, RaceMode } from '../../shared/race-logic';
 import type { CarRole } from '../../shared/cars';
@@ -30,6 +31,8 @@ export interface RoomHandlers {
   battery(info: BatteryInfo): void;
   join(p: PlayerInfo): void;
   leave(id: string): void;
+  /** Crew room only: the player hopped from one crew car (`from`) into another (`to`). */
+  hop(from: string, to: string): void;
   /** `at` is performance.now() when the frame arrived. */
   pose(id: string, frame: PoseFrame, at: number): void;
   car(id: string, role: CarRole): void;
@@ -71,6 +74,8 @@ export class RoomClient {
   private readonly jitterMs: number;
 
   private ws: WebSocket | null = null;
+  /** A crew room in this tab (solo missions), instead of the server. */
+  private local: LocalRoom | null = null;
   private readonly key = tabKey();
   private wantOpen = false;
   private tries = 0;
@@ -110,6 +115,33 @@ export class RoomClient {
     return ((await res.json()) as { code: string }).code;
   }
 
+  /** Is this a crew room in this tab (solo, no server). */
+  get isLocal(): boolean {
+    return this.local !== null;
+  }
+
+  /** The crew room in this tab, if that is what we are in. */
+  get localRoom(): LocalRoom | null {
+    return this.local;
+  }
+
+  /** Play in a crew room in this tab: the room's rules run here, with parked crew cars as teammates. */
+  connectLocal(room: LocalRoom): void {
+    this.local = room;
+    this.connect(LOCAL_CODE);
+  }
+
+  /** Crew room only: take the seat of crew car `id`, leaving ours parked where it is. Returns false if there is no such car. */
+  hop(id: string, leaveAt: PoseState): boolean {
+    if (!this.local || this.status !== 'on') return false;
+    const from = this.selfId;
+    const to = this.local.hop(id, quantizePose(leaveAt, ++this.seq, performance.now()));
+    if (!to) return false;
+    this.selfId = to;
+    this.h.hop(from, to);
+    return true;
+  }
+
   connect(code: string): void {
     this.wantOpen = true;
     this.code = code;
@@ -122,6 +154,8 @@ export class RoomClient {
     window.clearInterval(this.pingTimer);
     this.ws?.close(1000, 'leaving');
     this.ws = null;
+    this.local?.close();
+    this.local = null;
     this.selfId = '';
     this.setStatus('off');
   }
@@ -134,8 +168,7 @@ export class RoomClient {
 
   private open(): void {
     this.setStatus(this.tries === 0 ? 'connecting' : 'reconnecting');
-    const url = wsUrl(`/api/rooms/${this.code}/ws`);
-    const ws = new WebSocket(url);
+    const ws = this.local ? (this.local.open() as unknown as WebSocket) : new WebSocket(wsUrl(`/api/rooms/${this.code}/ws`));
     this.ws = ws;
 
     ws.onopen = () => {

@@ -20,6 +20,8 @@ export interface PanelState {
   lag?: number;
   /** Radio range (signal web) is on. */
   signal?: boolean;
+  /** A crew room in this tab: the missions alone, with parked crew cars. No code, no link. */
+  crew?: boolean;
   /** The maps on offer and the one this player is on. */
   map?: { list: Array<{ id: string; name: string }>; current: string; /** The player has a drawn track of their own that they could play or put in the room. */ ownTrack?: boolean; /** The map is a drawn track from a link or a room, which can be opened in the editor as a copy. */ copyable?: boolean };
   /** The race courses on this map, for the host's plan. */
@@ -199,7 +201,8 @@ export class CoopPanel {
       return e;
     };
     if (s.status === 'on') {
-      parts.push(span(s.code, 'code'), span(`${s.players.length}/${s.max}`));
+      if (s.crew) parts.push(span('Your crew'));
+      else parts.push(span(s.code, 'code'), span(`${s.players.length}/${s.max}`));
       if (s.lobby?.session === 'lobby') parts.push(span('Lobby'));
       if (s.lobby?.session === 'lobby') {
         const self = s.players.find((p) => p.self);
@@ -348,7 +351,8 @@ export class CoopPanel {
     });
     const leave = el('button', 'Leave', 'ghost');
     leave.addEventListener('click', () => this.actions.leave());
-    head.append(el('div', s.code, 'code'), copy, leave);
+    if (s.crew) head.append(el('div', 'Your crew', 'code'), leave);
+    else head.append(el('div', s.code, 'code'), copy, leave);
     root.append(head);
 
     // Players: the host wears the crown; in the lobby everyone else shows ready or not.

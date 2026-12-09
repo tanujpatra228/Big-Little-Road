@@ -46,4 +46,5 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Ping wheel](ping-wheel.md): hold Q, flick to Go here, Wait, Tow me, Low battery or Look; markers, edge arrows, cooldown, budget.
 - [Cameras](camera.md): the chase camera and the orbit camera (V, drag to look, wheel to zoom).
 - [Switching cars](car-transform.md): momentum carried across a switch, the transformation animation and sound, how to preview it.
+- [Your crew: the missions alone](crew.md): a room in the tab, three cars, 1 2 3 hop between them; the parked car keeps holding, reeling and linking.
 - [The Terrace puzzle](terrace-puzzle.md): the end of the Tutorial, a walled platform reachable only by carrying the plank over as a ramp.

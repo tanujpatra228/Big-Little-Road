@@ -25,6 +25,10 @@ export interface WinchDeps {
   powered?: () => boolean;
   /** Mud Bog Rescue: where the stuck bot is, while the mission is running. It can be hooked like a car. */
   bot?: () => { x: number; z: number } | null;
+  /** Playing with a crew: is this a parked crew car. Nobody drives it, so it cannot be reeled in, and its winch is ours to stop. */
+  crew?: (id: string) => boolean;
+  /** Playing with a crew: stop the winch of the parked crew car `id`. */
+  stopCrew?: (id: string) => void;
 }
 
 interface Active {
@@ -82,6 +86,7 @@ export class WinchController {
   /** Let go of our own winch, if it is running (the bot hitched, so reeling is over). */
   release(): void {
     if (this.active.has(this.d.selfId())) this.stop();
+    for (const a of this.active.values()) if (a.target === 'bot' && this.d.crew?.(a.by)) this.d.stopCrew?.(a.by);
   }
 
   /** Is this player's winch running, and on what. */
@@ -172,7 +177,7 @@ export class WinchController {
     const me = this.where(this.d.selfId());
     if (!me) return null;
     const cars: Hookable[] = [];
-    for (const [id, r] of this.d.remotes()) if (r.visible) cars.push({ id, x: r.position.x, z: r.position.z });
+    for (const [id, r] of this.d.remotes()) if (r.visible && !this.d.crew?.(id)) cars.push({ id, x: r.position.x, z: r.position.z });
     const bot = this.d.bot?.();
     if (bot) cars.push({ id: 'bot', x: bot.x, z: bot.z });
     const stakes: Hookable[] = this.d.stakes().filter((s) => s.kind === 'stake').map((s) => ({ id: s.id, x: s.x, z: s.z }));
@@ -208,6 +213,8 @@ export class WinchController {
       const hauler = this.where(a.by);
       const tgt = this.where(a.target);
       if (!hauler || !tgt) {
+        // A crew car just parked is not drawn until its first pose: its winch is still running.
+        if (this.d.crew?.(a.by) || this.d.crew?.(a.target)) continue;
         // The other end is gone from our view. Only the Hauler lets go, so the room hears it once.
         if (a.by === me) this.stop();
         else this.drop(a);
@@ -219,7 +226,11 @@ export class WinchController {
       this.tmpA.set(hauler.x + Math.sin(yaw) * role, hauler.y + 0.35, hauler.z + Math.cos(yaw) * role);
       this.tmpB.set(tgt.x, tgt.y + (a.target.startsWith('o') ? 0.7 : 0.3), tgt.z);
       a.cable.set(this.tmpA, this.tmpB, !dry);
-      if (a.by === me) {
+      // A parked crew Hauler keeps reeling through a flat battery: it picks up again when the Relay charges it.
+      const crew = a.by !== me && !!this.d.crew?.(a.by);
+      if (crew) {
+        if ((a.target !== 'bot' && reelDone(hauler, tgt)) || cableSnapped(hauler, tgt)) this.d.stopCrew?.(a.by);
+      } else if (a.by === me) {
         if (a.target !== 'bot' && reelDone(hauler, tgt)) {
           this.d.toast('Winch done', 'Close enough: it lets go.', 1800);
           this.stop();

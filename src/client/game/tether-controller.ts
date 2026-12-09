@@ -21,6 +21,8 @@ export interface TetherDeps {
   role: () => CarRole;
   remotes: () => Map<string, RemoteCar>;
   audio: GameAudio;
+  /** Playing with a crew: is this a parked crew car. */
+  crew?: (id: string) => boolean;
 }
 
 /**
@@ -167,7 +169,9 @@ export class TetherController {
       this.prompt = snap
         ? 'F: let go to lean the plank on the wall as a ramp'
         : h0 && h1
-          ? 'F: let go. Drive in convoy and keep the rope slack.'
+          ? this.d.crew?.(h0 === me ? h1 : h0)
+            ? 'F: let go. The other end is on a parked car: let go with one car to drag the plank with the other.'
+            : 'F: let go. Drive in convoy and keep the rope slack.'
           : 'F: let go. A second car can hook the other end.';
     } else {
       const car = this.carOf(me);
