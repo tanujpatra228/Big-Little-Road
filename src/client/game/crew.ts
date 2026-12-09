@@ -1,5 +1,6 @@
 import type { CarRole } from '../../shared/cars';
 import type { PoseState } from '../../shared/net/pose';
+import { REEL_SPEED } from '../../shared/bot';
 
 /**
  * Playing the missions alone, you run a crew: the cars you are not driving wait where you parked
@@ -19,6 +20,20 @@ export function crewRoles(mine: CarRole): CarRole[] {
  * is placed, not simulated, so it must sit where a real one would.
  */
 export const PARK_HEIGHT: Readonly<Record<CarRole, number>> = { scout: 0.564, hauler: 0.956, relay: 0.692, f1: 0.55 };
+
+/** How fast a winch reels in a parked crew car, m/s: about what it does to a driven car on grass. */
+/** As fast as the stuck bot comes in, so a crew car is out of the pond well inside one battery. */
+export const CREW_REEL_SPEED = REEL_SPEED;
+
+/** One step of a winch reeling a parked car toward the Hauler: where it is next, on the ground. */
+export function reelStep(from: { x: number; z: number }, to: { x: number; z: number }, dt: number): { x: number; z: number } {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-6) return { x: from.x, z: from.z };
+  const step = Math.min(d, CREW_REEL_SPEED * dt);
+  return { x: from.x + (dx / d) * step, z: from.z + (dz / d) * step };
+}
 
 /** Spacing between parked crew cars on the patio, metres: wide enough for the Hauler. */
 export const CREW_GAP = 3.6;

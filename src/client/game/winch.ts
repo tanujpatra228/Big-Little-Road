@@ -29,6 +29,8 @@ export interface WinchDeps {
   crew?: (id: string) => boolean;
   /** Playing with a crew: stop the winch of the parked crew car `id`. */
   stopCrew?: (id: string) => void;
+  /** Playing with a crew: reel the parked crew car `id` toward `to` for `dt` seconds (nobody else drives it). */
+  pullCrew?: (id: string, to: { x: number; z: number }, dt: number) => void;
 }
 
 interface Active {
@@ -49,6 +51,7 @@ export class WinchController {
   prompt: string | null = null;
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
+  private lastUpdate: number | null = null;
 
   constructor(private readonly d: WinchDeps) {}
 
@@ -177,7 +180,7 @@ export class WinchController {
     const me = this.where(this.d.selfId());
     if (!me) return null;
     const cars: Hookable[] = [];
-    for (const [id, r] of this.d.remotes()) if (r.visible && !this.d.crew?.(id)) cars.push({ id, x: r.position.x, z: r.position.z });
+    for (const [id, r] of this.d.remotes()) if (r.visible) cars.push({ id, x: r.position.x, z: r.position.z });
     const bot = this.d.bot?.();
     if (bot) cars.push({ id: 'bot', x: bot.x, z: bot.z });
     const stakes: Hookable[] = this.d.stakes().filter((s) => s.kind === 'stake').map((s) => ({ id: s.id, x: s.x, z: s.z }));
@@ -205,6 +208,8 @@ export class WinchController {
 
   /** Once per frame: cables, the Hauler's own stop conditions, and the prompt. */
   update(now: number): void {
+    const dt = this.lastUpdate === null ? 0 : Math.min(0.1, Math.max(0, (now - this.lastUpdate) / 1000));
+    this.lastUpdate = now;
     const me = this.d.selfId();
     const b = this.d.battery();
     const bat = this.online() && b.known ? b.at(now) : null;
@@ -226,6 +231,8 @@ export class WinchController {
       this.tmpA.set(hauler.x + Math.sin(yaw) * role, hauler.y + 0.35, hauler.z + Math.cos(yaw) * role);
       this.tmpB.set(tgt.x, tgt.y + (a.target.startsWith('o') ? 0.7 : 0.3), tgt.z);
       a.cable.set(this.tmpA, this.tmpB, !dry);
+      // A parked crew car on the end of a winch is reeled in here: nobody else drives it.
+      if (!dry && dt > 0 && this.d.crew?.(a.target)) this.d.pullCrew?.(a.target, hauler, dt);
       // A parked crew Hauler keeps reeling through a flat battery: it picks up again when the Relay charges it.
       const crew = a.by !== me && !!this.d.crew?.(a.by);
       if (crew) {

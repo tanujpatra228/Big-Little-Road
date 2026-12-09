@@ -33,9 +33,13 @@ None. A crew room runs entirely in the tab: no requests, no Durable Object, no G
   winch, a radio link) stays with the car, so the parked car keeps holding, reeling and linking.
 - The player's name moves with them; a parked car is labelled by what it is. The host moves too, so
   the Lobby stays in the player's hands.
-- A parked Hauler cannot be reeled in by its own browser, so crew cars are not winch targets, and the
-  player's browser applies a parked Hauler's stop rules (cable too long, reel done, bot hitched). A
-  parked Hauler reels on through a flat battery and picks up again when the Relay charges it.
+- The winch hooks whatever is closest, crew cars included, so a crew car sunk in the pond can be
+  winched out. Nobody drives a parked car, so the player's browser reels it in itself: it slides
+  toward the Hauler at the bot's reel speed (4 m/s), sitting on the ground, and the local room sends
+  its pose at most ten times a second. Every pose a crew car sends goes through one clock, because two
+  poses a few ms apart used to read as a leap and snap the cable.
+- The player's browser applies a parked Hauler's stop rules (cable too long, reel done, bot hitched).
+  A parked Hauler reels on through a flat battery and picks up again when the Relay charges it.
 - `src/client/game/crew.ts`: the small pure parts: which cars make the crew, where they park (in a row
   beside the player), how high a parked car sits, crew tips.
 
@@ -43,4 +47,6 @@ None. A crew room runs entirely in the tab: no requests, no Durable Object, no G
 
 - `tests/crew.test.ts`: crew roles, parking row and heading, a tip per mission; the local room welcomes
   the player as host, crew join ready, a two-player mission starts solo, a hop hands the seat over
-  (names, host, the left car's pose, the new car can winch), a parked Hauler's winch can be stopped.
+  (names, host, the left car's pose, the new car can winch), a parked Hauler's winch can be stopped,
+  a reeled crew car moves at the reel speed without overshooting and never sends two poses at once.
+- `tests/snapshot-buffer.test.ts`: two frames a few ms apart never fling a remote car forward.

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { LocalRoom, LocalSocket } from '../src/client/net/local-room';
-import { CREW_GAP, CREW_TIPS, crewRoles, crewSlot, parkedPose, yawOfPose } from '../src/client/game/crew';
+import { CREW_GAP, CREW_REEL_SPEED, CREW_TIPS, crewRoles, crewSlot, parkedPose, reelStep, yawOfPose } from '../src/client/game/crew';
 import { quantizePose } from '../src/shared/net/pose';
 import { encode, type ServerMsg } from '../src/shared/net/protocol';
 import { MISSIONS } from '../src/shared/missions';
@@ -118,5 +118,23 @@ describe('LocalRoom', () => {
     open = r.room;
     expect(r.room.hop('p9')).toBeNull();
     expect(r.room.selfId).toBe('p1');
+  });
+
+  it('a reeled crew car comes in at the reel speed and never overshoots the Hauler', () => {
+    const a = reelStep({ x: 0, z: 0 }, { x: 0, z: 10 }, 0.5);
+    expect(a.z).toBeCloseTo(CREW_REEL_SPEED * 0.5);
+    expect(reelStep({ x: 0, z: 0 }, { x: 0, z: 0.1 }, 1)).toEqual({ x: 0, z: 0.1 });
+  });
+
+  it('a crew car being reeled in never sends two poses a moment apart', async () => {
+    const r = await room();
+    open = r.room;
+    const id = r.room.addCrew('Scout', 'scout', park(4))!;
+    await flush();
+    r.got.length = 0;
+    for (let i = 0; i < 5; i++) r.room.moveCrew(id, park(4 + i * 0.1));
+    await flush();
+    expect(r.got.filter((m) => m.type === 'pose' && m.id === id).length).toBe(1);
+    expect(r.room.frameOf(id)).toEqual(park(4.4));
   });
 });

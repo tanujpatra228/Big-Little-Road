@@ -125,4 +125,15 @@ describe('edge cases', () => {
     expect(farFuture.x).toBeLessThanOrEqual(last + maxRun + 0.01);
     expect(farFuture.x).toBeGreaterThan(last);
   });
+
+  it('two frames a few ms apart never fling the car forward', () => {
+    const buf = new SnapshotBuffer();
+    const at = (x: number): PoseState => ({ ...truth(0), x, z: 0 });
+    buf.push(1000, at(0), 1000);
+    buf.push(1500, at(0.3), 1500);
+    buf.push(1505, at(0.6), 1505);
+    const s = buf.sample(1505 + RENDER_DELAY_MS + MAX_EXTRAPOLATE_MS)!;
+    // 0.3 m over a 5 ms gap would read as 60 m/s; the span floor keeps the guess to a few metres.
+    expect(s.x).toBeLessThan(0.6 + 0.3 * (MAX_EXTRAPOLATE_MS / 50) + 0.01);
+  });
 });

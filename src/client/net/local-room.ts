@@ -60,6 +60,7 @@ export class LocalRoom {
   private human = 'h0';
   private lastHumanFrame: PoseFrame | null = null;
   private readonly crew = new Map<string, Crew>();
+  private readonly sentAt = new Map<string, number>();
   private nextConn = 1;
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -140,7 +141,7 @@ export class LocalRoom {
     this.human = targetConn;
     this.lastHumanFrame = target.frame;
     // The car left behind says where it is straight away, so it is drawn there at once.
-    if (frame) this.crewSay(oldConn, { type: 'pose', ...frame, t: Math.round(performance.now()) });
+    if (frame) this.sendPose(oldConn, frame, performance.now());
     // The player runs the room from whichever car they drive.
     if (this.logic.host !== targetId) {
       this.logic.host = targetId;
@@ -158,6 +159,17 @@ export class LocalRoom {
   /** A parked crew car does something: the room hears it from that car. */
   crewAct(id: string, msg: ClientMsg): void {
     for (const conn of this.crew.keys()) if (this.idOf(conn) === id) this.crewSay(conn, msg);
+  }
+
+  /** Move a parked crew car (a winch is reeling it in). Tells the room at most ten times a second. */
+  moveCrew(id: string, frame: PoseFrame): void {
+    for (const [conn, c] of this.crew) {
+      if (this.idOf(conn) !== id) continue;
+      c.frame = frame;
+      const now = performance.now();
+      if (now - (this.sentAt.get(conn) ?? -Infinity) < 100) return;
+      this.sendPose(conn, frame, now);
+    }
   }
 
   /** Where a crew car is parked, by player id. */
@@ -187,8 +199,17 @@ export class LocalRoom {
   }
 
   private tickCrew(): void {
-    const t = Math.round(performance.now());
-    for (const [conn, c] of this.crew) if (c.frame) this.crewSay(conn, { type: 'pose', ...c.frame, t });
+    const now = performance.now();
+    for (const [conn, c] of this.crew) {
+      // One clock for every pose a crew car sends: two poses a moment apart would read as a leap.
+      if (!c.frame || now - (this.sentAt.get(conn) ?? -Infinity) < CREW_POSE_MS) continue;
+      this.sendPose(conn, c.frame, now);
+    }
+  }
+
+  private sendPose(conn: string, frame: PoseFrame, now: number): void {
+    this.sentAt.set(conn, now);
+    this.crewSay(conn, { type: 'pose', ...frame, t: Math.round(now) });
   }
 
   private crewSay(conn: string, msg: ClientMsg): void {

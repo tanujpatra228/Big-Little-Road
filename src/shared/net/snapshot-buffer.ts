@@ -4,6 +4,7 @@ import type { PoseState } from './pose';
 export const RENDER_DELAY_MS = 100;
 /** If poses stop arriving, keep gliding along the last velocity for at most this long. */
 export const MAX_EXTRAPOLATE_MS = 250;
+const MIN_SPAN_MS = 50;
 
 interface Snap {
   t: number;
@@ -82,7 +83,8 @@ function extrapolate(snaps: Snap[], t: number): PoseState {
   const prev = snaps[snaps.length - 2];
   if (!prev) return last.s;
   const dt = Math.min(Math.max(0, t - last.t), MAX_EXTRAPOLATE_MS);
-  const span = last.t - prev.t || 1;
+  // Two frames a few ms apart would turn a small step into a huge leap: never read a span shorter than a send.
+  const span = Math.max(last.t - prev.t, MIN_SPAN_MS);
   const k = dt / span;
   return {
     ...last.s,

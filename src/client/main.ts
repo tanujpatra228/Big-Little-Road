@@ -79,7 +79,7 @@ import { LoadingScreen } from './ui/loading-screen';
 import { PauseMenu } from './ui/pause-menu';
 import { KeyHints } from './ui/key-hints';
 import { LocalRoom } from './net/local-room';
-import { crewRoles, crewSlot, parkedPose, yawOfPose, CREW_NAMES, CREW_TIPS } from './game/crew';
+import { crewRoles, crewSlot, parkedPose, reelStep, yawOfPose, CREW_NAMES, CREW_TIPS } from './game/crew';
 import { CreateScreen } from './ui/create-screen';
 import { addTrack, copyName } from './game/track-library';
 import { CAM_DISTANCE, applyPageSettings, onSettings, settings as appSettings } from './settings';
@@ -666,6 +666,16 @@ async function boot(): Promise<void> {
     bot: () => (botCtl.carVisible ? botCtl.spot : null),
     crew: (id) => !!net.localRoom?.isCrew(id),
     stopCrew: (id) => net.localRoom?.crewAct(id, { type: 'winch', op: 'stop' }),
+    pullCrew: (id, to, dt) => {
+      const room = net.localRoom;
+      const f = room?.frameOf(id);
+      if (!room || !f) return;
+      const p = dequantizePose(f);
+      const at = reelStep(p, to, dt);
+      // Dragged along the ground, upright on its wheels, out of a pond or the mud.
+      const r = roster.get(id)?.role ?? 'scout';
+      room.moveCrew(id, quantizePose({ ...parkedPose(r, at.x, terrain.heightAt(at.x, at.z), at.z, yawOfPose(p)) }, 0, performance.now()));
+    },
   });
   const mud: MudController = new MudController({
     enabled: () => map.features.mudTrap,
