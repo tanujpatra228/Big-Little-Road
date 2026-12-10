@@ -296,3 +296,25 @@ export function serializeDrawing(d: Drawing): string {
 
 /** A new, empty drawing. */
 export const emptyDrawing = (theme: Theme = 'field'): Drawing => ({ v: 1, name: '', theme, stroke: [], stickers: [] });
+
+/** Putting the pen down this close to the end of an open road draws the road on from there, metres. */
+export const EXTEND_REACH = 14;
+
+/**
+ * The drawing with `add` drawn on from the end of its open road, or null if the road is not an open one or `add` does
+ * not start at its end. The stickers stay where they are on the road. If the new stretch closes the road into a circuit,
+ * the lead-in goes, so they move back by its length; any that would then be before the road starts are dropped.
+ */
+export function extendDrawing(doc: Drawing, add: ReadonlyArray<readonly [number, number]>): { doc: Drawing; dropped: number } | null {
+  if (add.length < 2 || doc.stroke.length < 2) return null;
+  const before = buildTrack(doc);
+  if (!before.ok || before.drawn.closed) return null;
+  const end = doc.stroke[doc.stroke.length - 1]!;
+  if (Math.hypot(add[0]![0] - end[0], add[0]![1] - end[1]) > EXTEND_REACH) return null;
+  const stroke: Array<[number, number]> = [...doc.stroke.map(([x, z]) => [x, z] as [number, number]), ...add.map(([x, z]) => [x, z] as [number, number])].slice(0, MAX_STROKE_POINTS);
+  const next: Drawing = { ...doc, stroke };
+  const after = buildTrack(next);
+  const shift = after.ok ? (after.drawn.runup ?? 0) - (before.drawn.runup ?? 0) : 0;
+  const stickers = doc.stickers.map((s) => ({ ...s, at: s.at + shift })).filter((s) => s.at >= 0);
+  return { doc: { ...next, stickers }, dropped: doc.stickers.length - stickers.length };
+}
