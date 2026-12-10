@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CUSTOM_MAP_SIZE, MAX_STICKERS, THEMES, buildTrack, emptyDrawing, featureFor, parseDrawing, placementProblem, serializeDrawing, type Drawing, type FeatureMark } from '../src/shared/track-build';
-import { registerTrack, roadSurfaceAt, startPath, unregisterTrack } from '../src/shared/tracks';
-import { SPEEDWAY_MAP, MOON_MAP, type MapDef } from '../src/shared/maps';
+import { CUSTOM_MAP_SIZE, MAX_STICKERS, RAMP_STICKERS, THEMES, buildTrack, emptyDrawing, featureFor, parseDrawing, placementProblem, serializeDrawing, type Drawing, type FeatureMark } from '../src/shared/track-build';
+import { featureHeight, featureLength, registerTrack, roadSurfaceAt, startPath, unregisterTrack } from '../src/shared/tracks';
+import { CUSTOM_MAP as CUSTOM_MAP_DEF, SPEEDWAY_MAP, MOON_MAP, type MapDef } from '../src/shared/maps';
 import { generateTerrain } from '../src/shared/terrain';
 import { Surface, SURFACE_NAMES } from '../src/shared/surfaces';
 import { WATER_LEVEL } from '../src/shared/terrain';
@@ -46,6 +46,59 @@ describe('the themes', () => {
     const field = featureFor('field', 'jump', 100);
     expect(moon.kind === 'jump' && field.kind === 'jump' && moon.height < field.height).toBe(true);
     expect(featureFor('moon', 'dip', 0).kind).toBe('dip');
+  });
+
+  it('both themes have the jumps and ramps; only the field has the water gap', () => {
+    for (const r of RAMP_STICKERS) expect(THEMES.field.features).toContain(r);
+    for (const r of RAMP_STICKERS.filter((x) => x !== 'gap')) expect(THEMES.moon.features).toContain(r);
+    expect(THEMES.moon.features).not.toContain('gap');
+  });
+});
+
+describe('jumps and ramps', () => {
+  /** A long straight: room for any one feature. */
+  const straight = (): Array<[number, number]> => Array.from({ length: 160 }, (_, i) => [-240 + i * 3, 0] as [number, number]);
+
+  it('every sticker of each theme builds on a straight, with the shape the theme gives it', () => {
+    for (const theme of ['field', 'moon'] as const) {
+      for (const feature of THEMES[theme].features) {
+        const r = must(buildTrack(doc({ theme, stroke: straight(), stickers: [{ kind: 'feature', feature, at: 120 }] })));
+        expect(r.warnings, `${theme} ${feature}`).toEqual([]);
+        expect(r.track.features).toEqual([featureFor(theme, feature, 120)]);
+      }
+    }
+  });
+
+  it('the shapes are cut into the road: the ground follows the profile', () => {
+    for (const feature of ['mega', 'kicker', 'stepup', 'double', 'whoops'] as const) {
+      const id = `ramp-shape-${feature}`;
+      const r = must(buildTrack(doc({ stroke: straight(), stickers: [{ kind: 'feature', feature, at: 120 }] }), id));
+      registerTrack(r.track);
+      try {
+        const map: MapDef = { ...CUSTOM_MAP_DEF, track: id };
+        const terrain = generateTerrain(map.seed, map);
+        const path = startPath(r.track, 2);
+        const f = r.track.features![0]!;
+        for (let u = 0; u < featureLength(f); u += 1.3) {
+          const p = path.pts[Math.round((f.at + u) / 2)]!;
+          // The grid is about a metre, so the ground is within what the profile is a metre either side, give or take.
+          const near = [-1, -0.5, 0, 0.5, 1].map((d) => 0.2 + featureHeight(f, Math.min(featureLength(f), Math.max(0, u + d))));
+          const h = terrain.heightAt(p.x, p.z);
+          expect(h, `${feature} at ${u.toFixed(1)}`).toBeGreaterThan(Math.min(...near) - 0.15);
+          expect(h, `${feature} at ${u.toFixed(1)}`).toBeLessThan(Math.max(...near) + 0.15);
+        }
+      } finally {
+        unregisterTrack(id);
+      }
+    }
+  });
+
+  it('two ramps can sit 20 m apart, a ramp and a pit need 40 m', () => {
+    const s = straight();
+    const r = must(buildTrack(doc({ stroke: s, stickers: [{ kind: 'feature', feature: 'jump', at: 100 }, { kind: 'feature', feature: 'kicker', at: 100 + 27 + 22 }] })));
+    expect(r.warnings).toEqual([]);
+    const pit = must(buildTrack(doc({ stroke: s, stickers: [{ kind: 'feature', feature: 'jump', at: 100 }, { kind: 'feature', feature: 'mud', at: 100 + 27 + 22 }] })));
+    expect(pit.warnings.length).toBe(1);
   });
 });
 

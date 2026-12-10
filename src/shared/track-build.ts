@@ -13,7 +13,13 @@ import { compileStroke, DRAW_DEFAULTS, type DrawFailure, type DrawnPoint, type D
 import { FEATURE_REACH, featureLength, type RoadSurface, type TrackDef, type TrackFeature } from './tracks';
 
 export type Theme = 'field' | 'moon';
-export type FeatureSticker = 'jump' | 'mud' | 'water' | 'dip';
+/**
+ * The jumps and ramps, from small to huge, then the hazards. `jump` is the small table jump every drawing had before
+ * the others came; the order of this list is not the share code's (that has its own, append-only list).
+ */
+export const RAMP_STICKERS = ['jump', 'table', 'mega', 'kicker', 'launch', 'stepup', 'double', 'whoops', 'gap'] as const;
+export type RampSticker = (typeof RAMP_STICKERS)[number];
+export type FeatureSticker = RampSticker | 'mud' | 'water' | 'dip';
 
 export interface SurfaceMark {
   kind: 'surface';
@@ -52,8 +58,9 @@ export interface ThemeInfo {
 }
 
 export const THEMES: Readonly<Record<Theme, ThemeInfo>> = {
-  field: { label: 'Field', width: 14, base: 'tarmac', surfaces: ['tarmac', 'dirt', 'sand'], features: ['jump', 'mud', 'water'], minRadius: 4 },
-  moon: { label: 'Moon', width: 16, base: 'regolith', surfaces: ['regolith', 'tarmac'], features: ['jump', 'dip'], minRadius: 6 },
+  field: { label: 'Field', width: 14, base: 'tarmac', surfaces: ['tarmac', 'dirt', 'sand'], features: [...RAMP_STICKERS, 'mud', 'water'], minRadius: 4 },
+  // No water on the Moon, so no water gap.
+  moon: { label: 'Moon', width: 16, base: 'regolith', surfaces: ['regolith', 'tarmac'], features: [...RAMP_STICKERS.filter((r) => r !== 'gap'), 'dip'], minRadius: 6 },
 };
 
 /** The map the drawing is laid on: its half size, for the bounds of the road. */
@@ -64,19 +71,51 @@ export const MAX_STROKE_POINTS = 2000;
 export const NAME_MAX = 40;
 export const SURFACE_LENGTH = { min: 30, max: 400, default: 100 } as const;
 
-/** The size of each feature, made for the theme (the Moon's jumps are low, because a jump flies six times as far there). */
+type Shape<F> = F extends TrackFeature ? Omit<F, 'at'> : never;
+
+/**
+ * The shape of each feature, made for the theme. The Moon's ramps are about half as high, because a car flies six
+ * times as far there; its double has a far longer gap for the same reason. Every ramp here is landed upright by
+ * every car at a slow, a normal and a fast approach (tests/ramps.test.ts).
+ */
+const SHAPES: Readonly<Record<Theme, Partial<Record<FeatureSticker, Shape<TrackFeature>>>>> = {
+  field: {
+    jump: { kind: 'jump', up: 10, top: 5, down: 12, height: 1.0 },
+    table: { kind: 'jump', up: 14, top: 8, down: 16, height: 1.8 },
+    mega: { kind: 'jump', up: 20, top: 12, down: 24, height: 3.0 },
+    kicker: { kind: 'jump', up: 6, top: 0.8, down: 4, height: 1.1 },
+    launch: { kind: 'jump', up: 16, top: 0.8, down: 3, height: 2.4 },
+    stepup: { kind: 'jump', up: 8, top: 30, down: 18, height: 1.6 },
+    double: { kind: 'double', up: 9, height: 1.4, gap: 10, face: 4.5, down: 14 },
+    whoops: { kind: 'whoops', count: 7, pitch: 6, height: 0.55 },
+    gap: { kind: 'gap', up: 12, height: 1.6, pit: 18, bank: 10, lane: 6 },
+    mud: { kind: 'mud', length: 26 },
+    water: { kind: 'water', length: 22 },
+    dip: { kind: 'dip', length: 70, depth: 1.8 },
+  },
+  moon: {
+    jump: { kind: 'jump', up: 12, top: 6, down: 14, height: 0.55 },
+    table: { kind: 'jump', up: 16, top: 8, down: 18, height: 0.9 },
+    mega: { kind: 'jump', up: 26, top: 16, down: 46, height: 1.4 },
+    kicker: { kind: 'jump', up: 6, top: 0.6, down: 2.5, height: 0.55 },
+    launch: { kind: 'jump', up: 18, top: 0.8, down: 3.5, height: 1.2 },
+    stepup: { kind: 'jump', up: 12, top: 34, down: 22, height: 0.6 },
+    double: { kind: 'double', up: 14, height: 0.6, gap: 20, face: 6, down: 22 },
+    whoops: { kind: 'whoops', count: 6, pitch: 11, height: 0.3 },
+    dip: { kind: 'dip', length: 100, depth: 1.3 },
+  },
+};
+
+/** The feature a sticker puts in the road at `at`, made for the theme. */
 export function featureFor(theme: Theme, feature: FeatureSticker, at: number): TrackFeature {
-  switch (feature) {
-    case 'jump':
-      return theme === 'moon' ? { kind: 'jump', at, up: 12, top: 6, down: 14, height: 0.55 } : { kind: 'jump', at, up: 10, top: 5, down: 12, height: 1.0 };
-    case 'mud':
-      return { kind: 'mud', at, length: 26 };
-    case 'water':
-      return { kind: 'water', at, length: 22 };
-    case 'dip':
-      return theme === 'moon' ? { kind: 'dip', at, length: 100, depth: 1.3 } : { kind: 'dip', at, length: 70, depth: 1.8 };
-  }
+  const shape = SHAPES[theme][feature] ?? SHAPES.field[feature]!;
+  return { ...shape, at } as TrackFeature;
 }
+
+const isRampSticker = (f: FeatureSticker): boolean => (RAMP_STICKERS as readonly string[]).includes(f) && f !== 'gap';
+/** Clear road between two features, metres. Two ramps may sit closer, for a run of jumps. */
+const FEATURE_SPACING = 40;
+const RAMP_SPACING = 20;
 
 /** Why a feature cannot go at this place on the road, or null if it can. Features need a straight, clear stretch of their own. */
 export function placementProblem(track: DrawnTrack, theme: Theme, others: readonly FeatureMark[], mark: FeatureMark): string | null {
@@ -91,7 +130,8 @@ export function placementProblem(track: DrawnTrack, theme: Theme, others: readon
   for (const o of others) {
     if (o === mark) continue;
     const of = featureFor(theme, o.feature, o.at);
-    if (mark.at < o.at + featureLength(of) + 40 && o.at < mark.at + len + 40) return 'Too close to another feature.';
+    const room = isRampSticker(mark.feature) && isRampSticker(o.feature) ? RAMP_SPACING : FEATURE_SPACING;
+    if (mark.at < o.at + featureLength(of) + room && o.at < mark.at + len + room) return 'Too close to another feature.';
   }
   for (const c of track.crossings) {
     for (const s of [c.s1, c.s2]) if (s > mark.at - 30 && s < mark.at + len + 30) return 'Too close to a crossing.';

@@ -8,14 +8,15 @@
  *
  * Pure numbers and strings: tested in node, and the same on every client and in the room.
  */
-import { buildTrack, parseDrawing, type BuildResult, type Drawing, type Sticker, type Theme } from './track-build';
+import { buildTrack, parseDrawing, type BuildResult, type Drawing, type FeatureSticker, type Sticker, type Theme } from './track-build';
 import type { RoadSurface } from './tracks';
 
 /** The longest code the room or a link will carry. */
 export const MAX_CODE = 2800;
 const VERSION = 1;
 const SURFACES: readonly RoadSurface[] = ['regolith', 'tarmac', 'dirt', 'sand'];
-const FEATURES = ['jump', 'mud', 'water', 'dip'] as const;
+/** Append only: a feature's number in the code is its place here, so old links keep working. */
+const FEATURES = ['jump', 'mud', 'water', 'dip', 'table', 'mega', 'kicker', 'launch', 'stepup', 'whoops', 'double', 'gap'] as const satisfies readonly FeatureSticker[];
 /** Stroke points are kept to this grid (metres): fine enough that a bend keeps its radius. */
 const UNIT = 0.5;
 /** How coarse the thinning may get, tried in turn until the code fits and the road still builds. */
@@ -183,7 +184,7 @@ export function decodeDrawing(code: unknown): Drawing | null {
       const kind = r.byte();
       const at = r.varint() * UNIT;
       if (kind < 4) stickers.push({ kind: 'surface', surface: SURFACES[kind]!, at, length: r.varint() });
-      else if (kind < 8) stickers.push({ kind: 'feature', feature: FEATURES[kind - 4]!, at });
+      else if (kind < 4 + FEATURES.length) stickers.push({ kind: 'feature', feature: FEATURES[kind - 4]!, at });
       else return null;
     }
     if (!r.done) return null;

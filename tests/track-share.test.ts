@@ -141,3 +141,25 @@ describe('preparing a drawing to share', () => {
     if (!r.ok) expect(r.message.length).toBeGreaterThan(5);
   });
 });
+
+describe('jumps and ramps in a shared code', () => {
+  const raw = (bytes: number[]): string => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  it('the four first features keep their numbers, so links made before the new ramps still open', () => {
+    // version 1, field, no name, a two-point stroke (0,0) to (30,0), one sticker: feature 5 (mud) at 20 m.
+    const d = decodeDrawing(raw([1, 0, 0, 2, 0, 0, 120, 0, 1, 5, 40]))!;
+    expect(d.stickers).toEqual([{ kind: 'feature', feature: 'mud', at: 20 }]);
+    const dip = decodeDrawing(raw([1, 1, 0, 2, 0, 0, 120, 0, 1, 7, 40]))!;
+    expect(dip.stickers).toEqual([{ kind: 'feature', feature: 'dip', at: 20 }]);
+  });
+
+  it('every new ramp goes through a code and comes back as the same sticker', () => {
+    for (const feature of ['table', 'mega', 'kicker', 'launch', 'stepup', 'whoops', 'double', 'gap'] as const) {
+      const d = doc({ stickers: [{ kind: 'feature', feature, at: 40 }] });
+      expect(decodeDrawing(encodeDrawing(d))!.stickers, feature).toEqual([{ kind: 'feature', feature, at: 40 }]);
+    }
+  });
+
+  it('a code with a feature number past the list is not a drawing', () => {
+    expect(decodeDrawing(raw([1, 0, 0, 2, 0, 0, 120, 0, 1, 4 + 40, 40]))).toBeNull();
+  });
+});

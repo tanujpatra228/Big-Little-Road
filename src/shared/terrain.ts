@@ -3,7 +3,7 @@ import { mulberry32 } from './rng';
 import { LUNAR_GRAVITY } from './lunar-cars';
 import { Surface } from './surfaces';
 import type { MapDef } from './maps';
-import { FEATURE_REACH, TrackField, type RoadSurface, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
+import { FEATURE_REACH, TrackField, isRamp, type RoadSurface, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
 import { YARD_PADS, inPool, inSandpit } from './yard-layout';
 import { arenaGround } from './arena';
 
@@ -182,7 +182,7 @@ function generateMoon(seed: number, map: MapDef): Terrain {
             if (lat > reach) continue;
             const u = near.s - f.at;
             if (u < 0 || u > featureLength(f)) continue;
-            const taper = 1 - smooth(f.kind === 'jump' ? road + 1 : reach - 5, reach, lat);
+            const taper = 1 - smooth(isRamp(f) ? road + 1 : reach - 5, reach, lat);
             h += featureHeight(f, u, lat) * taper;
           }
         }
@@ -300,7 +300,7 @@ function generateTrackMap(seed: number, map: MapDef): Terrain {
           if (lat > reach) continue;
           const u = near.s - f.at;
           if (u < 0 || u > featureLength(f)) continue;
-          const taper = 1 - smooth(f.kind === 'jump' ? road + 1 : reach - 5, reach, lat);
+          const taper = 1 - smooth(isRamp(f) ? road + 1 : reach - 5, reach, lat);
           const dh = featureHeight(f, u, lat) * taper;
           h += dh;
           if (f.kind === 'mud' && dh < -0.3) hazard = 'mud';

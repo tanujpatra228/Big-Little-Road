@@ -33,7 +33,15 @@ export type TrackFeature =
    */
   | { kind: 'gap'; at: number; up: number; height: number; pit: number; bank: number; lane: number }
   /** A crater the road runs through: a smooth bowl in the road, `depth` metres down in the middle, with no water and no mud in it. */
-  | { kind: 'dip'; at: number; length: number; depth: number };
+  | { kind: 'dip'; at: number; length: number; depth: number }
+  /** Whoops: `count` rollers `pitch` metres apart, `height` high. Taken slow they rock the car; taken fast it skims their tops. */
+  | { kind: 'whoops'; at: number; count: number; pitch: number; height: number }
+  /**
+   * A double: a take-off ramp rises `height` over `up` metres to a lip and drops back to the road, then `gap` metres of
+   * flat road, then a landing ramp: a short face up over `face` metres, back to `height`, and a long slope down over
+   * `down`. A car fast enough lands on the slope; a slow one lands in the gap and climbs the face.
+   */
+  | { kind: 'double'; at: number; up: number; height: number; gap: number; face: number; down: number };
 
 export interface TrackDef {
   id: string;
@@ -65,7 +73,14 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 /** How far each feature reaches either side of the road's edge. A pit is wide so the grass beside it is no way round. */
-export const FEATURE_REACH = { jump: 5, mud: 13, water: 13, gap: 13, dip: 14 } as const;
+export const FEATURE_REACH = { jump: 5, mud: 13, water: 13, gap: 13, dip: 14, whoops: 5, double: 5 } as const;
+/** How long the back of a take-off lip is, metres: the drop from the lip of a double back to the road. */
+export const LIP_DROP = 1.6;
+
+/** A ramp (jump, whoops, double) is shaped into the road only, with a short shoulder; the pits and craters reach out over the verge. */
+export function isRamp(f: TrackFeature): boolean {
+  return f.kind === 'jump' || f.kind === 'whoops' || f.kind === 'double';
+}
 /** The lowest the floor of a ford goes, as a drop from the road: 0.4 m under the waterline (the road is at 0.2, the water at -1.2). */
 export const FORD_DROP = 1.8;
 export const MUD_DROP = 0.65;
@@ -79,6 +94,8 @@ export function roadSurfaceAt(def: TrackDef, s: number): RoadSurface {
 export function featureLength(f: TrackFeature): number {
   if (f.kind === 'jump') return f.up + f.top + f.down;
   if (f.kind === 'gap') return f.up + f.pit + f.bank;
+  if (f.kind === 'whoops') return f.count * f.pitch;
+  if (f.kind === 'double') return f.up + LIP_DROP + f.gap + f.face + f.down;
   return f.length;
 }
 
@@ -103,6 +120,16 @@ export function featureHeight(f: TrackFeature, u: number, lateral = 0): number {
     if (u < f.up) return f.height * (u / f.up) * smoothstep(0, 1.5, u);
     if (u < f.up + f.top) return f.height;
     return f.height * (1 - (u - f.up - f.top) / f.down);
+  }
+  if (f.kind === 'whoops') return f.height * (0.5 - 0.5 * Math.cos((u / f.pitch) * Math.PI * 2));
+  if (f.kind === 'double') {
+    if (u < f.up) return f.height * (u / f.up) * smoothstep(0, 1.5, u);
+    let v = u - f.up;
+    if (v < LIP_DROP) return f.height * (1 - smoothstep(0, LIP_DROP, v));
+    v -= LIP_DROP + f.gap;
+    if (v < 0) return 0;
+    if (v < f.face) return f.height * smoothstep(0, f.face, v);
+    return f.height * (1 - (v - f.face) / f.down);
   }
   if (f.kind === 'dip') {
     const edge = f.length * 0.45;

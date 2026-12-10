@@ -1,6 +1,7 @@
 import {
   CUSTOM_MAP_SIZE,
   NAME_MAX,
+  RAMP_STICKERS,
   SURFACE_LENGTH,
   THEMES,
   buildTrack,
@@ -14,7 +15,7 @@ import {
   type Sticker,
   type Theme,
 } from '../../shared/track-build';
-import { featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tracks';
+import { featureHeight, featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tracks';
 import { bestTime, loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
 import { clock } from '../../shared/test-run';
 import { prepareShare, type ShareResult } from '../../shared/track-share';
@@ -38,8 +39,75 @@ const PEN_MAX = 1900;
 
 const ROAD_COLOUR: Record<RoadSurface, string> = { tarmac: '#3b3e44', dirt: '#8b5a2b', sand: '#e3c46a', regolith: '#8e8e94' };
 const SURFACE_LABEL: Record<RoadSurface, string> = { tarmac: 'Tarmac', dirt: 'Dirt', sand: 'Sand', regolith: 'Regolith' };
-const FEATURE_LABEL: Record<FeatureSticker, string> = { jump: 'Jump', mud: 'Mud', water: 'Water', dip: 'Crater' };
-const FEATURE_COLOUR: Record<FeatureSticker, string> = { jump: '#e0603a', mud: '#5b3a1e', water: '#3a7bd5', dip: '#1d1d22' };
+const FEATURE_LABEL: Record<FeatureSticker, string> = {
+  jump: 'Small jump',
+  table: 'Big jump',
+  mega: 'Mega jump',
+  kicker: 'Kicker',
+  launch: 'Launch ramp',
+  stepup: 'Step-up',
+  double: 'Double',
+  whoops: 'Whoops',
+  gap: 'Water gap',
+  mud: 'Mud',
+  water: 'Water',
+  dip: 'Crater',
+};
+const FEATURE_COLOUR: Record<FeatureSticker, string> = {
+  jump: '#e0603a',
+  table: '#e8862e',
+  mega: '#f2b632',
+  kicker: '#d94a6a',
+  launch: '#c03fa8',
+  stepup: '#8f5bd6',
+  double: '#e05a2a',
+  whoops: '#c9a227',
+  gap: '#2fb3c4',
+  mud: '#5b3a1e',
+  water: '#3a7bd5',
+  dip: '#1d1d22',
+};
+const isRampSticker = (f: FeatureSticker): boolean => (RAMP_STICKERS as readonly string[]).includes(f);
+
+/** The side view of a feature as a small picture, drawn to one scale so a mega jump looks bigger than a kicker. */
+function profileIcon(theme: Theme, f: FeatureSticker): SVGSVGElement {
+  const feat = featureFor(theme, f, 0);
+  const len = featureLength(feat);
+  const W = 56;
+  const H = 18;
+  const mx = W / 60; // 60 m across the icon
+  const my = 4.5; // px per metre of height, exaggerated
+  const base = H - 4;
+  const pts: string[] = [`0,${base}`];
+  for (let i = 0; i <= 60; i++) {
+    const u = (i / 60) * len;
+    const h = featureHeight(feat, u, 0);
+    pts.push(`${(2 + u * mx).toFixed(1)},${Math.min(H, Math.max(0, base - h * my)).toFixed(1)}`);
+  }
+  pts.push(`${(2 + len * mx).toFixed(1)},${base}`, `${W},${base}`);
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('width', String(W));
+  svg.setAttribute('height', String(H));
+  svg.setAttribute('aria-hidden', 'true');
+  const poly = document.createElementNS(ns, 'polyline');
+  poly.setAttribute('points', pts.join(' '));
+  poly.setAttribute('fill', FEATURE_COLOUR[f]);
+  poly.setAttribute('stroke', '#fff');
+  poly.setAttribute('stroke-width', '0.8');
+  svg.appendChild(poly);
+  return svg;
+}
+
+/** "3.0 m high, 56 m long": what a ramp is, for its tooltip. */
+function featureSummary(theme: Theme, f: FeatureSticker): string {
+  const feat = featureFor(theme, f, 0);
+  const len = Math.round(featureLength(feat));
+  if (feat.kind === 'jump' || feat.kind === 'double' || feat.kind === 'gap') return `${FEATURE_LABEL[f]}: ${feat.height.toFixed(1)} m high, ${len} m long`;
+  if (feat.kind === 'whoops') return `${FEATURE_LABEL[f]}: ${feat.count} rollers, ${len} m long`;
+  return `${FEATURE_LABEL[f]}: ${len} m long`;
+}
 const GROUND: Record<Theme, string> = { field: '#32603a', moon: '#3b3b42' };
 
 export class TrackEditor {
@@ -91,6 +159,9 @@ export class TrackEditor {
       .ted button.go{background:#3a7bd5;border-color:#3a7bd5;font-weight:700}
       .ted .chip{display:inline-flex;align-items:center;gap:6px}
       .ted .chip i{width:12px;height:12px;border-radius:3px;display:inline-block}
+      .ted .chip svg{flex:none;display:block}
+      .ted .grp.tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+      .ted .grp.tiles .chip{flex-direction:column;justify-content:center;gap:4px;padding:6px 4px;font-size:12px}
       .ted .stat{font-size:13px}
       .ted .warn{color:#ffb86b;font-size:12px}
       .ted .err{color:#ff8a8a;font-size:13px}
@@ -294,21 +365,22 @@ export class TrackEditor {
   private renderPalette(): void {
     this.palette.replaceChildren();
     const info = THEMES[this.doc.theme];
-    const group = (label: string): HTMLElement => {
+    const group = (label: string, tiles = false): HTMLElement => {
       const l = document.createElement('div');
       l.className = 'sub';
       l.textContent = label;
       const g = document.createElement('div');
-      g.className = 'grp';
+      g.className = tiles ? 'grp tiles' : 'grp';
       this.palette.append(l, g);
       return g;
     };
-    const add = (into: HTMLElement, text: string, colour: string, tool: Tool): void => {
+    const add = (into: HTMLElement, text: string, colour: string, tool: Tool, icon?: Element, tip?: string): void => {
       const b = document.createElement('button');
       b.className = 'chip';
       const dot = document.createElement('i');
       dot.style.background = colour;
-      b.append(dot, text);
+      b.append(icon ?? dot, text);
+      if (tip) b.title = tip;
       b.dataset.tool = JSON.stringify(tool);
       b.addEventListener('click', () => {
         this.tool = tool;
@@ -321,8 +393,13 @@ export class TrackEditor {
     add(pen, 'Erase sticker', '#ff6b6b', { kind: 'erase' });
     const surfaces = group('Road surface (click the road)');
     for (const s of info.surfaces) add(surfaces, SURFACE_LABEL[s], ROAD_COLOUR[s], { kind: 'surface', surface: s });
-    const features = group('Put in the road (click a straight)');
-    for (const f of info.features) add(features, FEATURE_LABEL[f], FEATURE_COLOUR[f], { kind: 'feature', feature: f });
+    const ramps = group('Jumps and ramps (click a straight)', true);
+    const hazards = group('Hazards (click a straight)');
+    const theme = this.doc.theme;
+    for (const f of info.features) {
+      const ramp = isRampSticker(f);
+      add(ramp ? ramps : hazards, FEATURE_LABEL[f], FEATURE_COLOUR[f], { kind: 'feature', feature: f }, ramp ? profileIcon(theme, f) : undefined, featureSummary(theme, f));
+    }
     this.syncTools();
   }
 
@@ -680,9 +757,12 @@ export class TrackEditor {
       g.fill();
     }
     // Features: a coloured band across the road, over its length.
+    const marks = this.doc.stickers.filter((m): m is FeatureMark => m.kind === 'feature');
     for (const f of b.track.features ?? []) {
       const len = featureLength(f);
-      const kind = f.kind === 'jump' ? 'jump' : f.kind === 'mud' ? 'mud' : f.kind === 'water' ? 'water' : 'dip';
+      // The sticker this feature came from (several stickers make a `jump`), else a colour by its kind.
+      const mark = marks.find((m) => Math.abs(m.at - f.at) < 0.6);
+      const kind: FeatureSticker = mark?.feature ?? (f.kind === 'mud' || f.kind === 'water' || f.kind === 'dip' || f.kind === 'gap' || f.kind === 'whoops' || f.kind === 'double' ? f.kind : 'jump');
       g.strokeStyle = FEATURE_COLOUR[kind] + 'cc';
       g.lineWidth = width * 0.9;
       g.lineCap = 'butt';
