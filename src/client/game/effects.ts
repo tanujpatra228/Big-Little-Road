@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARS, type CarRole } from '../../shared/cars';
+import { CARS, type CarRole, type CarSpec } from '../../shared/cars';
 import {
   FX, MARK_SLIP, ParticlePool, SkidMarks, SkidTrail, burstFx, fxCapacity, wheelFx,
 } from '../../shared/particles';
@@ -18,6 +18,8 @@ export interface EffectsDeps {
   remotes: () => Map<string, RemoteCar>;
   /** Height of the drawing surface in pixels, for sizing the points. */
   viewHeight: () => number;
+  /** The map's cars, for where the wheels are (a monster truck's sit far wider). The RC cars if left out. */
+  specs?: Readonly<Record<CarRole, CarSpec>>;
 }
 
 const SOFT_CAPACITY = 600;
@@ -104,7 +106,7 @@ export class EffectsController {
 
   /** One car's rear wheels: the dust, the smoke and the tyre marks, and the nitro trail from the exhaust. */
   private car(key: string, role: CarRole, x: number, z: number, yaw: number, vx: number, vz: number, y: number, grounded: boolean, braking: boolean, throttle: number, boosting: boolean, dt: number): void {
-    const spec = CARS[role];
+    const spec = (this.d.specs ?? CARS)[role];
     const speed = Math.hypot(vx, vz);
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);

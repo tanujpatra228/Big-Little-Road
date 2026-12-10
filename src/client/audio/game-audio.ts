@@ -31,6 +31,10 @@ const VOLUME_KEY = 'blr-volumes';
 export const VACUUM_ENGINE = 0.16;
 export const VACUUM_TYRE = 0.4;
 
+/** The crowd's murmur, and how much louder it gets at full roar (gains on the ambience bus). */
+const CROWD_MURMUR = 0.05;
+const CROWD_ROAR = 0.4;
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -75,6 +79,9 @@ export class GameAudio {
   /** On the Moon there is no air: the engine is only a faint hum felt through the chassis, and there is no wind, birds or breeze. */
   private vacuum = false;
   private hornOn = false;
+  /** The Monster Arena: a crowd murmurs all round, and roars for a big jump or a crushed car. Birds stay quiet. */
+  private crowd = false;
+  private crowdGain: GainNode | null = null;
   private levelBuf = new Float32Array(1024);
 
   constructor() {
@@ -108,6 +115,50 @@ export class GameAudio {
     if (!this.ctx) return;
     if (on) void this.ctx.suspend();
     else if (!document.hidden) void this.ctx.resume();
+  }
+
+  /** A crowd in the stands (the arena). Takes effect when the sound starts, or at once if it has. */
+  setCrowd(on: boolean): void {
+    this.crowd = on;
+    if (on && this.ctx && !this.crowdGain) this.buildCrowd(this.ctx);
+    if (!on && this.crowdGain) this.crowdGain.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.2);
+  }
+
+  /** The crowd roars, 0 to 1, then settles back to its murmur over a couple of seconds. */
+  cheer(amount: number): void {
+    const g = this.crowdGain;
+    const ctx = this.ctx;
+    if (!g || !ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    const peak = CROWD_MURMUR + CROWD_ROAR * Math.min(1, Math.max(0, amount));
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(Math.max(peak, g.gain.value), t + 0.15);
+    g.gain.setTargetAtTime(CROWD_MURMUR, t + 0.6, 1.1);
+  }
+
+  /** Two bands of noise, gently swelling on slow wobbles: a full stadium talking, from far off. */
+  private buildCrowd(ctx: AudioContext): void {
+    const g = ctx.createGain();
+    g.gain.value = CROWD_MURMUR;
+    for (const [hz, q, level, rate] of [[650, 0.8, 1, 0.21], [1700, 1.4, 0.55, 0.33]] as const) {
+      const src = this.loopNoise(ctx, this.noise);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = hz;
+      bp.Q.value = q;
+      const lvl = ctx.createGain();
+      lvl.gain.value = level;
+      const wob = ctx.createOscillator();
+      wob.frequency.value = rate;
+      const depth = ctx.createGain();
+      depth.gain.value = level * 0.3;
+      wob.connect(depth).connect(lvl.gain);
+      wob.start();
+      src.connect(bp).connect(lvl).connect(g);
+    }
+    g.connect(this.ambienceBus);
+    this.crowdGain = g;
   }
 
   setVacuum(on: boolean): void {
@@ -196,6 +247,7 @@ export class GameAudio {
     this.buildTyres(ctx);
     this.buildHorn(ctx);
     this.buildAmbience(ctx);
+    if (this.crowd) this.buildCrowd(ctx);
     this.applyProfile(ENGINE_PROFILES[this.role]);
 
     document.addEventListener('visibilitychange', () => {
@@ -403,7 +455,7 @@ export class GameAudio {
     this.birdTimer -= dt;
     if (this.birdTimer <= 0) {
       this.birdTimer = 4 + Math.random() * 8;
-      if (!this.vacuum) this.chirp(); // nothing sings on the Moon
+      if (!this.vacuum && !this.crowd) this.chirp(); // nothing sings on the Moon, and nobody hears birds over a crowd
     }
   }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CARS, CAR_ORDER, type CarRole } from '../src/shared/cars';
 import { LUNAR_CARS } from '../src/shared/lunar-cars';
+import { MONSTER_CARS } from '../src/shared/monster-cars';
 import { FRAME_IDS, REGION_IDS } from '../src/shared/transform-anim';
 import { buildCar } from '../src/client/render/car-builder';
 
@@ -90,6 +91,33 @@ describe.each(CAR_ORDER)('%s lunar rover model', (role) => {
   it('fits inside the car it replaces (so the wheels, the camera and the hit boxes stay right)', () => {
     const box = new THREE.Box3().setFromObject(model.bodyGroup);
     expect(box.max.x).toBeLessThan(spec.half.x * 1.9);
+    expect(box.min.z).toBeGreaterThan(-spec.half.z * 1.3);
+    expect(box.max.z).toBeLessThan(spec.half.z * 1.3);
+  });
+});
+
+describe.each(CAR_ORDER)('%s monster truck model', (role) => {
+  const spec = MONSTER_CARS[role];
+  const model = buildCar(spec);
+  const earth = buildCar(CARS[role]);
+
+  it('is its own RC car lifted onto a monster chassis: the same five big boxes, plus rails, shocks and bumpers', () => {
+    expect(model.parts.frames.size).toBe(FRAME_IDS.length);
+    for (const id of FRAME_IDS) expect(model.parts.frames.get(id)!.size).toEqual(earth.parts.frames.get(id)!.size);
+    const count = (m: typeof model): number => m.bodyGroup.children.reduce((n, c) => n + ((c as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).count, 0);
+    expect(count(model)).toBeGreaterThan(count(earth));
+    expect(model.wheels.length).toBe(4);
+  });
+
+  it('stands on giant tyres, set wide of the body', () => {
+    expect(spec.wheelRadius).toBeGreaterThan(CARS[role].wheelRadius * 1.6);
+    expect(spec.trackHalf).toBeGreaterThan(spec.half.x + spec.wheelRadius * 0.5);
+    const wheel = new THREE.Box3().setFromObject(model.wheels[0]!.spin);
+    expect(wheel.max.y - wheel.min.y).toBeGreaterThan(spec.wheelRadius * 1.9);
+  });
+
+  it('keeps its chassis inside the car it replaces, front to back', () => {
+    const box = new THREE.Box3().setFromObject(model.bodyGroup);
     expect(box.min.z).toBeGreaterThan(-spec.half.z * 1.3);
     expect(box.max.z).toBeLessThan(spec.half.z * 1.3);
   });

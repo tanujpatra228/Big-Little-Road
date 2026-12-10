@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { CARS, CAR_ORDER, cloneSpec, type CarRole, type CarSpec } from '../shared/cars';
-import { LUNAR_CARS } from '../shared/lunar-cars';
+import { fleetCars, fleetOf } from '../shared/fleets';
+import { buildArenaDecor } from './render/arena-decor';
+import { CrushController } from './game/crush';
+import { Surface } from '../shared/surfaces';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
 import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
@@ -204,6 +207,8 @@ async function boot(): Promise<void> {
   const sceneryView = new SceneryView(scenery, terrain, yardBodies);
   scene.add(terrainGroup, buildBoulderMesh(boulders), sceneryView.group);
   if (trackDef) scene.add(buildTrackDecor(trackDef, terrain)); // the paint: edge lines, kerbs, the start line, the pit box
+  const arenaDecor = map.monster ? buildArenaDecor(map.seed) : null; // the wall, the seats, the crowd, the big screen
+  if (arenaDecor) scene.add(arenaDecor.group);
   await loading.progress('Growing the grass', 0.8);
   const grass = buildGrass(terrain, scenery.clearings);
   scene.add(grass.group);
@@ -222,16 +227,17 @@ async function boot(): Promise<void> {
   // Browsers only start audio after a gesture, so unlock on the first key, click or touch.
   const audio = new GameAudio();
   audio.setVacuum(lunar);
+  audio.setCrowd(!!map.monster);
   let audioPanel!: AudioPanel; // its sliders live in the pause menu, made with it below
   const unlock = (): void => audio.unlock();
   for (const ev of ['keydown', 'pointerdown', 'touchstart'] as const) addEventListener(ev, unlock, { passive: true });
 
   const specs: Record<CarRole, CarSpec> = {
-    // On the Moon the cars are the lunar rovers: the same four roles, tuned for a sixth of the gravity.
-    scout: cloneSpec((lunar ? LUNAR_CARS : CARS).scout),
-    hauler: cloneSpec((lunar ? LUNAR_CARS : CARS).hauler),
-    relay: cloneSpec((lunar ? LUNAR_CARS : CARS).relay),
-    f1: cloneSpec((lunar ? LUNAR_CARS : CARS).f1),
+    // On the Moon the cars are the lunar rovers, in the arena the monster trucks: always the same four roles.
+    scout: cloneSpec(fleetCars(fleetOf(map)).scout),
+    hauler: cloneSpec(fleetCars(fleetOf(map)).hauler),
+    relay: cloneSpec(fleetCars(fleetOf(map)).relay),
+    f1: cloneSpec(fleetCars(fleetOf(map)).f1),
   };
   let role: CarRole = 'scout';
   let vehicle: Vehicle;
@@ -344,7 +350,7 @@ async function boot(): Promise<void> {
       )
     : null;
 
-  const hud = new Hud(lunar ? { scout: specs.scout.label, hauler: specs.hauler.label, relay: specs.relay.label, f1: specs.f1.label } : undefined);
+  const hud = new Hud(fleetOf(map) !== 'earth' ? { scout: specs.scout.label, hauler: specs.hauler.label, relay: specs.relay.label, f1: specs.f1.label } : undefined);
 
   // ---- Multiplayer: every browser drives its own car; the room just relays poses.
   const remotes = new Map<string, RemoteCar>();
@@ -646,9 +652,31 @@ async function boot(): Promise<void> {
     role: () => role,
     remotes: () => remotes,
     viewHeight: () => stage.renderer.domElement.height,
+    specs,
   });
   autoQ.attachFx(effects);
   perf.attachFx(effects);
+  /** How loud the arena crowd is: it jumps on a big landing or a crushed car and settles back. */
+  let cheer = 0;
+  let airFor = 0;
+  const crush = map.monster
+    ? new CrushController({
+        scene,
+        pw,
+        cars: () => {
+          const t = vehicle.body.translation();
+          const out = [{ x: t.x, y: t.y, z: t.z, ride: Vehicle.rideHeight(vehicle.spec), mine: true }];
+          for (const rc of remotes.values()) out.push({ x: rc.position.x, y: rc.position.y, z: rc.position.z, ride: Vehicle.rideHeight(specs[rc.role]), mine: false });
+          return out;
+        },
+        onCrush: (x, z, mine) => {
+          effects.burst(x, z, Surface.Dirt, 0.9);
+          if (mine) audio.impact({ intensity: 0.95, vertical: 0.3 }, Surface.Rock);
+          cheer = Math.max(cheer, 0.75);
+          audio.cheer(0.75);
+        },
+      })
+    : null;
   perf.attachTerrain(terrainGroup.userData.bake); // after a scenario rebuild the new bake is attached by `scenarioWorld`
   const winchCtl: WinchController = new WinchController({
     scene,
@@ -1055,6 +1083,8 @@ async function boot(): Promise<void> {
   (window as unknown as { __blr: unknown }).__blr = {
     get vehicle() { return vehicle; },
     get testRun() { return testRun; },
+    crush,
+    get cheer() { return cheer; },
     pause,
     get role() { return role; },
     switchCar,
@@ -1274,6 +1304,21 @@ async function boot(): Promise<void> {
         const p = vehicle.body.translation();
         effects.burst(p.x, p.z, vehicle.surface, hit.intensity, vehicle.body.linvel().x, vehicle.body.linvel().z);
       }
+    }
+    if (map.monster) {
+      // The crowd: on its feet for a big jump or a crushed car, then it settles.
+      if (vehicle.grounded === 0) airFor += frame;
+      else {
+        if (airFor > 0.6) {
+          const big = Math.min(1, (airFor - 0.4) / 1.4);
+          cheer = Math.max(cheer, 0.35 + big * 0.65);
+          audio.cheer(0.35 + big * 0.65);
+        }
+        airFor = 0;
+      }
+      crush?.update(performance.now());
+      cheer *= Math.exp(-frame * 0.7);
+      arenaDecor?.crowd.update(now / 1000, cheer);
     }
     audio.update(
       { role, speed: vehicle.speed, throttle: drive.throttle, surface: vehicle.surface, groundedWheels: vehicle.grounded, braking: vehicle.braking, slide: vehicle.driftOut.intensity, boost: vehicle.nitro.active ? vehicle.nitro.blend : 0 },

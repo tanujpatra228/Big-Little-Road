@@ -1,6 +1,7 @@
 import type { MapDef } from '../../shared/maps';
 import { moonCraters, ZONES, PLATFORM } from '../../shared/terrain';
 import { startPath, trackById, type RoadSurface, type TrackDef } from '../../shared/tracks';
+import { BOG, BOWL_REACH, FLOOR, HILL, MUD_BOWL, TABLETOP, CRUSH, CRUSH_ROW_HALF, WHOOPS } from '../../shared/arena';
 
 const ROAD: Record<RoadSurface, string> = { tarmac: '#3b3d42', dirt: '#8a6440', sand: '#d9c07a', regolith: '#b9b7b2' };
 
@@ -45,6 +46,34 @@ export function drawMapPicture(canvas: HTMLCanvasElement, map: MapDef, drawn?: T
     disc(120, 80, 55, '#dcc47e');
     disc(-110, -80, 38, '#5e4028');
     disc(map.spawn.x, map.spawn.z, 22, '#cfc8bb');
+  }
+  if (map.monster) {
+    // The arena from the roof: the bowl of seats, the dirt floor, the two mud bogs, the hill, the jumps and the car row.
+    const rr = (hx: number, hz: number, r: number, fill: string): void => {
+      ctx.beginPath();
+      ctx.roundRect(px(-hx), pz(-hz), hx * 2 * scale, hz * 2 * scale, r * scale);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    ctx.fillStyle = '#2b2e36';
+    ctx.fillRect(0, 0, W, H);
+    rr(FLOOR.hx + BOWL_REACH, FLOOR.hz + BOWL_REACH, FLOOR.corner + BOWL_REACH, '#6d7380');
+    rr(FLOOR.hx + 1.5, FLOOR.hz + 1.5, FLOOR.corner + 1.5, '#1f2a44');
+    rr(FLOOR.hx, FLOOR.hz, FLOOR.corner, '#9a6e45');
+    for (const m of [MUD_BOWL, BOG]) {
+      ctx.beginPath();
+      ctx.ellipse(px(m.x), pz(m.z), m.rx * scale, m.rz * scale, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#4e321f';
+      ctx.fill();
+    }
+    disc(HILL.x, HILL.z, HILL.r, '#b0835a');
+    ctx.fillStyle = '#b88c5e';
+    const t = TABLETOP;
+    ctx.fillRect(px(t.x - t.up - t.top / 2), pz(t.z - t.halfWidth), (t.up * 2 + t.top) * scale, t.halfWidth * 2 * scale);
+    for (let z = WHOOPS.z0; z < WHOOPS.z1; z += WHOOPS.period) ctx.fillRect(px(WHOOPS.x - WHOOPS.halfWidth), pz(z + WHOOPS.period / 2 - 0.8), WHOOPS.halfWidth * 2 * scale, Math.max(1, 1.6 * scale));
+    ctx.fillStyle = '#c9c4b8';
+    ctx.fillRect(px(CRUSH.x - CRUSH_ROW_HALF), pz(CRUSH.z - 1.3), CRUSH_ROW_HALF * 2 * scale, 2.6 * scale);
+    return;
   }
   if (map.lunar) {
     for (const c of moonCraters(map.seed, map)) {

@@ -3,7 +3,7 @@
  * in node; the screens (ui/setup-screens.ts) only lay it out.
  */
 import { CAR_ORDER, CARS, type CarRole, type CarSpec } from '../shared/cars';
-import { LUNAR_CARS } from '../shared/lunar-cars';
+import { fleetCars, type Fleet } from '../shared/fleets';
 import { MAPS, type MapDef } from '../shared/maps';
 import { lapLength, racesOn } from '../shared/races';
 import type { PlayMode } from './app-route';
@@ -27,7 +27,7 @@ export function mapsFor(mode: PlayMode): MapDef[] {
 
 /** The small labels on a map card. */
 export function mapTags(map: MapDef): string[] {
-  const tags = [map.lunar ? 'Moon' : 'Earth'];
+  const tags = [map.lunar ? 'Moon' : map.monster ? 'Monster trucks' : 'Earth'];
   const race = racesOn(map.id)[0];
   if (race) tags.push(`${(lapLength(race) / 1000).toFixed(1)} km lap`);
   if (map.features.missions) tags.push('Missions');
@@ -57,9 +57,9 @@ export interface CarCard {
   weight: number;
 }
 
-/** The four cars as cards: the rovers on the Moon, the RC cars everywhere else. */
-export function carCards(lunar: boolean): CarCard[] {
-  const specs: Record<CarRole, CarSpec> = lunar ? LUNAR_CARS : CARS;
+/** The four cars as cards: the rovers on the Moon, the monster trucks in the arena, the RC cars everywhere else. */
+export function carCards(fleet: Fleet): CarCard[] {
+  const specs: Readonly<Record<CarRole, CarSpec>> = fleetCars(fleet);
   const top = Math.max(...CAR_ORDER.map((r) => specs[r].topSpeed));
   const heavy = Math.max(...CAR_ORDER.map((r) => specs[r].mass));
   return CAR_ORDER.map((role) => {

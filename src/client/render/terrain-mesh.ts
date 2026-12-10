@@ -287,7 +287,7 @@ export function buildTerrainMesh(terrain: Terrain, renderer?: THREE.WebGLRendere
       const isHedge = Math.max(Math.abs(x), Math.abs(z)) > half - 7;
       const surface = terrain.surfaces[i] ?? 0;
       // Tarmac and Dirt have channels of their own (slot 7 of the other eight is the hedge, so they cannot share it).
-      if (isHedge && !terrain.lunar) w1[i * 4 + (HEDGE % 4)] = 1; // the Moon has no hedge: its fence is crater wall
+      if (isHedge && !terrain.lunar && !terrain.arena) w1[i * 4 + (HEDGE % 4)] = 1; // the Moon has no hedge: its fence is crater wall
       else if (surface === Surface.Tarmac) w2[i * 3] = 1;
       else if (surface === Surface.Dirt) w2[i * 3 + 1] = 1;
       else if (surface === Surface.Regolith) w2[i * 3 + 2] = 1;

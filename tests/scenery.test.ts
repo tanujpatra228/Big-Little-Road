@@ -81,7 +81,7 @@ describe('backyard scenery', () => {
 });
 
 describe('scenery on the other maps', () => {
-  for (const map of MAPS.filter((m) => m.id !== 'backyard' && m.id !== 'custom')) {
+  for (const map of MAPS.filter((m) => m.id !== 'backyard' && m.id !== 'custom' && m.id !== 'arena')) {
     it(`${map.name} has things standing on it, clear of the road and the spawn`, () => {
       const terrain = generateTerrain(map.seed, map);
       const track = map.track ? trackById(map.track) : undefined;

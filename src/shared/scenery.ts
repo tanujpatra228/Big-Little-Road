@@ -6,6 +6,7 @@ import { DEAD_CAR, GOALS, MUD_SHORE } from './goals';
 import { PROPS } from './net/props';
 import { TrackField, startPath, type TrackDef } from './tracks';
 import { HOSE, POOL_R, SANDPIT_HALF, YARD, type Spot } from './yard-layout';
+import { BOWL_REACH, FLOOR_Y, TABLETOP, WALL, floorRing } from './arena';
 import type { Clearing } from './vegetation';
 
 /**
@@ -702,6 +703,47 @@ function moon(terrain: Terrain, map: MapDef, road: TrackField | null, roadHalf: 
   return P;
 }
 
+/** The Monster Arena: light towers round the top of the bowl, and tyre stacks marking the tabletop's corners. */
+function arena(terrain: Terrain): Placer {
+  const P = new Placer(terrain, mulberry32(terrain.seed ^ 0xa4e4a));
+  const rim = floorRing(4, BOWL_REACH + 2);
+  for (let i = 0; i < 10; i++) {
+    const p = rim[Math.floor(((i + 0.5) / 10) * rim.length)]!;
+    P.add('floodlight', p.x, p.z, Math.atan2(-p.nx, -p.nz));
+  }
+  const t = TABLETOP;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = t.x + sx * (t.up + t.top / 2 + 1.6);
+    const z = t.z + sz * (t.halfWidth + 2.4);
+    P.add('tyres', x, z, P.rand() * 6);
+  }
+  return P;
+}
+
+/**
+ * The padded wall round the arena floor, as boxes every few metres along its curve. The collider stands well above the
+ * wall's top, so a truck in the air meets it instead of landing in the crowd.
+ */
+export function arenaWallShapes(): Shape[] {
+  const step = 3;
+  const ring = floorRing(step, WALL.thick / 2);
+  return ring.map((p) => ({
+    t: 'box' as const,
+    x: p.x,
+    y: FLOOR_Y + WALL.collider / 2 - 0.5,
+    z: p.z,
+    yaw: Math.atan2(p.nx, p.nz),
+    pitch: 0,
+    hx: step * 0.62,
+    hy: WALL.collider / 2 + 0.5,
+    hz: WALL.thick / 2,
+    r: 0,
+    hh: 0,
+    friction: 0.3,
+    restitution: 0.25,
+  }));
+}
+
 /** The hose's points with their ground height. */
 function hosePoints(terrain: Terrain): Array<{ x: number; y: number; z: number }> {
   return HOSE.map((p) => ({ x: p.x, y: terrain.heightAt(p.x, p.z), z: p.z }));
@@ -735,9 +777,10 @@ export function sceneryFor(map: MapDef, terrain: Terrain, track?: TrackDef): Sce
     P = backyard(terrain);
     hose = hosePoints(terrain);
   } else if (terrain.lunar) P = moon(terrain, map, road, roadHalf);
+  else if (terrain.arena) P = arena(terrain);
   else P = field(terrain, map, road, roadHalf);
   const items = P.items;
-  const shapes = items.flatMap(shapesOf).concat(hoseShapes(hose));
+  const shapes = items.flatMap(shapesOf).concat(hoseShapes(hose), terrain.arena ? arenaWallShapes() : []);
   const clearings: Clearing[] = items.filter((i) => i.kind !== 'bush' && !isTree(i.kind)).map((i) => ({ x: i.x, z: i.z, r: FOOT[i.kind] * i.s }));
   return { items, shapes, clearings, hose };
 }

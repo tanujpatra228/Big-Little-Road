@@ -154,17 +154,17 @@ function makeMaterials(spec: CarSpec, color: number): CarMaterials {
   };
 }
 
-type TyreKind = 'paddle' | 'chunky' | 'trophy' | 'slick' | 'mesh';
+type TyreKind = 'paddle' | 'chunky' | 'trophy' | 'slick' | 'mesh' | 'monster';
 const TYRES: Record<string, TyreKind> = { scout: 'paddle', hauler: 'chunky', relay: 'trophy', f1: 'slick' };
 
 /** One wheel, axis along X, outer face toward +X. Rubber and rim are merged into two meshes. */
 function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): THREE.Group {
-  const kind = spec.skin === 'lunar' ? 'mesh' : (TYRES[spec.role] ?? 'trophy');
+  const kind: TyreKind = spec.skin === 'lunar' ? 'mesh' : spec.skin === 'monster' ? 'monster' : (TYRES[spec.role] ?? 'trophy');
   const R = spec.wheelRadius;
-  const w = R * (kind === 'chunky' ? 0.82 : kind === 'slick' ? 1.05 : 0.78);
-  const lugH = R * (kind === 'chunky' ? 0.16 : kind === 'paddle' ? 0.12 : kind === 'slick' ? 0.02 : kind === 'mesh' ? 0.07 : 0.1);
+  const w = R * (kind === 'monster' ? 0.92 : kind === 'chunky' ? 0.82 : kind === 'slick' ? 1.05 : 0.78);
+  const lugH = R * (kind === 'monster' ? 0.13 : kind === 'chunky' ? 0.16 : kind === 'paddle' ? 0.12 : kind === 'slick' ? 0.02 : kind === 'mesh' ? 0.07 : 0.1);
   const Rt = R - lugH * 0.8;
-  const ri = Rt * 0.6;
+  const ri = Rt * (kind === 'monster' ? 0.52 : 0.6);
   const p = new Parts();
 
   const profile = [
@@ -180,8 +180,23 @@ function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): 
   const lathe = new THREE.LatheGeometry(profile, 22);
   p.add(lathe, mats.rubber, 0, 0, 0, 0, 0, Math.PI / 2);
 
-  const lugs = kind === 'slick' ? 0 : kind === 'mesh' ? 24 : kind === 'chunky' ? 12 : kind === 'paddle' ? 16 : 14;
-  const lugT = ((2 * Math.PI * Rt) / lugs) * (kind === 'chunky' ? 0.58 : 0.46);
+  const lugs = kind === 'slick' || kind === 'monster' ? 0 : kind === 'mesh' ? 24 : kind === 'chunky' ? 12 : kind === 'paddle' ? 16 : 14;
+  const lugT = ((2 * Math.PI * Rt) / Math.max(1, lugs)) * (kind === 'chunky' ? 0.58 : 0.46);
+  if (kind === 'monster') {
+    // Big chevrons: two angled paddles per lug meeting in a V, the shape that throws mud out and bites in.
+    const n = 18;
+    const t = ((2 * Math.PI * Rt) / n) * 0.32;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rad = Rt + lugH * 0.3;
+      for (const side of [-1, 1]) {
+        const g = new THREE.BoxGeometry(w * 0.5, lugH * 1.4, t);
+        g.rotateY(side * 0.45);
+        g.translate(side * w * 0.22, 0, side * t * 0.6);
+        p.add(g, mats.rubber, 0, Math.cos(a) * rad, Math.sin(a) * rad, a);
+      }
+    }
+  }
   for (let i = 0; i < lugs; i++) {
     const a = (i / lugs) * Math.PI * 2;
     const rad = Rt + lugH * 0.3;
@@ -191,8 +206,8 @@ function buildWheel(spec: CarSpec, mats: CarMaterials, rimMat: THREE.Material): 
   const rim = new Parts();
   rim.cyl(ri * 1.05, ri * 1.05, w * 0.92, rimMat, 0, 0, 0, 0, 0, Math.PI / 2, 18);
   rim.cyl(ri * 0.5, ri * 0.55, 0.05, mats.metal, w * 0.46, 0, 0, 0, 0, Math.PI / 2, 12);
-  const bolts = kind === 'chunky' ? 10 : 5;
-  const boltR = kind === 'chunky' ? ri * 0.92 : ri * 0.72;
+  const bolts = kind === 'chunky' || kind === 'monster' ? 10 : 5;
+  const boltR = kind === 'chunky' || kind === 'monster' ? ri * 0.92 : ri * 0.72;
   for (let i = 0; i < bolts; i++) {
     const a = (i / bolts) * Math.PI * 2;
     rim.cyl(0.018, 0.018, 0.04, mats.metal, w * 0.47, Math.cos(a) * boltR, Math.sin(a) * boltR, 0, 0, Math.PI / 2, 6);
@@ -252,6 +267,13 @@ export function buildBody(spec: CarSpec, mats: CarMaterials, variant: CarVariant
   if (spec.skin === 'lunar' && !rescue) {
     lunarBody(body, spec, mats);
     return body;
+  }
+  if (spec.skin === 'monster' && !rescue) {
+    // The RC car's own body, lifted onto the monster chassis: so each truck is still recognisably its car.
+    // The spare tyre on the back stays RC-sized: a giant one would hang out past the tail.
+    const own = buildBody({ ...spec, skin: undefined, wheelRadius: Math.min(spec.wheelRadius, spec.half.y * 1.4) }, mats, variant);
+    monsterChassis(own, spec, mats);
+    return own;
   }
 
   if (spec.role === 'scout' || rescue) {
@@ -351,6 +373,48 @@ export function buildBody(spec: CarSpec, mats: CarMaterials, variant: CarVariant
   }
 
   return body;
+}
+
+/**
+ * What makes a car a monster truck, under and around its own body: frame rails, a long-travel shock at every corner
+ * reaching down toward the hub, tube bumpers front and back, and a whip flag. The giant tyres are the wheels themselves
+ * (the spec's radius), and the swing arms are re-aimed every frame like any car's.
+ */
+function monsterChassis(body: Parts, spec: CarSpec, mats: CarMaterials): void {
+  const { x: hx, y: hy, z: hz } = spec.half;
+  const hub = wheelRestY(spec);
+  const shock = new THREE.MeshStandardMaterial({ color: 0xf5c542, metalness: 0.4, roughness: 0.35 });
+  const chrome = mats.metal;
+  const railY = -hy * 1.05;
+  const rail = Math.max(0.025, hx * 0.06);
+  for (const s of [1, -1]) {
+    // Frame rails under the body, front to back, kicked up at the ends.
+    body.tube([s * hx * 0.6, railY, -hz * 0.9], [s * hx * 0.6, railY, hz * 0.9], rail, mats.dark);
+    body.tube([s * hx * 0.6, railY, hz * 0.9], [s * hx * 0.6, -hy * 0.4, hz * 1.04], rail, mats.dark);
+    body.tube([s * hx * 0.6, railY, -hz * 0.9], [s * hx * 0.6, -hy * 0.4, -hz * 1.04], rail, mats.dark);
+    for (const e of [1, -1]) {
+      // A coil-over at each corner: the shock body from the frame toward the hub, a spring round its upper half.
+      const top: [number, number, number] = [s * hx * 0.78, hy * 0.15, e * spec.wheelBaseHalf * 0.78];
+      const low: [number, number, number] = [s * (spec.trackHalf - spec.wheelRadius * 0.55), hub + spec.wheelRadius * 0.25, e * spec.wheelBaseHalf * 0.92];
+      body.tube(top, low, rail * 1.3, chrome);
+      const mid: [number, number, number] = [(top[0] + low[0]) / 2, (top[1] + low[1]) / 2, (top[2] + low[2]) / 2];
+      body.tube(top, mid, rail * 2.1, shock);
+    }
+  }
+  // Tube bumpers and a cross bar under the nose and tail.
+  for (const e of [1, -1]) {
+    const z = e * (hz + 0.06);
+    body.tube([-hx * 1.05, -hy * 0.45, z], [hx * 1.05, -hy * 0.45, z], rail * 1.2, chrome);
+    for (const s of [1, -1]) body.tube([s * hx * 1.05, -hy * 0.45, z], [s * hx * 0.6, railY, e * hz * 0.92], rail, chrome);
+  }
+  // A whip flag off the back, in the accent colour.
+  const whipBase: [number, number, number] = [-hx * 0.75, hy * 0.6, -hz * 0.85];
+  const whipTop: [number, number, number] = [-hx * 0.8, hy + 0.95, -hz * 0.95];
+  body.tube(whipBase, whipTop, 0.008, mats.dark);
+  const flag = new THREE.BufferGeometry();
+  flag.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.16, 0, 0, -0.08, -0.26], 3));
+  flag.computeVertexNormals();
+  body.add(flag, new THREE.MeshStandardMaterial({ color: 0xff5a1f, side: THREE.DoubleSide, roughness: 0.6 }), whipTop[0], whipTop[1], whipTop[2]);
 }
 
 /**
@@ -532,7 +596,7 @@ export function buildCar(spec: CarSpec, variant: CarVariant = 'standard', colorO
 
   const armMat = mats.dark;
   const arms: CarModel['arms'] = corners.map(([cx, cz]) => {
-    const g = new THREE.CylinderGeometry(0.03, 0.03, 1, 6);
+    const g = spec.skin === 'monster' ? new THREE.CylinderGeometry(0.05, 0.05, 1, 6) : new THREE.CylinderGeometry(0.03, 0.03, 1, 6);
     const mesh = new THREE.Mesh(g, armMat);
     mesh.castShadow = true;
     group.add(mesh);

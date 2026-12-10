@@ -5,8 +5,8 @@ export type CarRole = 'scout' | 'hauler' | 'relay' | 'f1';
 export interface CarSpec {
   role: CarRole;
   label: string;
-  /** How the car is drawn: the ordinary cars, or the lunar rovers of the Moon. */
-  skin?: 'lunar';
+  /** How the car is drawn: the ordinary cars, the lunar rovers of the Moon, or the monster trucks of the arena. */
+  skin?: 'lunar' | 'monster';
   /**
    * Lunar handling assist. At a sixth of Earth's weight tyres cannot turn a car at game speeds, so a rover is also turned
    * by its steering directly: the yaw rate follows the front wheels up to `yawMax` (rad/s), and sideways speed is
@@ -19,6 +19,8 @@ export interface CarSpec {
   mass: number;
   /** How far below the chassis centre the centre of mass sits. Lower = harder to flip. */
   comDrop: number;
+  /** Multiplies the body's inertia (1 if left out). A monster truck's giant tyres sit far from its body. */
+  inertiaScale?: number;
   wheelRadius: number;
   wheelBaseHalf: number; // z offset of axles
   trackHalf: number; // x offset of wheels

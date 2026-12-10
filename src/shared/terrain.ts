@@ -5,6 +5,7 @@ import { Surface } from './surfaces';
 import type { MapDef } from './maps';
 import { FEATURE_REACH, TrackField, type RoadSurface, featureHeight, featureLength, roadSurfaceAt, startPath, trackById } from './tracks';
 import { YARD_PADS, inPool, inSandpit } from './yard-layout';
+import { arenaGround } from './arena';
 
 export const TERRAIN_SIZE = 160; // world units, centred on the origin
 export const TERRAIN_POINTS = 257; // heightfield vertices per side (0.625 m cells: crisp enough for a platform wall)
@@ -30,6 +31,8 @@ export interface Terrain {
   lunar?: boolean;
   /** Forest Trails: a darker forest floor. */
   forest?: boolean;
+  /** The Monster Arena: a stadium bowl, so no hedge round the edge. */
+  arena?: boolean;
   /** Gravity on this map, m/s squared. Earth's 9.81 if left out; the Moon is 1.62. */
   gravity?: number;
   /** The edge rises into a fence the physics also holds with an invisible wall, so even a very fast car cannot launch over it. */
@@ -83,6 +86,7 @@ const mask = (zone: Zone, x: number, z: number, feather: number): number => {
 export function generateTerrain(seed: number, map?: MapDef): Terrain {
   if (map && map.id === 'field') return generateField(seed, map);
   if (map && map.lunar) return generateMoon(seed, map);
+  if (map && map.monster) return generateArena(seed, map);
   if (map && map.track) return generateTrackMap(seed, map);
   return generateBackyard(seed);
 }
@@ -194,6 +198,26 @@ function generateMoon(seed: number, map: MapDef): Terrain {
   }
   const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
   return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], fenced: true, gravity: LUNAR_GRAVITY, lunar: true };
+}
+
+/** The Monster Arena: the ground is the stadium's (arena.ts), sampled onto the map's grid. */
+function generateArena(seed: number, map: MapDef): Terrain {
+  const ground = arenaGround(seed);
+  const half = map.size / 2;
+  const n = map.points;
+  const cell = map.size / (n - 1);
+  const heights = new Float32Array(n * n);
+  const surfaces = new Uint8Array(n * n);
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const x = -half + col * cell;
+      const z = -half + row * cell;
+      heights[row * n + col] = ground.height(x, z);
+      surfaces[row * n + col] = ground.surface(x, z);
+    }
+  }
+  const { heightAt, surfaceAt } = sampler(heights, surfaces, n, half, cell);
+  return { seed, size: map.size, points: n, heights, surfaces, heightAt, surfaceAt, platforms: [], fenced: true, arena: true };
 }
 
 /** The proving ground: gently rolling grass, a paved apron where cars start, a sand patch and a mud patch. */

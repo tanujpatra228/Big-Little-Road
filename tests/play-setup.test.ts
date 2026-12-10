@@ -24,8 +24,8 @@ describe('solo setup', () => {
   });
 
   it('compares the cars: the F1 fastest, the Hauler heaviest and best off the road', () => {
-    for (const lunar of [false, true]) {
-      const cards = carCards(lunar);
+    for (const fleet of ['earth', 'lunar', 'monster'] as const) {
+      const cards = carCards(fleet);
       expect(cards.map((c) => c.role)).toEqual(['scout', 'hauler', 'relay', 'f1']);
       const by = Object.fromEntries(cards.map((c) => [c.role, c]));
       expect(by.f1!.speed).toBe(1);
@@ -37,7 +37,8 @@ describe('solo setup', () => {
         for (const v of [c.speed, c.offroad, c.weight]) expect(v).toBeGreaterThan(0), expect(v).toBeLessThanOrEqual(1);
       }
     }
-    expect(carCards(false)[0]!.name).toBe('Scout');
-    expect(carCards(true)[0]!.name).not.toBe('Scout');
+    expect(carCards('earth')[0]!.name).toBe('Scout');
+    expect(carCards('lunar')[0]!.name).not.toBe('Scout');
+    expect(carCards('monster')[0]!.name).toBe('Mud Pup');
   });
 });

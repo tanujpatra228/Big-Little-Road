@@ -146,7 +146,8 @@ export class Vehicle {
     const { half: h } = spec;
     const collider = pw.world.createCollider(chassisCollider(R, spec).setFriction(0.3).setRestitution(0.05), this.body);
     // Mass and inertia from a box, with the centre of mass dropped for stability.
-    const inertia = (m: number, a: number, b: number): number => (m / 3) * (a * a + b * b);
+    // A monster truck carries its heavy tyres far out from the body: more inertia, which also keeps its wide stance steady.
+    const inertia = (m: number, a: number, b: number): number => (m / 3) * (a * a + b * b) * (spec.inertiaScale ?? 1);
     collider.setMassProperties(
       spec.mass,
       { x: 0, y: -spec.comDrop, z: 0 },

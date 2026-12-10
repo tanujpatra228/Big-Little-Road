@@ -8,7 +8,9 @@
  * the network's position limits) before any track is built on it.
  */
 
-export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run' | 'forest' | 'custom';
+import { ARENA_SPAWN } from './arena';
+
+export type MapId = 'backyard' | 'field' | 'speedway' | 'dirt' | 'rally' | 'moon' | 'crater-run' | 'forest' | 'arena' | 'custom';
 
 export interface MapFeatures {
   /** The terrace platform and its goal. */
@@ -39,6 +41,8 @@ export interface MapDef {
   lunar?: boolean;
   /** Forest Trails: steeper hills, dense woods close to the road. */
   forest?: boolean;
+  /** The Monster Arena: a stadium floor of dirt and mud, driven in the monster trucks. */
+  monster?: boolean;
   /** The race track laid on this map (an id from tracks.ts), if there is one. */
   track?: string;
 }
@@ -140,6 +144,19 @@ export const FOREST_MAP: MapDef = {
   forest: true,
 };
 
+/** A stadium bowl with a dirt floor, mud bogs, jumps and a row of junk cars, driven in monster trucks (see arena.ts). */
+export const ARENA_MAP: MapDef = {
+  id: 'arena',
+  name: 'Monster Arena',
+  blurb: 'A packed stadium with a dirt floor: two mud bogs, a tabletop jump, whoops, a hill and a row of junk cars to crush. You drive monster trucks.',
+  size: 260,
+  points: 417,
+  seed: 4404,
+  spawn: { ...ARENA_SPAWN },
+  features: { terrace: false, boulders: false, missions: false, radio: false, mudTrap: false },
+  monster: true,
+};
+
 /**
  * The map a drawn track is laid on (the track editor). It is not in `MAPS`, so the map picker never lists it: a room
  * gets onto it by someone sharing a track (the room then holds the track's code), and a player alone gets onto it with
@@ -157,7 +174,7 @@ export const CUSTOM_MAP: MapDef = {
   track: 'custom',
 };
 
-export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP, CRATER_MAP, FOREST_MAP];
+export const MAPS: readonly MapDef[] = [BACKYARD, FIELD, SPEEDWAY_MAP, DIRT_MAP, RALLY_MAP, MOON_MAP, CRATER_MAP, FOREST_MAP, ARENA_MAP];
 export const DEFAULT_MAP: MapId = 'backyard';
 
 export const MAP_ID = /^[a-z0-9-]{1,16}$/;

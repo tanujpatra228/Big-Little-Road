@@ -6,6 +6,7 @@ import { LAST_KEY, continueLabel, parseLast, playQuery, roomFromInput, type Last
 import { library, setOpen } from '../game/track-library';
 import type { TitleScene } from '../game/title-scene';
 import { MODES, carCards, mapTags, mapsFor } from '../play-setup';
+import { fleetOf } from '../../shared/fleets';
 import { ControlsSheet } from './controls-sheet';
 import { SettingsScreen } from './settings-screen';
 import { AudioPanel } from './audio-panel';
@@ -174,7 +175,7 @@ export class TitleScreen {
     const last = this.last;
     if (view === 'main') {
       if (last) {
-        const cars = carCards(!!mapById(last.map)?.lunar);
+        const cars = carCards(fleetOf(mapById(last.map)));
         const label = continueLabel(last, (r) => cars.find((c) => c.role === r)?.name ?? r);
         add(menuButton(`Continue`, label, () => this.go(playQuery(last.map, last)), true));
       }
@@ -345,7 +346,7 @@ export class TitleScreen {
     grid.className = 'mgrid';
     grid.style.gridTemplateColumns = 'repeat(auto-fit,minmax(200px,1fr))';
     const drive = (): void => this.go(playQuery(p.id, { mode: this.mode, car: this.car }));
-    const cards = carCards(!!p.map.lunar);
+    const cards = carCards(fleetOf(p.map));
     const buttons: HTMLButtonElement[] = [];
     const select = (role: CarRole): void => {
       this.car = role;
