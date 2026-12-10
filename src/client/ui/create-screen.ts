@@ -46,6 +46,7 @@ export class CreateScreen {
       .tacts button{font:600 12px/1 system-ui,sans-serif;color:#fff;background:#ffffff1a;border:1px solid #ffffff26;border-radius:7px;padding:6px 8px;cursor:pointer}
       .tacts button.pri{background:#3a7bd5;border-color:#3a7bd5}
       .tacts button.bad{color:#ffb3a8}
+      .tacts button.bad.armed{background:#ff5a5a;border-color:#ff5a5a;color:#fff}
       .tacts button:hover,.tacts button:focus-visible{border-color:#ffd23f;outline:none}
       .tnew{align-items:center;justify-content:center;min-height:210px;font:800 18px system-ui,sans-serif;gap:6px}
       .tnew i{font-style:normal;font-size:44px;line-height:1;color:#ffd23f}
@@ -77,6 +78,30 @@ export class CreateScreen {
     if (cls) b.className = cls;
     if (title) b.title = title;
     b.addEventListener('click', onClick);
+    return b;
+  }
+
+  /**
+   * A button that asks before it acts, inside the page: the first press turns it into `sure` for three seconds, and a
+   * second press then acts. No browser dialog, which a game inside another site's frame is not allowed to open.
+   */
+  private confirmButton(label: string, sure: string, act: () => void): HTMLButtonElement {
+    let armed = 0;
+    const b = this.button(label, () => {
+      if (armed) {
+        clearTimeout(armed);
+        armed = 0;
+        act();
+        return;
+      }
+      b.textContent = sure;
+      b.classList.add('armed');
+      armed = window.setTimeout(() => {
+        armed = 0;
+        b.textContent = label;
+        b.classList.remove('armed');
+      }, 3000);
+    }, 'bad', 'Press twice to delete; it cannot be undone');
     return b;
   }
 
@@ -150,11 +175,10 @@ export class CreateScreen {
           duplicateTrack(t.id);
           this.say(`Made a copy of ${t.d.name.trim() || 'the track'}.`);
         }, '', 'Make a copy to change'),
-        this.button('Delete', () => {
-          if (!confirm(`Delete ${t.d.name.trim() || 'this track'}? This cannot be undone.`)) return;
+        this.confirmButton('Delete', 'Sure? Delete', () => {
           deleteTrack(t.id);
-          this.say('Deleted.');
-        }, 'bad'),
+          this.say(`Deleted ${t.d.name.trim() || 'the track'}.`);
+        }),
       );
       const line = best !== null ? `Best ${clock(best)}. Ready to share.` : info.code ? 'Not driven to the end yet.' : 'Keep drawing: it is not a road yet.';
       grid.appendChild(this.card(t.d, line, acts, edit));
