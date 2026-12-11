@@ -25,6 +25,7 @@ import { BatteryView } from '../shared/battery';
 import { RescueController } from './game/rescue';
 import { MissionController } from './game/missions';
 import { RaceController } from './game/race';
+import { RivalPack, rivalLevel, setRivalLevel, RIVAL_LEVELS, type RivalLevel } from './game/rivals';
 import { CarBar } from './game/car-bar';
 import { renderCarThumbs } from './render/car-thumbs';
 import { slotLabel } from '../shared/car-slots';
@@ -159,6 +160,8 @@ async function boot(): Promise<void> {
   loading.setMap(map.name);
   /** Free drive, or one lap against the clock. A drawn track always has its clock (the test run). */
   const mode = parseMode(params.get('mode'));
+  /** A race against three rivals in a room in this tab (see game/rivals.ts). */
+  const soloRace = mode === 'race';
   /** Remember this game for the Title's Continue: the map, the mode, the car. */
   const saveLast = (car: CarRole): void => {
     try {
@@ -166,7 +169,7 @@ async function boot(): Promise<void> {
         map: map.id,
         name: map.name,
         ...(custom && params.get('src') === 'shared' ? { src: 'shared' as const } : {}),
-        ...(mode === 'trial' && !custom ? { mode: 'trial' as const } : {}),
+        ...(mode === 'race' ? { mode: 'race' as const } : mode === 'trial' && !custom ? { mode: 'trial' as const } : {}),
         car,
       };
       localStorage.setItem(LAST_KEY, JSON.stringify(last));
@@ -379,6 +382,7 @@ async function boot(): Promise<void> {
       lag: net.lagMs,
       signal: signalRule,
       crew: net.isLocal,
+      ...(soloRace ? { solo: 'Race vs 3 rivals' } : {}),
       map: { list: [...MAPS.map((m) => ({ id: m.id, name: m.name })), ...(custom ? [{ id: 'custom', name: map.name }] : [])], current: map.id, ownTrack: !!own?.ok && own.code !== custom?.code, copyable: !!custom && !ownTrack },
       races: racesOn(map.id).length ? { list: racesOn(map.id).map((r) => ({ id: r.id, name: r.name, laps: r.laps })) } : undefined,
       missions: !map.features.missions ? undefined : { list: MISSIONS.map((m) => ({ id: m.id, name: m.name, minPlayers: m.minPlayers })) },
@@ -446,7 +450,8 @@ async function boot(): Promise<void> {
           url.searchParams.set('room', code);
           url.searchParams.delete('host');
           history.replaceState(null, '', url);
-        } else setupCrew();
+        } else if (rivals) rivalsWelcomed = true;
+        else setupCrew();
         refreshPanel();
       },
       hop(from, to) {
@@ -516,6 +521,7 @@ async function boot(): Promise<void> {
       },
       race(info, event, by, reason) {
         raceCtl.onMessage(info, event, by, reason, performance.now());
+        if (event === 'start') rivals?.toGrid();
         if (event === 'start') panel.toggle(false); // the lights are what matter now
         if (event === 'complete') {
           const v = raceCtl.view(performance.now());
@@ -894,6 +900,40 @@ async function boot(): Promise<void> {
     nameOf: (id) => (id === net.selfId ? 'You' : roster.get(id)?.name ?? 'A driver'),
     audio,
   });
+  // A solo race: three rivals in a room in this tab, on the first course of this map (or the drawn track's race).
+  const soloRaceDef: RaceDef | null = mode === 'race' ? customDef ?? racesOn(map.id)[0] ?? null : null;
+  const rivals: RivalPack | null = soloRaceDef
+    ? new RivalPack({ pw, specs: () => specs, room: () => net.localRoom, race: raceCtl, remotes: () => remotes, player: () => vehicle }, soloRaceDef, custom?.track ?? null, rivalLevel())
+    : null;
+  let rivalsWelcomed = false;
+  let rivalsStarted = false;
+  /** The rivals join the room and the race starts: lights, then go. */
+  const setupRivals = (): void => {
+    if (!rivals || !soloRaceDef || rivals.ids.length) return;
+    rivals.join(role);
+    const room = net.localRoom;
+    if (room) room.logic.backOfGrid = net.selfId; // start at the back: overtaking is the game
+    raceCtl.start(soloRaceDef.id, 'class');
+  };
+  /** Race again, at a level (the same one, or easier or harder): new rivals, a fresh start. */
+  const rematch = (level: RivalLevel): void => {
+    if (!soloRaceDef) return;
+    setRivalLevel(level);
+    const url = new URL(location.href);
+    url.searchParams.set('car', role);
+    location.replace(url); // a clean room, grid and pack: the simplest way to be sure nothing carries over
+  };
+  racePanel.actions = soloRaceDef
+    ? () => {
+        const lv = rivals?.level ?? 'normal';
+        const i = RIVAL_LEVELS.indexOf(lv);
+        const name: Record<RivalLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+        const out = [{ label: 'Race again', go: () => rematch(lv) }];
+        if (i > 0) out.push({ label: `Easier (${name[RIVAL_LEVELS[i - 1]!]})`, go: () => rematch(RIVAL_LEVELS[i - 1]!) });
+        if (i < RIVAL_LEVELS.length - 1) out.push({ label: `Harder (${name[RIVAL_LEVELS[i + 1]!]})`, go: () => rematch(RIVAL_LEVELS[i + 1]!) });
+        return out;
+      }
+    : null;
   const applySignalRule = (on: boolean): void => {
     signalRule = on;
     signal.setEnabled(on);
@@ -974,6 +1014,13 @@ async function boot(): Promise<void> {
     trackBest = recordKey() ? bestTime(recordKey()!) : null;
   }
   if (params.has('crew')) net.connectLocal(new LocalRoom()); // the missions alone, with a crew: a room in this tab
+  else if (rivals) {
+    // A solo race: a room in this tab on this map (or this drawn track), so the room's race rules run unchanged.
+    const room = new LocalRoom();
+    room.logic.map = map.id;
+    if (custom) room.logic.track = custom.code;
+    net.connectLocal(room);
+  }
   else if (ROOM_CODE.test(joinCode)) net.connect(joinCode);
   else if (params.has('host')) {
     // "Play with friends: Create a room" from the Title. Drop the flag at once so a reload does not make a second room.
@@ -1003,7 +1050,7 @@ async function boot(): Promise<void> {
   const pause = new PauseMenu({
     online: () => net.status === 'on',
     roomCode: () => net.code,
-    restart: testRun ? restartTrial : null,
+    restart: soloRaceDef ? () => rematch(rivals?.level ?? 'normal') : testRun ? restartTrial : null,
     editTrack: () => editTrack,
     toLobby: () => (isHost() && lobbyInfo?.session === 'live' ? () => net.sendLobby({ op: 'back' }) : null),
     invite() {
@@ -1104,6 +1151,7 @@ async function boot(): Promise<void> {
     rescue,
     missions,
     race: raceCtl,
+    get rivals() { return rivals; },
     map,
     terrain,
     get terrainBake() { return terrainGroup.userData.bake; },
@@ -1263,7 +1311,7 @@ async function boot(): Promise<void> {
     scenarioWorld.sync(missions.info);
     scenarioWorld.update(frame);
     toolsCtl.setOffered(missions.def?.tools);
-    toolTiles.update(toolsCtl.offered, toolsCtl.tools.stock, toolsCtl.selected, map.features.missions || net.status === 'on');
+    toolTiles.update(toolsCtl.offered, toolsCtl.tools.stock, toolsCtl.selected, !soloRace && (map.features.missions || net.status === 'on'));
     placedObjects.update(frame);
     hud.setGear(hasLowRange(role) ? (vehicle.gear === 'low' ? 'LOW RANGE (G)' : 'HIGH RANGE (G for low)') : null, vehicle.gear === 'low');
 
@@ -1275,8 +1323,10 @@ async function boot(): Promise<void> {
       vehicle.pushPlanar(rope.x + winchPull.x, rope.z + winchPull.z, FIXED_DT, winchPull.x !== 0 || winchPull.z !== 0);
       rescue.step(FIXED_DT);
       vehicle.step(raceHold ? { ...NO_INPUT, handbrake: true } : signal.filter(input.read(FIXED_DT), FIXED_DT, vehicle.forwardSpeed()), FIXED_DT);
+      rivals?.step(FIXED_DT, performance.now());
       pw.world.step();
       vehicle.afterPhysics();
+      rivals?.afterPhysics();
       const hard = tether.constrain(FIXED_DT);
       vehicle.changeVelocity(hard.x, hard.z);
       acc -= FIXED_DT;
@@ -1352,6 +1402,7 @@ async function boot(): Promise<void> {
       }
     }
     const pose = vehicle.pose(acc / FIXED_DT);
+    rivals?.update(performance.now(), frame, acc / FIXED_DT);
     xform.update(vehicle, pose, frame);
     const boostNow = vehicle.nitro.active ? vehicle.nitro.blend : 0;
     if (orbit.active) orbit.update(pose, frame, boostNow, input.look());
@@ -1371,6 +1422,11 @@ async function boot(): Promise<void> {
     if (firstFrame) {
       firstFrame = false;
       loading.hide();
+    }
+    // A solo race: the lights start once the track is on screen, a moment after loading, never behind the loading screen.
+    if (rivalsWelcomed && !rivalsStarted) {
+      rivalsStarted = true;
+      window.setTimeout(setupRivals, 900);
     }
   });
 }

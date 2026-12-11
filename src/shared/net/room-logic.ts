@@ -80,6 +80,8 @@ export class RoomLogic {
   map: MapId = DEFAULT_MAP;
   /** The drawn track the room is on (its code, see track-share.ts), when the map is 'custom'. Saved with the room. */
   track: string | null = null;
+  /** A solo race against rivals: this player starts from the back of the grid, to fight their way to the front. */
+  backOfGrid: string | null = null;
   /** The shared toolbox and what has been put down from it. Saved with the room. */
   tools: Tools = newTools();
   /** When each Relay last charged the battery (room clock, ms). Not saved: a slept room has cooled down. */
@@ -674,7 +676,8 @@ export class RoomLogic {
     if (def.map !== this.map) return refuse(`${def.name} is on ${mapById(def.map)?.name ?? def.map}. Change the map first.`);
     if (this.raceActive(now)) return refuse('A race is already on.');
     if (this.mission?.status === 'running') return refuse('Finish or end the mission first.');
-    const racers = [...this.players.values()].sort((a, b) => a.id.localeCompare(b.id));
+    const back = this.backOfGrid;
+    const racers = [...this.players.values()].sort((a, b) => (a.id === back ? 1 : 0) - (b.id === back ? 1 : 0) || a.id.localeCompare(b.id));
     if (mode === 'class' && racers.some((r) => r.role !== racers[0]!.role)) return refuse('A class race is one kind of car. Everyone press the same number (1 to 4), or start a mixed race.');
     this.race = startRace(def, mode, racers.map((r) => ({ id: r.id, role: r.role })), now, p.id);
     return { out: [this.raceOut(now, 'start', p.id)], close: [] };

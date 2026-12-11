@@ -60,6 +60,8 @@ export class LocalRoom {
   private human = 'h0';
   private lastHumanFrame: PoseFrame | null = null;
   private readonly crew = new Map<string, Crew>();
+  /** Race rivals: players to the room that a driver in this tab drives (see game/rivals.ts). Not crew: no hopping. */
+  private readonly rivals = new Set<string>();
   private readonly sentAt = new Map<string, number>();
   private nextConn = 1;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -107,6 +109,30 @@ export class LocalRoom {
     this.crewSay(conn, { type: 'pose', ...frame });
     this.crewSay(conn, { type: 'lobby', op: 'ready', on: true }); // the crew is always ready
     return id;
+  }
+
+  /** Add a race rival. Returns its player id, or null when the room is full. */
+  addRival(name: string, role: CarRole): string | null {
+    const conn = `r${this.nextConn++}`;
+    this.rivals.add(conn);
+    this.dispatch(this.logic.hello(conn, { type: 'hello', name, role, key: `rival-${conn}` }, Date.now()));
+    const id = this.idOf(conn);
+    if (!id) {
+      this.rivals.delete(conn);
+      return null;
+    }
+    this.crewSay(conn, { type: 'lobby', op: 'ready', on: true });
+    return id;
+  }
+
+  /** A rival does something in the room (passes a gate, resets): the room hears it from that rival. */
+  rivalSay(id: string, msg: ClientMsg): void {
+    for (const conn of this.rivals) if (this.idOf(conn) === id) this.crewSay(conn, msg);
+  }
+
+  isRival(id: string): boolean {
+    for (const conn of this.rivals) if (this.idOf(conn) === id) return true;
+    return false;
   }
 
   /** Every crew car: its player id and role. */
@@ -228,7 +254,7 @@ export class LocalRoom {
     }
     for (const { conn, reason } of r.close) if (conn === this.human) this.socket?.close(1008, reason);
     // The crew is always ready for whatever the player picks.
-    if (lobby) for (const conn of this.crew.keys()) {
+    if (lobby) for (const conn of [...this.crew.keys(), ...this.rivals]) {
       const p = this.byConn(conn);
       if (p && !this.logic.ready.has(p.id)) this.crewSay(conn, { type: 'lobby', op: 'ready', on: true });
     }

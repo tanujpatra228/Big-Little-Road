@@ -13,12 +13,12 @@ describe('solo setup', () => {
     expect(trial.map((m) => m.id)).toContain('speedway');
   });
 
-  it('has the three modes, missions last', () => {
-    expect(MODES.map((m) => m.id)).toEqual(['free', 'trial', 'missions']);
+  it('has the four modes, race second, missions last', () => {
+    expect(MODES.map((m) => m.id)).toEqual(['free', 'race', 'trial', 'missions']);
   });
 
   it('tags a map with where it is and what it has', () => {
-    expect(mapTags(mapById('speedway')!)).toEqual(['Earth', expect.stringMatching(/^1\.\d km lap$/), 'Time trial']);
+    expect(mapTags(mapById('speedway')!)).toEqual(['Earth', expect.stringMatching(/^1\.\d km lap$/), 'Race']);
     expect(mapTags(mapById('crater-run')!)[0]).toBe('Moon');
     expect(mapTags(mapById('backyard')!)).toContain('Missions');
   });

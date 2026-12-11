@@ -25,15 +25,15 @@ export interface LastPlayed {
   src?: 'shared';
   name: string;
   /** Left out for free drive. */
-  mode?: 'trial';
+  mode?: 'trial' | 'race';
   car?: CarRole;
 }
 
-/** How a solo game is played: drive anywhere, or one lap against the clock. */
-export type PlayMode = 'free' | 'trial';
+/** How a solo game is played: drive anywhere, one lap against the clock, or a race against three rivals. */
+export type PlayMode = 'free' | 'trial' | 'race';
 
 export const parseCar = (v: unknown): CarRole | undefined => (CAR_ORDER.includes(v as CarRole) ? (v as CarRole) : undefined);
-export const parseMode = (v: unknown): PlayMode => (v === 'trial' ? 'trial' : 'free');
+export const parseMode = (v: unknown): PlayMode => (v === 'trial' || v === 'race' ? v : 'free');
 
 export const LAST_KEY = 'blr-last';
 
@@ -47,7 +47,7 @@ export function parseLast(raw: string | null): LastPlayed | null {
       map: v.map,
       name: v.name.slice(0, 60),
       ...(v.src === 'shared' ? { src: 'shared' as const } : {}),
-      ...(v.mode === 'trial' ? { mode: 'trial' as const } : {}),
+      ...(v.mode === 'trial' || v.mode === 'race' ? { mode: v.mode } : {}),
       ...(car ? { car } : {}),
     };
   } catch {
@@ -69,7 +69,7 @@ export interface PlayOptions {
 export function playQuery(map: string, o: PlayOptions = {}): string {
   const q = new URLSearchParams({ map });
   if (map === 'custom' && o.src === 'shared') q.set('src', 'shared');
-  if (o.mode === 'trial') q.set('mode', 'trial');
+  if (o.mode === 'trial' || o.mode === 'race') q.set('mode', o.mode);
   if (o.car) q.set('car', o.car);
   if (o.host) q.set('host', '1');
   if (o.crew) q.set('crew', '1');
@@ -78,7 +78,7 @@ export function playQuery(map: string, o: PlayOptions = {}): string {
 
 /** What Continue says: the map, then the mode and car when they are not the defaults. */
 export function continueLabel(last: LastPlayed, carName: (r: CarRole) => string): string {
-  return [last.name, last.mode === 'trial' ? 'time trial' : null, last.car ? carName(last.car) : null].filter(Boolean).join(', ');
+  return [last.name, last.mode === 'trial' ? 'time trial' : last.mode === 'race' ? 'race' : null, last.car ? carName(last.car) : null].filter(Boolean).join(', ');
 }
 
 /** A room code from what a player typed or pasted: the four letters, or a whole link with ?room=. */

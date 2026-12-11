@@ -286,7 +286,7 @@ export class TitleScreen {
         }
         this.mode = m.id;
         this.show('maps');
-      }, [this.tags(m.id === 'missions' ? ['3 missions', 'Solo with a crew'] : [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : 'Every map'])], modePicture(m.id, m.name));
+      }, [this.tags(m.id === 'missions' ? ['3 missions', 'Solo with a crew'] : [m.id === 'trial' ? `${mapsFor('trial').length} tracks, and yours` : m.id === 'race' ? `${mapsFor('race').length} tracks, 3 rivals` : 'Every map'])], modePicture(m.id, m.name));
       if (m.id === this.mode) c.classList.add('on');
       grid.appendChild(c);
     }
@@ -308,7 +308,7 @@ export class TitleScreen {
         libId: t.id,
         map: { ...custom, size: 560, lunar: d.theme === 'moon' },
         name: d.name || 'Your track',
-        blurb: this.mode === 'trial' ? 'Your own track. A finished lap lets you share it.' : 'A track you drew.',
+        blurb: this.mode === 'trial' ? 'Your own track. A finished lap lets you share it.' : this.mode === 'race' ? 'Your own track, against three rivals.' : 'A track you drew.',
         drawn: built.track,
         tags: [d.theme === 'moon' ? 'Moon' : 'Earth', `${km.toFixed(1)} km ${built.drawn.closed ? 'lap' : 'run'}`, 'Yours'],
       });

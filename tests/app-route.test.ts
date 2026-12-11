@@ -41,7 +41,7 @@ describe('Continue', () => {
     expect(last).toEqual({ map: 'speedway', name: 'Speedway', mode: 'trial', car: 'f1' });
     expect(continueLabel(last, (r) => r.toUpperCase())).toBe('Speedway, time trial, F1');
     expect(continueLabel({ map: 'backyard', name: 'The Backyard' }, (r) => r)).toBe('The Backyard');
-    expect(parseLast(JSON.stringify({ map: 'moon', name: 'Moon', mode: 'race', car: 'tank' }))).toEqual({ map: 'moon', name: 'Moon' });
+    expect(parseLast(JSON.stringify({ map: 'moon', name: 'Moon', mode: 'rally', car: 'tank' }))).toEqual({ map: 'moon', name: 'Moon' });
   });
 
   it('reads a car and a mode from the address, and ignores anything else', () => {
@@ -49,7 +49,8 @@ describe('Continue', () => {
     expect(parseCar('tank')).toBeUndefined();
     expect(parseCar(null)).toBeUndefined();
     expect(parseMode('trial')).toBe('trial');
-    expect(parseMode('race')).toBe('free');
+    expect(parseMode('race')).toBe('race');
+    expect(parseMode('rally')).toBe('free');
   });
 });
 

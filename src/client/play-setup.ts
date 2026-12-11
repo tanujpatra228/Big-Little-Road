@@ -16,13 +16,14 @@ export interface ModeInfo {
 
 export const MODES: readonly ModeInfo[] = [
   { id: 'free', name: 'Free drive', line: 'Drive anywhere. Jumps, mud, the toolbox, no clock.' },
+  { id: 'race', name: 'Race', line: 'Three laps against three rival drivers. They brake late, block and bump. Beat them to the line.' },
   { id: 'trial', name: 'Time trial', line: 'One lap of a track against the clock and your best time.' },
   { id: 'missions', name: 'Missions', line: 'The co-op puzzles in the backyard. Alone, you run a crew of three cars and hop between them.' },
 ];
 
-/** The built-in maps a mode can be played on. Time trials need a course; free drive goes anywhere. */
+/** The built-in maps a mode can be played on. Races and time trials need a course; free drive goes anywhere. */
 export function mapsFor(mode: PlayMode): MapDef[] {
-  return mode === 'trial' ? MAPS.filter((m) => racesOn(m.id).length > 0) : [...MAPS];
+  return mode === 'trial' || mode === 'race' ? MAPS.filter((m) => racesOn(m.id).length > 0) : [...MAPS];
 }
 
 /** The small labels on a map card. */
@@ -31,7 +32,7 @@ export function mapTags(map: MapDef): string[] {
   const race = racesOn(map.id)[0];
   if (race) tags.push(`${(lapLength(race) / 1000).toFixed(1)} km lap`);
   if (map.features.missions) tags.push('Missions');
-  if (race) tags.push('Time trial');
+  if (race) tags.push('Race');
   return tags;
 }
 

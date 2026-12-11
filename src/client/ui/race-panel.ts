@@ -31,6 +31,9 @@ export class RacePanel {
   private boardSig = '';
   private cardSig = '';
 
+  /** Buttons for the results card in place of "Close results" (a solo race: race again, easier, harder). */
+  actions: (() => Array<{ label: string; go: () => void }>) | null = null;
+
   constructor(private readonly onClose: () => void) {
     const css = document.createElement('style');
     css.textContent = `
@@ -161,9 +164,14 @@ export class RacePanel {
     const note = document.createElement('div');
     note.className = 'note';
     note.textContent = view.mode === 'mixed' ? 'Mixed race: the score is time scaled to each car class, so every class races its own pace. Resets add 5 s each.' : 'Resets add 5 s each.';
-    const close = document.createElement('button');
-    close.textContent = 'Close results';
-    close.addEventListener('click', () => this.onClose());
-    this.card.append(h, table, note, close);
+    const buttons = (this.actions?.() ?? [{ label: 'Close results', go: () => this.onClose() }]).map((a, i) => {
+      const b = document.createElement('button');
+      b.textContent = a.label;
+      if (i > 0) b.style.cssText = 'margin-left:8px;background:#ffffff22';
+      b.addEventListener('click', () => a.go());
+      return b;
+    });
+    this.card.append(h, table, note, ...buttons);
+    buttons[0]?.focus();
   }
 }
