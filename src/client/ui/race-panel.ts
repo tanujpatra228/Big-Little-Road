@@ -80,7 +80,8 @@ export class RacePanel {
       this.boardSig = this.cardSig = '';
       return;
     }
-    const over = view.phase === 'finished';
+    // A solo race (it has its own buttons) shows the results the moment you cross the line; rivals still out there fill in live.
+    const over = view.phase === 'finished' || (!!this.actions && !!view.me?.finished);
     this.root.classList.toggle('on', !over);
     // The lights.
     const c = view.count;
@@ -128,7 +129,7 @@ export class RacePanel {
       this.cardSig = '';
       return;
     }
-    const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.totalMs}`).join('|');
+    const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.totalMs}`).join('|') + view.phase;
     if (sig === this.cardSig) return;
     this.cardSig = sig;
     this.card.replaceChildren();
@@ -150,7 +151,7 @@ export class RacePanel {
         ordinal(r.place),
         r.name,
         ...(view.mode === 'mixed' ? [fleetCars(fleetOf(mapById(view.def.map)))[r.role].label.split(' (')[0]!] : []),
-        r.totalMs !== null ? fmtTime(r.totalMs) : 'did not finish',
+        r.totalMs !== null ? fmtTime(r.totalMs) : view.phase === 'finished' ? 'did not finish' : 'still racing',
         r.bestMs !== null ? fmtTime(r.bestMs) : '-',
         view.mode === 'mixed' ? (r.scoreMs !== null ? fmtTime(r.scoreMs) : '-') : r.penaltyMs ? `${r.penaltyMs / 5000}` : '0',
       ];

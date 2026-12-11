@@ -2,7 +2,7 @@
   "$schema": "https://opengame.io/schema/opengame.json",
   "title": "Big Little Road",
   "tagline": "Tiny RC cars, a giant world, and friends to tow you out of the mud.",
-  "description": "Drive tiny RC cars through a giant backyard, a forest, a monster truck arena and the Moon. Race, drift, draw your own tracks with jumps and ramps, and team up with friends to tow, winch and rescue each other out of mud, water and dead zones.",
+  "description": "Drive tiny RC cars through a giant backyard, a forest, a monster truck arena and the Moon. Race three rival drivers who brake late, block and bump, drift for nitro, draw your own tracks with jumps and ramps, and team up with friends to tow, winch and rescue each other out of mud, water and dead zones.",
   "genre": "racing-sports",
   "kind": "game",
   "build": {
