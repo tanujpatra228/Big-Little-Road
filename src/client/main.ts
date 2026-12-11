@@ -6,6 +6,8 @@ import { CrushController } from './game/crush';
 import { Surface } from '../shared/surfaces';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
+import { GhostCar, loadGhost, saveGhost } from './game/ghost';
+import { GhostRecorder, splitDelta } from '../shared/ghost';
 import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
 import { decodeDrawing, prepareShare } from '../shared/track-share';
 import { TrackEditor } from './ui/track-editor';
@@ -842,6 +844,8 @@ async function boot(): Promise<void> {
   const restartTrial = (): void => {
     if (!testRun || !trialDef) return;
     testRun.reset();
+    ghostRec.reset();
+    ghostSplit = null;
     const g = gridSlot(trialDef, 0);
     spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
   };
@@ -849,15 +853,55 @@ async function boot(): Promise<void> {
   /** Finishing a lap of your own track validates it: back to the editor, or save and leave for My tracks. */
   const validated = ownTrack && editTrack ? new ValidatedPrompt(editTrack.go, () => location.assign(`${location.pathname}?editor`)) : null;
   let trackBest: number | null = null; // set once the first car is in
+  // The ghost of the best lap in this car on this track, and the run being recorded to replace it.
+  const ghostRec = new GhostRecorder();
+  let ghost: GhostCar | null = null;
+  let ghostKey: string | null = null;
+  let ghostSplit: { ms: number; at: number } | null = null; // the last gate's time against the ghost, and when
+  let ghostLast = 0;
+  let ghostReload = false;
+  /** The ghost for this trial, loaded when the key (track and car) changes, or back on the grid after a new one was kept. */
+  const ghostFor = (key: string): GhostCar | null => {
+    if (ghostKey === key && !(ghostReload && testRun?.startedAt === null)) return ghost;
+    ghostReload = false;
+    ghost?.dispose();
+    ghostKey = key;
+    const run = loadGhost(key);
+    const spec = run ? (specs[run.role as CarRole] ?? specs[role]) : null;
+    ghost = run && spec ? new GhostCar(scene, spec, run) : null;
+    return ghost;
+  };
   const stepTestRun = (now: number): void => {
     const key = recordKey();
     if (!testRun || !key) return;
     const t = vehicle.body.translation();
     const event = raceCtl.active ? null : testRun.update(t.x, t.z, vehicle.speed, now);
+    const g = raceCtl.active ? null : ghostFor(key);
+    const runT = testRun.startedAt === null ? 0 : now - testRun.startedAt;
+    if (event === 'start') {
+      ghostRec.reset();
+      ghostSplit = null;
+    }
+    if (testRun.startedAt !== null && (!testRun.finished || event === 'finish')) {
+      const q = vehicle.body.rotation();
+      ghostRec.add(runT, { x: t.x, y: t.y, z: t.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, v: vehicle.speed, steer: vehicle.wheelState(0).steer, boost: vehicle.nitro.active });
+    }
+    if (event === 'gate' || event === 'finish') {
+      const at = event === 'finish' ? testRun.finishedMs! : runT;
+      ghostRec.gate(at);
+      const d = g ? splitDelta(g.run, testRun.taken - 1, at) : null;
+      ghostSplit = d === null ? null : { ms: d, at: now };
+    }
+    const dt = Math.min(0.1, Math.max(0, (now - ghostLast) / 1000));
+    ghostLast = now;
+    g?.show(raceCtl.active ? null : runT, dt, t);
     if (event === 'finish') {
       const ms = testRun.finishedMs!;
       const first = bestTime(key) === null;
       const fresh = saveBest(key, ms);
+      const run = ghostRec.finish(role, ms);
+      // A new best (or the first lap kept) becomes the ghost of the next run; the old one finishes its lap first.
+      if (run && (fresh || !g) && saveGhost(key, run)) ghostReload = true;
       trackBest = bestTime(key);
       validated?.show({ ms, first, best: trackBest ?? ms });
       const car = specs[role].label.split(' (')[0];
@@ -874,6 +918,9 @@ async function boot(): Promise<void> {
         total: testRun.total,
         best: trackBest,
         proves: ownTrack,
+        // A split shows for a few seconds after each gate; the one at the finish stays.
+        split: ghostSplit && (testRun.finished || now - ghostSplit.at < 4000) ? ghostSplit.ms : null,
+        ghost: g ? g.run.ms : null,
       });
   };
   const racePositions = (): Record<string, { x: number; z: number }> => {

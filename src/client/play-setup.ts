@@ -17,7 +17,7 @@ export interface ModeInfo {
 export const MODES: readonly ModeInfo[] = [
   { id: 'free', name: 'Free drive', line: 'Drive anywhere. Jumps, mud, the toolbox, no clock.' },
   { id: 'race', name: 'Race', line: 'Three laps against three rival drivers. They brake late, block and bump. Beat them to the line.' },
-  { id: 'trial', name: 'Time trial', line: 'One lap of a track against the clock and your best time.' },
+  { id: 'trial', name: 'Time trial', line: 'One lap against the clock and the ghost of your best lap.' },
   { id: 'missions', name: 'Missions', line: 'The co-op puzzles in the backyard. Alone, you run a crew of three cars and hop between them.' },
 ];
 

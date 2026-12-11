@@ -146,7 +146,7 @@ export class RemoteCar {
 }
 
 /** A name tag that always faces the camera. */
-function makeLabel(text: string): THREE.Sprite {
+export function makeLabel(text: string): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
