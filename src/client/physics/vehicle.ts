@@ -10,6 +10,7 @@ import { DRIFT, DRIFT_BRAKE, DriftState, NO_DRIFT, slipAngle, type DriftOutput }
 import { RIGHTED_AT, rollRate } from '../../shared/rescue';
 import { JumpState, airLevel, jumpImpulse, jumpSpeed } from '../../shared/jump';
 import type { PhysicsWorld } from './world';
+import { footprintOf, registerCar } from './car-contact';
 
 const WHEELS = 4;
 const FIXED_STEP = 1 / 60;
@@ -65,11 +66,13 @@ export function chassisCollider(R: typeof RAPIER, spec: CarSpec): RAPIER.Collide
  */
 export class RemoteBody {
   private body: RAPIER.RigidBody;
+  private readonly unregister: () => void;
 
   constructor(private readonly pw: PhysicsWorld, spec: CarSpec) {
     const R = pw.rapier;
     this.body = pw.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -200, 0)); // parked out of the way until the first pose
     pw.world.createCollider(chassisCollider(R, spec).setFriction(0.3).setRestitution(0.05), this.body);
+    this.unregister = registerCar(pw.world, footprintOf(this.body, spec));
   }
 
   moveTo(p: { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number }): void {
@@ -78,6 +81,7 @@ export class RemoteBody {
   }
 
   dispose(): void {
+    this.unregister();
     this.pw.world.removeRigidBody(this.body);
   }
 }
@@ -108,6 +112,7 @@ export class Vehicle {
   private velBefore = { x: 0, y: 0, z: 0 };
   private impact: Impact | null = null;
   private pulled = false;
+  private readonly unregister: () => void;
   /** Set by a winch pull: the tyres slide instead of holding, so a car can be dragged sideways. Cleared each step. */
   private loose = false;
   private readonly jumpState = new JumpState();
@@ -159,6 +164,7 @@ export class Vehicle {
       { x: 0, y: 0, z: 0, w: 1 },
     );
 
+    this.unregister = registerCar(pw.world, footprintOf(this.body, spec));
     this.ctrl = pw.world.createVehicleController(this.body);
     const down = { x: 0, y: -1, z: 0 };
     const axle = { x: -1, y: 0, z: 0 };
@@ -610,6 +616,7 @@ export class Vehicle {
   }
 
   dispose(): void {
+    this.unregister();
     this.pw.world.removeVehicleController(this.ctrl);
     this.pw.world.removeRigidBody(this.body);
   }

@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PLATFORM_WALL, type Terrain } from '../../shared/terrain';
 import type { Boulder } from '../../shared/boulders';
 import type { Shape } from '../../shared/scenery';
+import { separateCars } from './car-contact';
 
 export const FIXED_DT = 1 / 60;
 
@@ -46,6 +47,12 @@ function shapeRotation(s: Shape): { x: number; y: number; z: number; w: number }
 export function createPhysicsWorld(terrain: Terrain, boulders: readonly Boulder[] = [], scenery: readonly Shape[] = []): PhysicsWorld {
   const world = new RAPIER.World({ x: 0, y: -(terrain.gravity ?? 9.81), z: 0 });
   world.timestep = FIXED_DT;
+  // Every step also keeps cars from sliding into each other at the tyres (car-contact.ts).
+  const step = world.step.bind(world);
+  world.step = (events?: RAPIER.EventQueue, hooks?: RAPIER.PhysicsHooks): void => {
+    step(events, hooks);
+    separateCars(world);
+  };
   const ground = world.createCollider(groundDesc(terrain));
   // An invisible wall just inside the fence, where its slope starts to rise. The slope alone is a ramp: a very fast car
   // (the F1) would launch up it and over. The wall stops it at the foot instead.
