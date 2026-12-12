@@ -1,3 +1,4 @@
+import { roomLink } from '../share-links';
 import { menuOpen } from './menu-style';
 import { CARS, type CarRole } from '../../shared/cars';
 import type { NetStatus } from '../net/room-client';
@@ -344,7 +345,7 @@ export class CoopPanel {
     const copy = el('button', 'Copy link');
     copy.title = 'Copy the invite link';
     copy.addEventListener('click', () => {
-      const link = `${location.origin}${location.pathname}?room=${s.code}`;
+      const link = roomLink(s.code);
       void navigator.clipboard?.writeText(link).then(
         () => (copy.textContent = 'Copied!'),
         () => (copy.textContent = link),

@@ -9,6 +9,8 @@ import type { Tools } from '../shared/toolbox';
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  /** One store for tracks shared by id (src/worker/tracks.ts). */
+  TRACKS: DurableObjectNamespace<import('./tracks').Tracks>;
   /** Other pages allowed to use the server, comma-separated exact origins (the OpenGame jam build). */
   ALLOWED_ORIGINS?: string;
 }

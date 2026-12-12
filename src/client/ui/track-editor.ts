@@ -1,3 +1,4 @@
+import { trackShareLink } from '../share-links';
 /**
  * The track editor (`?editor&edit`): draw a road on a top-down map, lay stickers on it, drive it, share it.
  *
@@ -28,7 +29,7 @@ import {
 } from '../../shared/track-build';
 import { DRAW_DEFAULTS } from '../../shared/track-draw';
 import { featureHeight, featureLength, roadSurfaceAt, type RoadSurface } from '../../shared/tracks';
-import { bestTime, loadDrawing, saveDrawing, trackLink } from '../game/custom-track';
+import { bestTime, loadDrawing, saveDrawing } from '../game/custom-track';
 import { clock } from '../../shared/test-run';
 import { prepareShare, type ShareResult } from '../../shared/track-share';
 import { keepInside, snapAngle, straightPoints } from '../../shared/pen-line';
@@ -585,9 +586,13 @@ export class TrackEditor {
       this.toast('Drive it to the end first: one lap, or the run to the finish. That proves it can be finished.', 'bad');
       return;
     }
-    const link = trackLink(this.share.code);
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => this.toast('Link copied. Anyone who opens it can drive your track.', 'good'), () => this.toast(link));
-    else this.toast(link);
+    trackShareLink(this.share.code).then(
+      (link) => {
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => this.toast('Link copied. Anyone who opens it can drive your track.', 'good'), () => this.toast(link));
+        else this.toast(link);
+      },
+      () => this.toast('The link could not be made: the game server did not answer. Try again in a moment.', 'bad'),
+    );
   }
 
   // ---- the panel ----

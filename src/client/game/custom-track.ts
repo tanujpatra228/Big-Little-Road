@@ -76,11 +76,6 @@ export function resolveSharedMap(): CustomMap | null {
   return code ? mapOf(code) : null;
 }
 
-/** The link that opens a track. */
-export function trackLink(code: string): string {
-  return `${location.origin}${location.pathname}?track=${code}`;
-}
-
 // ---- finished runs: the proof that a track can be driven to the end, and the best time on it ----
 
 const RECORDS_KEY = 'blr-records';

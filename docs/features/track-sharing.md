@@ -38,6 +38,16 @@ On a track from a link or a room, the map row has an **Edit copy** button. It ad
 - The grid is behind the start line, on the road: a circuit has the closing stretch there and an open road has the lead-in (see `track-editor.md`).
 - A race belongs to its track: a new track or map ends it, and a room that wakes without its track has no race.
 
+## Sharing on OpenGame (invite links)
+
+On OpenGame the game runs in a frame at `<label>.opengame.gg`, and a link to that address opens a warning page instead of the game, so `?room=` and `?track=` links do not work there. The game uses the OpenGame SDK's invite links instead (`src/client/opengame.ts`, `src/client/share-links.ts`):
+
+- **Rooms:** Copy link and Invite give `og.invite.link(code)`, the game's OpenGame page with `?join=ABCD`. A room code (4 capitals) is a valid invite code.
+- **Tracks:** an invite carries at most 22 characters, and a track code is up to 2,800. Copy link first stores the track on the Worker (`POST /api/tracks`, the `Tracks` Durable Object) under a 22-character id (the first 16 bytes of its SHA-256, base64url: `src/shared/track-id.ts`), then shares `?join=<id>`. The same track always gets the same id.
+- **Arriving:** the title page reads `og.invite.code`. Four capitals go to `?room=`. A 22-character id is fetched (`GET /api/tracks/<id>`) and opened as a shared track. Each invite is followed once per tab (`blr-invite-done` in sessionStorage), so leaving the room for the title does not pull the player back in.
+- On our own site nothing changes: the SDK finds no OpenGame page, and links carry the code as before.
+- **Cost (free plan):** each track share and each track opened is one Durable Object request (the GET is also cacheable for a day). The store keeps at most 100,000 tracks (under 300 MB at the largest track size). Nothing runs on a timer.
+
 ## Not yet
 
 - No measured pars: E5b. The validation run is in `test-run.md`.

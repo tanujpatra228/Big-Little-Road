@@ -18,6 +18,15 @@ ALLOWED_ORIGINS = "https://zr4wbnkn5q3v.opengame.gg"
 name = "ROOMS"
 class_name = "Room"
 
+# One store for tracks shared by id (OpenGame invite links cannot carry a whole track).
+[[durable_objects.bindings]]
+name = "TRACKS"
+class_name = "Tracks"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Tracks"]

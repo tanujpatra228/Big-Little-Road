@@ -7,6 +7,8 @@ import { Surface } from '../shared/surfaces';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
 import { keyFor } from './keymap-store';
+import { openGame } from './opengame';
+import { followInvite, roomLink } from './share-links';
 import { GhostCar, loadGhost, saveGhost } from './game/ghost';
 import { GhostRecorder, splitDelta } from '../shared/ghost';
 import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
@@ -97,10 +99,13 @@ async function boot(): Promise<void> {
   onSettings(applyPageSettings); // larger text, on every screen
   const route = routeOf(params);
   // The front door: the live scene and the menu. Every choice there is a page load into the game.
+  void openGame(); // on OpenGame: the page around the game, for invite links (nothing outside a frame)
   if (route === 'title') {
     const stage = createStage(params);
     const titleScene = runTitleScene(stage);
     new TitleScreen((query) => location.assign(`${location.pathname}${query}`), titleScene);
+    // Opened from an OpenGame invite: on to the room, or the shared track.
+    void followInvite((query) => location.replace(`${location.pathname}${query}`));
     return;
   }
   // Create: the player's tracks over the title scene (?editor), and the editor itself (?editor&edit), a page of its
@@ -1106,7 +1111,7 @@ async function boot(): Promise<void> {
         void startRoom();
         return;
       }
-      const link = `${location.origin}${location.pathname}?room=${net.code}`;
+      const link = roomLink(net.code);
       void navigator.clipboard?.writeText(link).then(
         () => hud.toast('Link copied', `Send it to a friend. Room ${net.code}`, 3000),
         () => hud.toast(`Room ${net.code}`, link, 6000),

@@ -438,5 +438,18 @@ check('plain GET to the socket route rejected (426)', noUpgrade.status === 426);
 }
 
 for (const x of [reload, c, d, other, b]) try { x.close(); } catch {}
+// Shared tracks by id (OpenGame invite links carry 22 characters, not a whole track).
+{
+  const track = 'AQAFU21va2UdwAIAAxwTMBMYLygfFEcYUxBPAFMPRxdPOxMXEy8DGwQbFC8UFzAnIBNIF1QPUABUEEgYUDwUGBQwBBwA';
+  const post = (body) => fetch(`${base}/api/tracks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const a = await post({ code: track }).then((r) => r.json());
+  const b = await post({ code: track }).then((r) => r.json());
+  check('a track is kept under a 22-character id, the same id each time', /^[A-Za-z0-9_-]{22}$/.test(a.id ?? '') && a.id === b.id, a.id);
+  const back = await fetch(`${base}/api/tracks/${a.id}`).then((r) => r.json());
+  check('the id gives the track back', back.code === track);
+  check('text that is not a track is refused', (await post({ code: 'AAAAAAAA' })).status === 422);
+  check('an unknown id is not found', (await fetch(`${base}/api/tracks/${'x'.repeat(22)}`)).status === 404);
+}
+
 console.log(failures === 0 ? '\nALL PASSED' : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

@@ -1,8 +1,9 @@
+import { trackShareLink } from '../share-links';
 import { mapById } from '../../shared/maps';
 import { clock } from '../../shared/test-run';
 import { buildTrack, type Drawing } from '../../shared/track-build';
 import { decodeDrawing, prepareShare } from '../../shared/track-share';
-import { bestTime, trackLink } from '../game/custom-track';
+import { bestTime } from '../game/custom-track';
 import { addTrack, copyName, deleteTrack, duplicateTrack, forgetShared, library, setOpen, sharedList } from '../game/track-library';
 import { drawMapPicture } from './map-picture';
 import { addMenuStyle, arrowNav, menuButton } from './menu-style';
@@ -137,9 +138,14 @@ export class CreateScreen {
   }
 
   private copy(code: string): void {
-    const link = trackLink(code);
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => this.say('Link copied. Anyone who opens it can drive the track.'), () => this.say(link));
-    else this.say(link);
+    this.say('Making the link...');
+    trackShareLink(code).then(
+      (link) => {
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(() => this.say('Link copied. Anyone who opens it can drive the track.'), () => this.say(link));
+        else this.say(link);
+      },
+      () => this.say('The link could not be made: the game server did not answer. Try again in a moment.'),
+    );
   }
 
   private mine(grid: HTMLElement): void {

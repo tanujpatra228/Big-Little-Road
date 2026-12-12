@@ -17,6 +17,8 @@ Entered 9 December 2026 in **Racing & sports**, models used: Claude Code. Entrie
   (`VITE_SERVER_ORIGIN`). `opengame.json` names it.
 - The Worker answers cross-origin requests only for origins in `ALLOWED_ORIGINS` (`wrangler.toml`),
   which holds the exact origin above. Never a pattern on opengame.gg.
+- Share links on OpenGame are the SDK's invite links (`?join=` on the game's OpenGame page); tracks go by a short
+  id stored on the Worker. See `track-sharing.md`, "Sharing on OpenGame".
 - Deploy with the OpenGame CLI (`npm i -g @opengamehq/cli`, `opengame login`, then
   `opengame deploy . --wait`). While the entry is live, a redeploy goes live by itself once review passes.
 - The CLI keeps the link to this game in `.opengame/project.json`, which is gitignored. On a new machine
