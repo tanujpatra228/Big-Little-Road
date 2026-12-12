@@ -274,10 +274,11 @@ export class TrackEditor {
     });
     zoom.append(zout, this.zoomLabel, zin, fit);
     this.renderEmpty();
-    mapBox.append(this.canvas, this.hintBar, this.toastBox, zoom, this.empty, this.tip);
+    mapBox.append(this.canvas, this.toastBox, zoom, this.empty, this.tip);
     const profBox = el('div', 'profbox');
     profBox.append(this.profile);
-    this.area.append(mapBox, profBox);
+    // The tool's line sits in a strip of its own above the map, never over the road being drawn.
+    this.area.append(this.hintBar, mapBox, profBox);
     const main = el('div', 'main');
     main.append(side, this.area);
     this.root.append(bar, main);
@@ -345,9 +346,9 @@ export class TrackEditor {
       .ted .map{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
       .ted .profbox{flex:none;height:96px;border-top:1px solid #ffffff18;background:#0f141b;position:relative}
       .ted .profile{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
-      .ted .hint{position:absolute;left:28px;top:28px;max-width:min(560px,calc(100% - 40px));background:#0c1016d9;border:1px solid #ffffff1f;border-radius:10px;padding:7px 11px;font-size:13px;backdrop-filter:blur(6px);pointer-events:none}
+      .ted .hint{flex:none;min-height:20px;padding:6px 14px;background:#0f141b;border-bottom:1px solid #ffffff18;font-size:13px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .ted .hint b{color:${ACCENT}}
-      .ted .toast{position:absolute;left:50%;top:76px;transform:translate(-50%,-8px);opacity:0;transition:opacity .2s,transform .2s;background:#1b2430f2;border:1px solid #ffffff33;border-radius:10px;padding:9px 14px;font-weight:600;max-width:min(520px,calc(100% - 32px));text-align:center;pointer-events:none;box-shadow:0 8px 26px #0009}
+      .ted .toast{position:absolute;left:50%;top:16px;transform:translate(-50%,-8px);opacity:0;transition:opacity .2s,transform .2s;background:#1b2430f2;border:1px solid #ffffff33;border-radius:10px;padding:9px 14px;font-weight:600;max-width:min(520px,calc(100% - 32px));text-align:center;pointer-events:none;box-shadow:0 8px 26px #0009}
       .ted .toast.show{opacity:1;transform:translate(-50%,0)}
       .ted .toast.bad{border-color:#ff5a5a;background:#3a1616f2}
       .ted .toast.good{border-color:${OK}}
@@ -675,7 +676,7 @@ export class TrackEditor {
     this.canvas.style.cursor = this.drag ? 'grabbing' : this.spaceDown ? 'grab' : this.tool.kind === 'pen' ? 'crosshair' : this.tool.kind === 'erase' ? 'pointer' : 'copy';
   }
 
-  /** What the tool in hand does, in a line over the map. */
+  /** What the tool in hand does, in a line above the map. */
   private renderHint(): void {
     const h = this.hintBar;
     h.replaceChildren();

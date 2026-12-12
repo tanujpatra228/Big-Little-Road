@@ -9,3 +9,7 @@ In a **Time trial** (a built-in track, or a drawn one) you race a see-through re
 - **Format.** `encodeGhost` and `decodeGhost` turn a run into text and back (little-endian floats in base64), refusing anything that is not a whole, sane run. The same text is meant for a server later: global ghosts of other players and a leaderboard.
 
 Tests: `tests/ghost.test.ts`.
+
+## The finish card
+
+A finished time trial opens a card with the time, the gap to the ghost, and **Retry**, **Change car** and **Change map**. A shared drawn track has **Retry** and **Main menu** instead, since it is not on the map pick. A test run of your own track keeps its own prompt (validated, back to edit). Escape or a click outside closes the card to keep driving.

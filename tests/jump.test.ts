@@ -115,7 +115,7 @@ interface Flight {
 }
 
 /** Settles, optionally gets up to speed, hops (and mashes the key in the air), then lands. */
-function fly(role: (typeof CAR_ORDER)[number], run: { throttle: number; seconds: number }, surface = Surface.Grass): Flight {
+function fly(role: (typeof CAR_ORDER)[number], run: { throttle: number; seconds: number; steer?: number }, surface = Surface.Grass): Flight {
   const spec = CARS[role];
   const pw = createPhysicsWorld(flatTerrain(surface));
   const v = new Vehicle(pw, spec, 0, -250, 0);
@@ -125,7 +125,7 @@ function fly(role: (typeof CAR_ORDER)[number], run: { throttle: number; seconds:
     v.afterPhysics();
   };
   for (let i = 0; i < 90; i++) step(IDLE);
-  for (let i = 0; i < run.seconds * 60; i++) step({ throttle: run.throttle, steer: 0, handbrake: false });
+  for (let i = 0; i < run.seconds * 60; i++) step({ throttle: run.throttle, steer: run.steer ?? 0, handbrake: false });
   const y0 = v.body.translation().y;
   v.requestJump();
   let apex = 0;
@@ -135,7 +135,7 @@ function fly(role: (typeof CAR_ORDER)[number], run: { throttle: number; seconds:
   let wasAir = false;
   for (let i = 0; i < 60 * 4; i++) {
     if (i > 0 && i % 6 === 0) v.requestJump(); // mashing the key in the air
-    step({ throttle: run.throttle, steer: 0, handbrake: false });
+    step({ throttle: run.throttle, steer: run.steer ?? 0, handbrake: false });
     if (v.consumeHop()) hops++;
     apex = Math.max(apex, v.body.translation().y - y0);
     minUp = Math.min(minUp, v.upright);
@@ -169,6 +169,14 @@ describe.each(CAR_ORDER)('%s hop', (role) => {
       expect(f.minUp).toBeGreaterThan(0.7);
       expect(f.endUp).toBeGreaterThan(0.95);
     }
+  });
+
+  // The Hauler is a crawler that barely hops by design (it steps over things instead).
+  it.skipIf(role === 'hauler')('leaves the ground on all four wheels in a bend, rather than tipping onto one side', () => {
+    const f = fly(role, { throttle: 1, seconds: 2, steer: 0.6 });
+    expect(f.hops).toBe(1);
+    expect(f.airSeconds).toBeGreaterThan(0.15);
+    expect(f.minUp).toBeGreaterThan(0.8);
   });
 });
 

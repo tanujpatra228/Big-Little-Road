@@ -89,8 +89,8 @@ export interface DriveOut extends DriveInput {
   off: number;
 }
 
-/** The bravest planned cornering (m/s squared) each class could hold on the Proving Loop (lap simulator). */
-export const BRAVE_A_LAT: Readonly<Record<'scout' | 'relay' | 'hauler' | 'f1', number>> = { scout: 33.8, relay: 30, hauler: 18, f1: 10.3 };
+/** The bravest planned cornering (m/s squared) each class could hold on the Proving Loop (lap simulator). The F1 is tuned on the Speedway, where its downforce lets it corner far harder than on grass; it backs off by itself on a mistake. */
+export const BRAVE_A_LAT: Readonly<Record<'scout' | 'relay' | 'hauler' | 'f1', number>> = { scout: 33.8, relay: 30, hauler: 18, f1: 18 };
 
 const wrap = (a: number): number => {
   let v = a;
@@ -371,7 +371,7 @@ export class RivalDriver {
 }
 
 /** The road a race is driven on, for the rivals: the built track's centreline, a drawn track's, or a smooth loop through the gates. */
-export function rivalRoute(def: RaceDef, drawn?: TrackDef | null): { path: RivalPath; halfWidth: number } {
+export function rivalRoute(def: RaceDef, drawn?: TrackDef | null, obstacles: readonly Obstacle[] = []): { path: RivalPath; halfWidth: number } {
   const track = drawn ?? trackById(def.map);
   if (track) return { path: startPath(track, 2), halfWidth: track.width / 2 };
   // No road (the Proving Loop on the open field): a smooth loop through the gate centres.
@@ -388,5 +388,74 @@ export function rivalRoute(def: RaceDef, drawn?: TrackDef | null): { path: Rival
       dense.push({ x: f(P(i - 1).x, P(i).x, P(i + 1).x, P(i + 2).x), z: f(P(i - 1).z, P(i).z, P(i + 1).z, P(i + 2).z) });
     }
   }
-  return { path: pathFromPoints(dense, true, 2), halfWidth: 14 };
+  return { path: pathFromPoints(steerClear(pathFromPoints(dense, true, 2).pts, obstacles), true, 2), halfWidth: 14 };
+}
+
+/** Something solid standing in the open (a bush, a tree, a hay bale): its centre and footprint radius. */
+export interface Obstacle {
+  x: number;
+  z: number;
+  r: number;
+}
+
+/** How far past an obstacle's edge the line keeps: room for a car's half width and a little more. */
+const CLEARANCE = 4.5;
+
+/**
+ * Bend a closed line round the obstacles on it: push each point out of every obstacle's keep-out, then smooth, a few
+ * times over, so the line swings wide in a curve rather than kinking. Off-road loops (the Proving Loop) run past the
+ * field's bushes and trees, and a rival aimed through one rams it and sits there.
+ */
+export function steerClear(pts: ReadonlyArray<{ x: number; z: number }>, obstacles: readonly Obstacle[]): Array<{ x: number; z: number }> {
+  const out = pts.map((p) => ({ x: p.x, z: p.z }));
+  const n = out.length;
+  const near = obstacles.filter((o) => out.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + CLEARANCE + 2));
+  if (!near.length || n < 3) return out;
+  const push = (): void => {
+    for (const p of out) {
+      for (const o of near) {
+        const dx = p.x - o.x;
+        const dz = p.z - o.z;
+        const d = Math.hypot(dx, dz);
+        const want = o.r + CLEARANCE;
+        if (d >= want) continue;
+        const k = d > 1e-3 ? want / d : 1;
+        p.x = o.x + (d > 1e-3 ? dx * k : want);
+        p.z = o.z + (d > 1e-3 ? dz * k : 0);
+      }
+    }
+  };
+  // Only the stretch near an obstacle moves: smoothing the whole loop would shrink it off the gates.
+  const local = out.map((p) => near.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + CLEARANCE + 14));
+  for (let it = 0; it < 12; it++) {
+    push();
+    const prev = out.map((p) => ({ x: p.x, z: p.z }));
+    for (let i = 0; i < n; i++) {
+      if (!local[i]) continue;
+      const a = prev[(i - 1 + n) % n]!;
+      const b = prev[(i + 1) % n]!;
+      out[i]!.x = prev[i]!.x * 0.5 + (a.x + b.x) * 0.25;
+      out[i]!.z = prev[i]!.z * 0.5 + (a.z + b.z) * 0.25;
+    }
+  }
+  push();
+  return out;
+}
+
+/** The solid scenery a rival should steer round: anything standing in the open with a footprint of its own. */
+export function obstaclesOf(shapes: ReadonlyArray<{ t: string; x: number; z: number; r: number; hx: number; hz: number }>): Obstacle[] {
+  return shapes.map((s) => ({ x: s.x, z: s.z, r: s.t === 'box' ? Math.hypot(s.hx, s.hz) : s.r }));
+}
+
+/** A rival that has not gained this many path points ... */
+export const IDLE_GAIN = 4;
+/** ... in this many seconds of racing is caught on something (a tree, a rock, a wall it keeps nosing) and is reset. */
+export const IDLE_SECONDS = 4;
+
+/** Path points from `from` forward to `to` on a closed path of `n` points (negative when it went backwards). */
+export function advance(from: number, to: number, n: number): number {
+  let d = to - from;
+  if (d < -n / 2) d += n;
+  if (d > n / 2) d -= n;
+  return d;
 }

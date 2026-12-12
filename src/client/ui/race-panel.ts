@@ -129,8 +129,9 @@ export class RacePanel {
       this.cardSig = '';
       return;
     }
-    const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.totalMs}`).join('|') + view.phase;
+    const sig = view.rows.map((r) => `${r.id}:${r.place}:${r.lap}:${r.totalMs}:${r.bestMs}:${r.penaltyMs}`).join('|') + view.phase;
     if (sig === this.cardSig) return;
+    const first = this.cardSig === '';
     this.cardSig = sig;
     this.card.replaceChildren();
     const h = document.createElement('h3');
@@ -151,7 +152,7 @@ export class RacePanel {
         ordinal(r.place),
         r.name,
         ...(view.mode === 'mixed' ? [fleetCars(fleetOf(mapById(view.def.map)))[r.role].label.split(' (')[0]!] : []),
-        r.totalMs !== null ? fmtTime(r.totalMs) : view.phase === 'finished' ? 'did not finish' : 'still racing',
+        r.totalMs !== null ? fmtTime(r.totalMs) : view.phase === 'finished' ? 'did not finish' : isSprint(view.def) ? 'still racing' : `on lap ${r.lap} / ${view.def.laps}`,
         r.bestMs !== null ? fmtTime(r.bestMs) : '-',
         view.mode === 'mixed' ? (r.scoreMs !== null ? fmtTime(r.scoreMs) : '-') : r.penaltyMs ? `${r.penaltyMs / 5000}` : '0',
       ];
@@ -173,6 +174,7 @@ export class RacePanel {
       return b;
     });
     this.card.append(h, table, note, ...buttons);
-    buttons[0]?.focus();
+    // Rivals still out there update the card as they cross the line; only its first showing takes the focus.
+    if (first) buttons[0]?.focus();
   }
 }

@@ -112,7 +112,23 @@ export class TitleScreen {
       this.back();
     });
     document.body.appendChild(this.root);
-    this.show('main');
+    this.show(this.entry());
+  }
+
+  /**
+   * Where the menu opens: the main column, or (from a finished race or lap, `?setup=maps` or `?setup=car`) straight
+   * to the map or car pick for the mode just played, with the last map chosen.
+   */
+  private entry(): View {
+    const want = new URLSearchParams(location.search).get('setup');
+    if (want !== 'maps' && want !== 'car') return 'main';
+    history.replaceState(null, '', location.pathname); // a reload lands on the menu, not back here
+    const last = this.last;
+    this.mode = last?.mode ?? 'free';
+    if (want === 'maps' || !last) return 'maps';
+    const open = library().open;
+    this.pick = this.picks().find((p) => p.id === last.map && (!p.libId || p.libId === open)) ?? null;
+    return this.pick ? 'car' : 'maps';
   }
 
   private back(): void {

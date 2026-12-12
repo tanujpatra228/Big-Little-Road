@@ -1,7 +1,7 @@
 import type { CarRole, CarSpec } from '../../shared/cars';
 import { lastGate } from '../../shared/race-logic';
 import { checkpointPose, gridSlot, isSprint, type RaceDef } from '../../shared/races';
-import { BRAVE_A_LAT, RivalDriver, rivalRoute, type OtherCar, type Persona, type RivalPath } from '../../shared/rival-driver';
+import { advance, BRAVE_A_LAT, IDLE_GAIN, IDLE_SECONDS, RivalDriver, rivalRoute, type Obstacle, type OtherCar, type Persona, type RivalPath } from '../../shared/rival-driver';
 import type { TrackDef } from '../../shared/tracks';
 import type { LocalRoom } from '../net/local-room';
 import type { RemoteCar } from '../net/remote-car';
@@ -13,7 +13,7 @@ export type RivalLevel = 'easy' | 'normal' | 'hard';
 export const RIVAL_LEVELS: readonly RivalLevel[] = ['easy', 'normal', 'hard'];
 const LEVEL_KEY = 'blr-rival-level';
 /** How brave the field is at each level, against the bravest lap that stays on the road. */
-const LEVEL_SKILL: Record<RivalLevel, number> = { easy: 0.8, normal: 0.88, hard: 0.96 };
+const LEVEL_SKILL: Record<RivalLevel, number> = { easy: 0.84, normal: 0.92, hard: 1 };
 
 export function rivalLevel(): RivalLevel {
   try {
@@ -60,6 +60,9 @@ interface Rival {
   sentAt: number;
   lostFor: number;
   stillFor: number;
+  /** Seconds without gaining ground along the route, and the point it was last measured from. */
+  idleFor: number;
+  mark: number;
   resetAt: number;
 }
 
@@ -82,8 +85,9 @@ export class RivalPack {
     private readonly def: RaceDef,
     drawn: TrackDef | null,
     level: RivalLevel,
+    obstacles: readonly Obstacle[] = [],
   ) {
-    const r = rivalRoute(def, drawn);
+    const r = rivalRoute(def, drawn, obstacles);
     this.path = r.path;
     this.halfWidth = r.halfWidth;
     this.level = level;
@@ -110,7 +114,7 @@ export class RivalPack {
       const persona = { ...x.persona, skill: x.persona.skill * LEVEL_SKILL[this.level] };
       const driver = new RivalDriver(this.path, spec, persona, this.halfWidth, BRAVE_A_LAT[role], 1000 + i * 77 + Math.floor(Math.random() * 1000));
       driver.locate(g.x, g.z);
-      this.rivals.push({ id, persona, paint: x.paint, car, driver, drawn: false, sentGate: -1, sentAt: 0, lostFor: 0, stillFor: 0, resetAt: -1e9 });
+      this.rivals.push({ id, persona, paint: x.paint, car, driver, drawn: false, sentGate: -1, sentAt: 0, lostFor: 0, stillFor: 0, idleFor: 0, mark: driver.index, resetAt: -1e9 });
     });
   }
 
@@ -128,6 +132,8 @@ export class RivalPack {
       r.sentGate = -1;
       r.lostFor = 0;
       r.stillFor = 0;
+      r.idleFor = 0;
+      r.mark = r.driver.index;
     }
   }
 
@@ -205,6 +211,8 @@ export class RivalPack {
       );
       r.lostFor = out.off > this.halfWidth * 3 || r.car.flippedFor > 1.5 ? r.lostFor + dt : 0;
       r.stillFor = phase === 'racing' && Math.abs(r.car.speed) < 0.8 ? r.stillFor + dt : 0;
+      r.idleFor = phase === 'racing' && advance(r.mark, r.driver.index, this.path.pts.length) < IDLE_GAIN ? r.idleFor + dt : 0;
+      if (r.idleFor === 0) r.mark = r.driver.index;
       r.car.step(out, dt);
     }
   }
@@ -229,7 +237,7 @@ export class RivalPack {
       const racer = info?.racers.find((x) => x.id === r.id);
       if (!info || !racer || !room || racer.finishedMs !== null || race.phaseAt(now) !== 'racing') continue;
       // Lost, flipped or stuck for good: the same reset to the last gate a player gets, with its penalty.
-      if ((r.lostFor > 2 || r.stillFor > 6) && now - r.resetAt > 3000) {
+      if ((r.lostFor > 2 || r.stillFor > 6 || r.idleFor > IDLE_SECONDS) && now - r.resetAt > 3000) {
         r.resetAt = now;
         room.rivalSay(r.id, { type: 'race', op: 'reset' });
         const p = checkpointPose(this.def, lastGate(this.def, racer));
@@ -237,6 +245,8 @@ export class RivalPack {
         r.driver.locate(p.x, p.z);
         r.lostFor = 0;
         r.stillFor = 0;
+        r.idleFor = 0;
+        r.mark = r.driver.index;
         continue;
       }
       const gate = this.def.gates[racer.gate];

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { LocalRoom, LocalSocket } from '../src/client/net/local-room';
 import { encode, type ServerMsg } from '../src/shared/net/protocol';
 import { initRapier } from '../src/client/physics/world';
-import { racingLine, rng, signedCurvature, speedPlan, rivalRoute, type Persona, type RivalPath } from '../src/shared/rival-driver';
+import { racingLine, rng, signedCurvature, speedPlan, rivalRoute, steerClear, advance, type Persona, type RivalPath } from '../src/shared/rival-driver';
 import { raceById } from '../src/shared/races';
 import { playQuery, parseLast, continueLabel } from '../src/client/app-route';
 import { MODES, mapsFor } from '../src/client/play-setup';
@@ -62,6 +62,21 @@ describe('the rival driver: line and plan', () => {
     expect(r.path.closed).toBe(true);
     expect(r.path.length).toBeGreaterThan(900);
   });
+
+  it('bends the open-field loop round anything solid standing on it', () => {
+    const line = Array.from({ length: 60 }, (_, i) => ({ x: Math.cos((i / 60) * Math.PI * 2) * 50, z: Math.sin((i / 60) * Math.PI * 2) * 50 }));
+    const bush = { x: 50, z: 0, r: 3 };
+    const clear = steerClear(line, [bush]);
+    for (const p of clear) expect(Math.hypot(p.x - bush.x, p.z - bush.z)).toBeGreaterThan(bush.r + 4);
+    // Away from the bush the line is where it was.
+    expect(Math.hypot(clear[30]!.x - line[30]!.x, clear[30]!.z - line[30]!.z)).toBeLessThan(0.5);
+  });
+
+  it('counts ground gained round a closed path, across the start', () => {
+    expect(advance(98, 2, 100)).toBe(4);
+    expect(advance(2, 98, 100)).toBe(-4);
+    expect(advance(10, 10, 100)).toBe(0);
+  });
 });
 
 describe('rivals on the real physics', () => {
@@ -84,6 +99,16 @@ describe('rivals on the real physics', () => {
     expect(r.times.every((t) => t !== null)).toBe(true);
     const t = r.times as number[];
     expect(Math.max(...t) - Math.min(...t)).toBeLessThan(20);
+  }, 120000);
+
+  it('an F1 pack laps the Proving Loop among the field\'s bushes: nobody snags for good', () => {
+    const r = raceSim('proving-loop', [
+      { role: 'f1', persona: P('A', 0.95, 0.85, 0.8) },
+      { role: 'f1', persona: P('B', 0.9, 0.95, 0.4, 'saver') },
+      { role: 'f1', persona: P('C', 0.86, 0.6, 0.6) },
+    ], 1, 200);
+    expect(r.times.every((t) => t !== null && t < 80)).toBe(true);
+    expect(r.resets.every((n) => n <= 2)).toBe(true);
   }, 120000);
 });
 

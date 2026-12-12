@@ -10,6 +10,8 @@ export interface PauseActions {
   /** The test run or time trial's "back to the start", when there is one. */
   restart: (() => void) | null;
   invite(): void;
+  /** Alone in a race or time trial on a built-in course: back to the menu's car and map pick. */
+  changeSetup: (() => void) | null;
   /** Back to the editor on a drawn track ("Edit track", or "Edit a copy" of someone else's), or null elsewhere. */
   editTrack(): { label: string; go: () => void } | null;
   /** The host's "back to the lobby" (ends the race or mission for everyone), or null when it is not theirs to call. */
@@ -101,6 +103,10 @@ export class PauseMenu {
         this.close();
         restart();
       }));
+    }
+    if (a.changeSetup && !online) {
+      const change = a.changeSetup;
+      b.push(menuButton('Change car or map', 'Back to the car pick for this mode', () => change()));
     }
     const ed = a.editTrack();
     if (ed) b.push(menuButton(ed.label, a.online() ? 'Leaves the room for the editor' : 'Back to the editor', () => ed.go()));

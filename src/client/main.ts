@@ -10,12 +10,13 @@ import { keyFor } from './keymap-store';
 import { openGame } from './opengame';
 import { followInvite, roomLink } from './share-links';
 import { GhostCar, loadGhost, saveGhost } from './game/ghost';
-import { GhostRecorder, splitDelta } from '../shared/ghost';
+import { GhostRecorder, fmtDelta, splitDelta } from '../shared/ghost';
 import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
 import { decodeDrawing, prepareShare } from '../shared/track-share';
 import { TrackEditor } from './ui/track-editor';
 import { generateBoulders } from '../shared/boulders';
 import { sceneryFor } from '../shared/scenery';
+import { obstaclesOf } from '../shared/rival-driver';
 import { SceneryView } from './render/scenery';
 import { createYardBodies } from './physics/yard-bodies';
 import { createPhysicsWorld, FIXED_DT, initRapier, type PhysicsWorld } from './physics/world';
@@ -43,6 +44,7 @@ import { racesOn, raceById, registerRace, gridSlot, type RaceDef } from '../shar
 import { TestRun, clock } from '../shared/test-run';
 import { ValidatedPrompt } from './ui/validated-prompt';
 import { TestRunPanel } from './ui/test-run-panel';
+import { FinishCard } from './ui/finish-card';
 import { raceFromCode } from '../shared/custom-race';
 import { NO_INPUT } from '../shared/driving';
 import { MissionPanel } from './ui/mission-panel';
@@ -856,6 +858,10 @@ async function boot(): Promise<void> {
     spawn(role, g.x, g.z, g.yaw); // back to the grid, held by nothing: the clock starts when the car moves
   };
   const testPanel = new TestRunPanel(restartTrial, editTrack);
+  /** Back to the menu's map or car pick for this mode (the last map is already remembered). */
+  const changeSetup = (to: 'maps' | 'car'): void => location.assign(`${location.pathname}?setup=${to}`);
+  // The end of a time trial (not a test run of your own track, which has its own prompt): again, or something else.
+  const trialDone = !ownTrack && testRun ? new FinishCard() : null;
   /** Finishing a lap of your own track validates it: back to the editor, or save and leave for My tracks. */
   const validated = ownTrack && editTrack ? new ValidatedPrompt(editTrack.go, () => location.assign(`${location.pathname}?editor`)) : null;
   let trackBest: number | null = null; // set once the first car is in
@@ -911,7 +917,23 @@ async function boot(): Promise<void> {
       trackBest = bestTime(key);
       validated?.show({ ms, first, best: trackBest ?? ms });
       const car = specs[role].label.split(' (')[0];
-      hud.toast(`${ownTrack ? 'Test run' : 'Time trial'} done: ${clock(ms)}`, fresh ? (ownTrack ? 'New best. This track can be shared now.' : builtInTrial ? `A new best for the ${car}.` : 'A new best on this track.') : 'Not your best.', 5000);
+      if (trialDone) {
+        const vsGhost = ghostSplit?.ms ?? null;
+        trialDone.show({
+          title: fresh ? (first ? 'Lap done!' : 'New best!') : 'Lap done',
+          time: clock(ms),
+          badge: vsGhost !== null ? { text: fmtDelta(vsGhost), good: vsGhost <= 0 } : null,
+          body: fresh
+            ? first
+              ? `Your first lap in the ${car}. Its ghost will race you next time.`
+              : `A new best for the ${car}. Your ghost now drives this lap.`
+            : `Your best is ${clock(trackBest ?? ms)}. Your ghost is waiting on the grid.`,
+          actions: [
+            { label: 'Retry', go: restartTrial },
+            ...(builtInTrial ? [{ label: 'Change car', go: () => changeSetup('car') }, { label: 'Change map', go: () => changeSetup('maps') }] : [{ label: 'Main menu', go: () => location.assign(location.pathname) }]),
+          ],
+        });
+      } else hud.toast(`${ownTrack ? 'Test run' : 'Time trial'} done: ${clock(ms)}`, fresh ? (ownTrack ? 'New best. This track can be shared now.' : builtInTrial ? `A new best for the ${car}.` : 'A new best on this track.') : 'Not your best.', 5000);
       audio.ping('battery', 0.9, 0);
     }
     if (raceCtl.active) testPanel.update(null);
@@ -956,7 +978,7 @@ async function boot(): Promise<void> {
   // A solo race: three rivals in a room in this tab, on the first course of this map (or the drawn track's race).
   const soloRaceDef: RaceDef | null = mode === 'race' ? customDef ?? racesOn(map.id)[0] ?? null : null;
   const rivals: RivalPack | null = soloRaceDef
-    ? new RivalPack({ pw, specs: () => specs, room: () => net.localRoom, race: raceCtl, remotes: () => remotes, player: () => vehicle }, soloRaceDef, custom?.track ?? null, rivalLevel())
+    ? new RivalPack({ pw, specs: () => specs, room: () => net.localRoom, race: raceCtl, remotes: () => remotes, player: () => vehicle }, soloRaceDef, custom?.track ?? null, rivalLevel(), obstaclesOf(scenery.shapes))
     : null;
   let rivalsWelcomed = false;
   let rivalsStarted = false;
@@ -984,6 +1006,9 @@ async function boot(): Promise<void> {
         const out = [{ label: 'Race again', go: () => rematch(lv) }];
         if (i > 0) out.push({ label: `Easier (${name[RIVAL_LEVELS[i - 1]!]})`, go: () => rematch(RIVAL_LEVELS[i - 1]!) });
         if (i < RIVAL_LEVELS.length - 1) out.push({ label: `Harder (${name[RIVAL_LEVELS[i + 1]!]})`, go: () => rematch(RIVAL_LEVELS[i + 1]!) });
+        // A drawn track is not on the map pick, so it goes back to the menu; a built-in course to the car or map pick.
+        if (custom) out.push({ label: 'Main menu', go: () => location.assign(location.pathname) });
+        else out.push({ label: 'Change car', go: () => changeSetup('car') }, { label: 'Change map', go: () => changeSetup('maps') });
         return out;
       }
     : null;
@@ -1104,6 +1129,7 @@ async function boot(): Promise<void> {
     online: () => net.status === 'on',
     roomCode: () => net.code,
     restart: soloRaceDef ? () => rematch(rivals?.level ?? 'normal') : testRun ? restartTrial : null,
+    changeSetup: (soloRaceDef || builtInTrial) && !custom ? () => changeSetup('car') : null,
     editTrack: () => editTrack,
     toLobby: () => (isHost() && lobbyInfo?.session === 'live' ? () => net.sendLobby({ op: 'back' }) : null),
     invite() {

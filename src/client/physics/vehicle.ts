@@ -373,6 +373,10 @@ export class Vehicle {
     const v = this.body.linvel();
     const dv = jumpImpulse(this.chassisUp(), v, jumpSpeed(this.spec.jumpApex, -this.pw.world.gravity.y));
     this.body.setLinvel({ x: v.x + dv.x, y: v.y + dv.y, z: v.z + dv.z }, true);
+    // Leave the ground level: a roll or pitch already under way (a lean in a bend, a squat under power) would
+    // otherwise lift one side first and the car would tip rather than jump. The turn (yaw) carries on.
+    const w = this.body.angvel();
+    this.body.setAngvel({ x: w.x * 0.25, y: w.y, z: w.z * 0.25 }, true);
     this.hopped = true;
   }
 

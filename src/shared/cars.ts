@@ -253,7 +253,7 @@ export const CARS: Record<CarRole, CarSpec> = {
       [Surface.Gravel]: 0.6,
       [Surface.Water]: 0.5,
     },
-    jumpApex: 0.2,
+    jumpApex: 0.38, // clear of its own 0.24 m of suspension travel (or one side stays down and it only tips), under the platform wall
     jumpCooldown: 1.2,
     nitroForce: 1.3,
     nitroTop: 1.25,
