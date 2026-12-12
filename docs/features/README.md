@@ -29,6 +29,7 @@ House rule: every feature that touches Cloudflare gets a doc here with a budget 
 - [Scenery](scenery.md): every map gets things to look at and hit: a real family backyard (slide, hinged seesaw, swings, sandpit, paddling pool, football, hose and sprinkler, fairy lights), groves and a barn on the field, grandstands by the tracks, a lander and a base on the Moon.
 - [Race rivals](race-rivals.md): a solo Race mode against three rival drivers on real physics: racing line, overtakes, mistakes, learning, recovery, levels.
 - [Ghost lap](ghost-lap.md): a time trial races a see-through replay of your best lap, with a split at every gate.
+- [Key remapping](key-remapping.md): Controls lets the player put every action on the keys they want, two per action, swapping on conflict.
 - [Maps](maps.md): the game can have more than one place; the backyard plus a big Proving Ground, chosen in the panel and held by the room.
 - [The Moon](moon.md): a cratered map at 1.62 m/s squared gravity with lunar rovers, regolith, a black sky and a silent vacuum; drivable, no races yet.
 - [Crater Run](crater-run.md): the Moon's race: 1.55 km of regolith with a crater in the road and two long jumps, rover pars from the simulator.

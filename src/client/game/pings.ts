@@ -22,11 +22,12 @@ export interface PingDeps {
   nameOf: (id: string) => string;
   audio: GameAudio;
   /** Key state: true while held, and true once per press (even if it was released again before the frame). */
-  isDown: (code: string) => boolean;
-  wasPressed: (code: string) => boolean;
+  /** The ping key (Q unless changed in Controls) is held now. */
+  pingDown: () => boolean;
+  /** The ping key went down since the last call. */
+  pingPressed: () => boolean;
 }
 
-const KEY = 'KeyQ';
 
 /**
  * The ping wheel in play. Hold Q to open the wheel and flick the mouse to a slice; release to send.
@@ -85,8 +86,8 @@ export class PingController {
 
   /** Call every frame. `now` is performance.now(), `dt` seconds. */
   update(now: number, dt: number): void {
-    const pressed = this.d.wasPressed(KEY);
-    const down = this.d.isDown(KEY);
+    const pressed = this.d.pingPressed();
+    const down = this.d.pingDown();
     if (pressed && this.heldSince === null) this.heldSince = now;
 
     if (this.heldSince !== null) {

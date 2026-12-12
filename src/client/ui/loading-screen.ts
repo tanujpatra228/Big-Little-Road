@@ -1,16 +1,19 @@
+import { keyFor as k } from '../keymap-store';
 import { addMenuStyle } from './menu-style';
 
-const TIPS = [
-  'Space jumps. A jump over a ditch beats driving round it.',
-  'Shift is nitro. In a room the whole team shares one battery.',
+/** Tips name the player's own keys (Controls can change them). */
+const TIPS = (): string[] => [
+  `${k('jump')} jumps. A jump over a ditch beats driving round it.`,
+  `${k('nitro')} is nitro. In a room the whole team shares one battery.`,
   'The Hauler is slow but nothing pushes it around. Press 2.',
-  'The Relay (3) charges the team battery with B.',
-  'Flipped? Wait a moment and press R.',
-  'V switches to the orbit camera: drag to look around.',
-  'Q opens the ping wheel, to point things out to your team.',
-  'G is low range on the Hauler and the Relay: slow and strong over rocks.',
+  `The Relay (3) charges the team battery with ${k('charge')}.`,
+  `Flipped? Wait a moment and press ${k('reset')}.`,
+  `${k('camera')} switches to the orbit camera: drag to look around.`,
+  `${k('ping')} opens the ping wheel, to point things out to your team.`,
+  `${k('lowRange')} is low range on the Hauler and the Relay: slow and strong over rocks.`,
   'Draw your own track under Create, drive it once, then share the link.',
-  'C is the handbrake: tap it into a bend to drift.',
+  `${k('handbrake')} is the handbrake: tap it into a bend to drift.`,
+  'Settings, Controls: put every key where you want it.',
 ];
 
 /** Shown from the first moment of a game load until the world has drawn its first frame. */
@@ -42,7 +45,8 @@ export class LoadingScreen {
     this.step.style.marginTop = '8px';
     const tip = document.createElement('p');
     tip.style.cssText = 'margin-top:28px;opacity:.85';
-    tip.textContent = `Tip: ${TIPS[Math.floor(Math.random() * TIPS.length)]}`;
+    const tips = TIPS();
+    tip.textContent = `Tip: ${tips[Math.floor(Math.random() * tips.length)]}`;
     box.append(small, this.name, track, this.step, tip);
     this.root.appendChild(box);
     document.body.appendChild(this.root);

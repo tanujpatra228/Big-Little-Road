@@ -1,3 +1,4 @@
+import { keyFor } from '../keymap-store';
 import { DrownState, isSubmerged, type DrySpot } from '../../shared/drown';
 import { WATER_LEVEL, type Terrain } from '../../shared/terrain';
 import type { Vehicle } from '../physics/vehicle';
@@ -71,10 +72,10 @@ export class DrownController {
     });
     v.powered = this.powered;
     if (ev === 'drowned') {
-      this.d.toast('Drowned', 'Electronics off. Get winched out by the Hauler (Z), or hold R to go back to the start.', 4600);
+      this.d.toast('Drowned', `Electronics off. Get winched out by the Hauler (${keyFor('winch')}), or hold ${keyFor('reset')} to go back to the start.`, 4600);
       this.d.onDrowned();
     } else if (ev === 'revived') this.d.toast('Dried out', 'Back in action.', 2000);
-    if (this.state.drowned) this.banner = this.submerged || this.state.dryTimer === 0 ? 'DROWNED  ·  electronics off  ·  get winched out (Z), or hold R for the start' : `Drying out... ${Math.max(0, Math.ceil(2 - this.state.dryTimer))} s`;
+    if (this.state.drowned) this.banner = this.submerged || this.state.dryTimer === 0 ? `DROWNED  ·  electronics off  ·  get winched out (${keyFor('winch')}), or hold ${keyFor('reset')} for the start` : `Drying out... ${Math.max(0, Math.ceil(2 - this.state.dryTimer))} s`;
     else this.banner = this.submerged ? 'Under water! Get out before you stop' : null;
   }
 }

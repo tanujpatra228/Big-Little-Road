@@ -1,3 +1,4 @@
+import { keyFor } from '../keymap-store';
 import type { MissionView } from '../game/missions';
 
 const fmt = (ms: number): string => {
@@ -78,7 +79,7 @@ export class MissionPanel {
           for (const o of st.objectives) {
             const line = document.createElement('div');
             line.className = `obj${o.done ? ' done' : ''}`;
-            line.textContent = o.text + (!o.done && o.have > 0 ? ` (${o.have} so far)` : '');
+            line.textContent = ownKeys(o.text) + (!o.done && o.have > 0 ? ` (${o.have} so far)` : '');
             el.appendChild(line);
           }
         }
@@ -125,4 +126,9 @@ export class MissionPanel {
       }
     } else this.card.classList.remove('on');
   }
+}
+
+/** Mission texts name the default keys; show the player's own (Controls can change them). */
+function ownKeys(text: string): string {
+  return text.replace(/\bpress E\b/g, `press ${keyFor('drop')}`).replace(/\bX picks\b/g, `${keyFor('pickUp')} picks`);
 }

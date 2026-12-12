@@ -1,4 +1,6 @@
 import type { CarRole } from '../../shared/cars';
+import { DEFAULT_KEYMAP, keyName, type ActionId, type Keymap } from '../../shared/keymap';
+import { keymap } from '../keymap-store';
 
 /**
  * The few keys worth showing right now, bottom right. Each hint goes away once you have used its key a few times
@@ -21,11 +23,14 @@ export interface Hint {
   label: string;
 }
 
-interface HintDef extends Omit<Hint, 'label'> {
+interface HintDef extends Omit<Hint, 'label' | 'key'> {
   /** What the key does; a function when it depends on where you are (R in a race, or flipped). */
   label: string | ((c: HintContext) => string);
-  /** The key codes that count as using it. */
-  codes: readonly string[];
+  /** The actions whose keys it shows (their main keys, in this order) and whose use counts. */
+  actions: readonly ActionId[];
+  /** Fixed keys instead (the car slots), shown as `key`. */
+  codes?: readonly string[];
+  key?: string;
   /** Uses after which it is learned. */
   learn: number;
   when(c: HintContext): boolean;
@@ -34,35 +39,42 @@ interface HintDef extends Omit<Hint, 'label'> {
 const always = (): boolean => true;
 
 const DEFS: readonly HintDef[] = [
-  { id: 'reset', key: 'R', label: (c) => (c.racing ? 'back to the last gate' : c.drowned ? 'hold: back to the start' : 'repair (hold: back to start)'), codes: ['KeyR'], learn: 2, when: (c) => c.racing || c.flipped || !!c.drowned },
-  { id: 'drive', key: 'W A S D', label: 'drive', codes: ['KeyW', 'ArrowUp'], learn: 2, when: always },
-  { id: 'jump', key: 'Space', label: 'jump', codes: ['Space'], learn: 3, when: always },
-  { id: 'nitro', key: 'Shift', label: 'nitro', codes: ['ShiftLeft', 'ShiftRight'], learn: 3, when: always },
-  { id: 'charge', key: 'B', label: 'charge the team battery', codes: ['KeyB'], learn: 2, when: (c) => c.role === 'relay' && c.online && !c.racing },
-  { id: 'winch', key: 'Z', label: 'winch', codes: ['KeyZ'], learn: 2, when: (c) => c.role === 'hauler' && c.online && !c.racing },
-  { id: 'low', key: 'G', label: 'low range for rocks', codes: ['KeyG'], learn: 2, when: (c) => c.lowRange && !c.racing },
-  { id: 'drift', key: 'C', label: 'handbrake drift', codes: ['KeyC'], learn: 3, when: always },
-  { id: 'cars', key: '1 to 4', label: 'change car', codes: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], learn: 2, when: (c) => !c.racing },
-  { id: 'ping', key: 'Q', label: 'ping your team', codes: ['KeyQ'], learn: 2, when: (c) => c.online },
-  { id: 'camera', key: 'V', label: 'orbit camera', codes: ['KeyV'], learn: 2, when: always },
+  { id: 'reset', actions: ['reset'], label: (c) => (c.racing ? 'back to the last gate' : c.drowned ? 'hold: back to the start' : 'repair (hold: back to start)'), learn: 2, when: (c) => c.racing || c.flipped || !!c.drowned },
+  { id: 'drive', actions: ['forward', 'left', 'back', 'right'], label: 'drive', learn: 2, when: always },
+  { id: 'jump', actions: ['jump'], label: 'jump', learn: 3, when: always },
+  { id: 'nitro', actions: ['nitro'], label: 'nitro', learn: 3, when: always },
+  { id: 'charge', actions: ['charge'], label: 'charge the team battery', learn: 2, when: (c) => c.role === 'relay' && c.online && !c.racing },
+  { id: 'winch', actions: ['winch'], label: 'winch', learn: 2, when: (c) => c.role === 'hauler' && c.online && !c.racing },
+  { id: 'low', actions: ['lowRange'], label: 'low range for rocks', learn: 2, when: (c) => c.lowRange && !c.racing },
+  { id: 'drift', actions: ['handbrake'], label: 'handbrake drift', learn: 3, when: always },
+  { id: 'cars', actions: [], key: '1 to 4', label: 'change car', codes: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], learn: 2, when: (c) => !c.racing },
+  { id: 'ping', actions: ['ping'], label: 'ping your team', learn: 2, when: (c) => c.online },
+  { id: 'camera', actions: ['camera'], label: 'orbit camera', learn: 2, when: always },
 ];
 
 export const MAX_HINTS = 3;
 
+/** The keys a hint shows: "W A S D", "Shift", or the fixed text of the car slots. */
+function hintKey(d: HintDef, map: Readonly<Keymap>): string {
+  if (d.key) return d.key;
+  return d.actions.map((a) => { const c = map[a].find((k) => k !== null); return c ? keyName(c) : '?'; }).join(' ');
+}
+
 /** The hints to show: those that apply here and are not yet learned, most useful first, at most three. */
-export function pickHints(c: HintContext, used: Readonly<Record<string, number>>): Hint[] {
+export function pickHints(c: HintContext, used: Readonly<Record<string, number>>, map: Readonly<Keymap> = DEFAULT_KEYMAP): Hint[] {
   const out: Hint[] = [];
   for (const d of DEFS) {
     if (out.length >= MAX_HINTS) break;
     if (!d.when(c) || (used[d.id] ?? 0) >= d.learn) continue;
-    out.push({ id: d.id, key: d.key, label: typeof d.label === 'function' ? d.label(c) : d.label });
+    out.push({ id: d.id, key: hintKey(d, map), label: typeof d.label === 'function' ? d.label(c) : d.label });
   }
   return out;
 }
 
 /** Which hint a key press counts towards, if any. */
-export function hintOfKey(code: string): string | null {
-  return DEFS.find((d) => d.codes.includes(code))?.id ?? null;
+export function hintOfKey(code: string, map: Readonly<Keymap> = DEFAULT_KEYMAP): string | null {
+  // Driving counts on the throttle alone: steering without going anywhere is not driving.
+  return DEFS.find((d) => (d.codes ?? (d.id === 'drive' ? map.forward : d.actions.flatMap((a) => map[a]))).includes(code))?.id ?? null;
 }
 
 const USED_KEY = 'blr-keys-used';
@@ -118,7 +130,7 @@ export class KeyHints {
     document.body.appendChild(this.root);
     addEventListener('keydown', (e) => {
       if (e.repeat || e.target instanceof HTMLInputElement) return;
-      const id = hintOfKey(e.code);
+      const id = hintOfKey(e.code, keymap());
       if (!id) return;
       this.used[id] = Math.min(99, (this.used[id] ?? 0) + 1);
       try {
@@ -142,8 +154,8 @@ export class KeyHints {
   }
 
   update(c: HintContext): void {
-    const hints = pickHints(c, this.used);
-    const key = hints.map((h) => h.id).join(',');
+    const hints = pickHints(c, this.used, keymap());
+    const key = hints.map((h) => `${h.id}:${h.key}:${h.label}`).join(',');
     if (key === this.lastKey) return;
     this.lastKey = key;
     const row = (k: string, label: string, cls = ''): HTMLElement => {

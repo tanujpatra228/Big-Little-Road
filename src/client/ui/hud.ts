@@ -1,3 +1,4 @@
+import { keyFor } from '../keymap-store';
 import { SURFACE_NAMES } from '../../shared/surfaces';
 import { CARS, type CarRole } from '../../shared/cars';
 import type { Vehicle } from '../physics/vehicle';
@@ -155,7 +156,7 @@ export class Hud {
   setRespawnHold(p: number): void {
     this.holdBox.style.display = p > 0 ? 'block' : 'none';
     if (p > 0) {
-      this.holdBox.replaceChildren('Hold R: restart the map');
+      this.holdBox.replaceChildren(`Hold ${keyFor('reset')}: restart the map`);
       const bar = document.createElement('i');
       bar.style.width = `${Math.round(p * 100)}%`;
       this.holdBox.append(bar);
@@ -215,7 +216,7 @@ export class Hud {
     if (state === this.audioState) return;
     this.audioState = state;
     this.sound.style.display = state === 'on' ? 'none' : 'block';
-    this.sound.textContent = state === 'locked' ? 'Press any key to turn on sound' : 'Sound off (M to turn on)';
+    this.sound.textContent = state === 'locked' ? 'Press any key to turn on sound' : `Sound off (${keyFor('mute')} to turn on)`;
   }
 
   update(v: Vehicle, role: CarRole): void {
@@ -238,7 +239,7 @@ export class Hud {
     this.nitroBar.classList.toggle('low', v.nitro.level < 0.2);
     if (v.isFlipped) {
       this.banner.style.display = 'block';
-      this.banner.textContent = this.rescueText ?? 'Flipped. Tap R, or a teammate who drives up to you can roll you back over';
+      this.banner.textContent = this.rescueText ?? `Flipped. Tap ${keyFor('reset')}, or a teammate who drives up to you can roll you back over`;
     } else {
       this.banner.style.display = 'none';
     }

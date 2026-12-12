@@ -1,4 +1,6 @@
 import { approach, deadzone, type DriveInput } from '../../shared/driving';
+import type { ActionId } from '../../shared/keymap';
+import { keymap } from '../keymap-store';
 
 /** Keyboard + gamepad. Keyboard steering ramps so taps are gentle and holds are full lock. */
 export class InputDevices {
@@ -12,7 +14,8 @@ export class InputDevices {
       if (e.target instanceof HTMLInputElement || this.held) return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      // Keys that would scroll the page or move focus do nothing else while driving.
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) || (e.code !== 'Tab' && Object.values(keymap()).some((k) => k.includes(e.code)) && !e.ctrlKey && !e.metaKey)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -39,6 +42,18 @@ export class InputDevices {
     return this.pressed.delete(code);
   }
 
+  /** Any key of this action held now (the keys the player chose in Controls). */
+  down(action: ActionId): boolean {
+    return keymap()[action].some((c) => c !== null && this.keys.has(c));
+  }
+
+  /** True once per press of any key of this action. */
+  pressedAction(action: ActionId): boolean {
+    let hit = false;
+    for (const c of keymap()[action]) if (c !== null && this.pressed.delete(c)) hit = true;
+    return hit;
+  }
+
   private pad(): Gamepad | null {
     if (this.held) return null;
     const pads = navigator.getGamepads?.() ?? [];
@@ -54,9 +69,9 @@ export class InputDevices {
 
   private padJump = false;
 
-  /** True once per press of the jump key (Space) or gamepad A. Call once per frame. */
+  /** True once per press of the jump key (Space unless changed) or gamepad A. Call once per frame. */
   jumpPressed(): boolean {
-    let fired = this.wasPressed('Space');
+    let fired = this.pressedAction('jump');
     const down = this.pad()?.buttons[0]?.pressed ?? false;
     if (down && !this.padJump) fired = true;
     this.padJump = down;
@@ -64,11 +79,10 @@ export class InputDevices {
   }
 
   read(dt: number): DriveInput {
-    const k = (...codes: string[]): boolean => codes.some((c) => this.keys.has(c));
-    let throttle = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
-    let steerTarget = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
-    let handbrake = k('KeyC');
-    let nitro = k('ShiftLeft', 'ShiftRight');
+    let throttle = (this.down('forward') ? 1 : 0) - (this.down('back') ? 1 : 0);
+    let steerTarget = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0);
+    let handbrake = this.down('handbrake');
+    let nitro = this.down('nitro');
 
     const pad = this.pad();
     if (pad) {

@@ -6,6 +6,7 @@ import { CrushController } from './game/crush';
 import { Surface } from '../shared/surfaces';
 import { generateTerrain } from '../shared/terrain';
 import { MAPS, mapById, parseMapId, type MapDef } from '../shared/maps';
+import { keyFor } from './keymap-store';
 import { GhostCar, loadGhost, saveGhost } from './game/ghost';
 import { GhostRecorder, splitDelta } from '../shared/ghost';
 import { bestTime, keepSharedTrack, loadDrawing, resolveOwnMap, resolveSharedMap, saveBest, type CustomMap } from './game/custom-track';
@@ -718,7 +719,7 @@ async function boot(): Promise<void> {
     pits: () => deepPits(scenarioWorld.current),
     vehicle: () => vehicle,
     role: () => role,
-    throttle: () => (input.isDown('KeyW') || input.isDown('ArrowUp') || input.isDown('KeyS') || input.isDown('ArrowDown') ? 1 : 0),
+    throttle: () => (input.down('forward') || input.down('back') ? 1 : 0),
     winched: () => winchCtl.pullingMe,
     toast: (title, sub, ms) => hud.toast(title, sub, ms),
     onStuck: () => {
@@ -996,8 +997,8 @@ async function boot(): Promise<void> {
     remotes: () => remotes,
     nameOf: (id) => roster.get(id)?.name ?? 'Player',
     audio,
-    isDown: (c) => input.isDown(c),
-    wasPressed: (c) => input.wasPressed(c),
+    pingDown: () => input.down('ping'),
+    pingPressed: () => input.pressedAction('ping'),
   });
   const startRoom = async (): Promise<void> => {
     try {
@@ -1249,7 +1250,7 @@ async function boot(): Promise<void> {
       // R: a tap (press and let go) repairs, or goes back to the last gate in a race; a hold restarts the map.
       const racing = raceCtl.active && raceCtl.isRacer;
       const allowed = canRespawn({ racing, plankHeld: tether.plank.state.holders.some(Boolean) });
-      const key = respawnHold.update(input.isDown('KeyR'), frame, allowed);
+      const key = respawnHold.update(input.down('reset'), frame, allowed);
       if (key === 'tap') {
         const now = performance.now();
         const { action, costs } = resetAction({ racing, sinceLast: (now - lastResetAt) / 1000, flipped: vehicle.isFlipped });
@@ -1273,23 +1274,23 @@ async function boot(): Promise<void> {
 
     // Other players' cars first, so their solid stand-ins and hitches are current for this frame.
     for (const r of remotes.values()) r.update(performance.now(), frame);
-    if (input.wasPressed('KeyV')) {
+    if (input.pressedAction('camera')) {
       if (orbit.active) {
         orbit.leave();
         chase.snap();
         hud.toast('Chase camera', 'V for the orbit camera', 1800);
       } else {
         orbit.enter(chase.heading, chase.distance, chase.height);
-        hud.toast('Orbit camera', 'Drag to look around, wheel to zoom, V to go back', 3200);
+        hud.toast('Orbit camera', `Drag to look around, wheel to zoom, ${keyFor('camera')} to go back`, 3200);
       }
     }
-    if (input.wasPressed('KeyG')) {
+    if (input.pressedAction('lowRange')) {
       if (!hasLowRange(role)) hud.toast('No low range', 'The Hauler and the Relay have it. Press 2 or 3.', 2200);
       else hud.toast(vehicle.toggleGear() === 'low' ? 'Low range' : 'High range', vehicle.gear === 'low' ? 'Slow and strong: for picking your way through rocks' : 'Full speed', 1600);
     }
     for (let i = 0; i < TOOL_KEYS.length; i++) if (input.wasPressed(TOOL_KEYS[i]!)) toolsCtl.select(i);
-    if (input.wasPressed('KeyZ')) winchCtl.toggle();
-    if (input.wasPressed('KeyB')) {
+    if (input.pressedAction('winch')) winchCtl.toggle();
+    if (input.pressedAction('charge')) {
       if (net.status !== 'on') hud.toast('Charging needs a team', 'Join a room: the Relay tops up the team battery.', 2400);
       else if (role !== 'relay') hud.toast('Only the Relay can charge', 'Press 3 for the Relay truck.', 2400);
       else {
@@ -1297,10 +1298,10 @@ async function boot(): Promise<void> {
         net.sendCharge(t.x, t.z);
       }
     }
-    if (input.wasPressed('KeyE')) toolsCtl.drop();
-    if (input.wasPressed('KeyX')) toolsCtl.pickUp();
-    if (input.wasPressed('KeyF')) tether.toggle();
-    if (input.wasPressed('KeyT')) tether.requestReset();
+    if (input.pressedAction('drop')) toolsCtl.drop();
+    if (input.pressedAction('pickUp')) toolsCtl.pickUp();
+    if (input.pressedAction('hook')) tether.toggle();
+    if (input.pressedAction('returnPlank')) tether.requestReset();
     const rope = tether.update();
     pings.update(performance.now(), frame);
     signal.update(frame);
@@ -1383,11 +1384,11 @@ async function boot(): Promise<void> {
     if (vehicle.isOutOfBounds()) spawn(role, SPAWN.x, SPAWN.z, SPAWN_YAW);
 
     const drive = input.read(0);
-    if (input.wasPressed('KeyM')) {
+    if (input.pressedAction('mute')) {
       audio.toggleMute();
       audioPanel.sync();
     }
-    audio.horn(input.isDown('KeyH'));
+    audio.horn(input.down('horn'));
     if (vehicle.consumeHop()) {
       audio.jump();
       const p = vehicle.body.translation();
@@ -1432,7 +1433,7 @@ async function boot(): Promise<void> {
       battery.selfBoost(boosting, performance.now()); // our own boost shows at once; the room's snapshot confirms it
     }
     hud.setTeamBattery(net.status === 'on' && battery.known && !raceCtl.active ? battery.at(performance.now()).boosters : null);
-    const horning = input.isDown('KeyH');
+    const horning = input.down('horn');
     if (horning !== hornSent) {
       hornSent = horning;
       net.sendHorn(horning);
